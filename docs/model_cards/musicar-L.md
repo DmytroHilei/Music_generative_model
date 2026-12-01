@@ -212,8 +212,15 @@ its training split. The window conditions are measured on each validation window
 | End of training (8.3B notes) | **1.679** (Δt 0.170, pitch 0.367, duration 0.644, velocity 0.497) |
 | End of training, both window conditions "none" | 1.681 |
 | Instrument head, end of training | 0.117 |
+| Scaling-study held-out windows, end of training | 1.641 (Δt 0.167, pitch 0.377, duration 0.641, velocity 0.456) |
 
 The diagram (section 7) shows every evaluation of the run, one every 2,000 steps.
+
+The scaling study ([`docs/scaling`](https://github.com/DmytroHilei/Music_generative_model/tree/transformer-v2/docs/scaling)
+in the code repository) scores every run, musicar-L included, on its own held-out windows: a fixed 10% of the clean
+GigaMIDI test split (files chosen by a hash of their notes; never seen in pretraining). Same checkpoint, different
+files: 1.641 there, 1.679 on clean GigaMIDI validation. Most of the gap is velocity (0.456 vs 0.497). Scaling-law
+figures for musicar-L use 1.641.
 
 ### Comparison with other open models
 
