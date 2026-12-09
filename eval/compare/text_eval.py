@@ -59,7 +59,7 @@ from musicar.generation.repetition import copy_share  # noqa: E402
 from musicar.jobstatus import JobStatus  # noqa: E402
 from musicar.data.midi_io import tokens_to_midi  # noqa: E402
 from musicar.generation.sampling import generate, prompt_inputs  # noqa: E402
-from musicar.text.encoder import TextEncoder  # noqa: E402
+from musicar.text.encoder import model_encoder, release_encoders  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'data_prep' / 'labels'))
 from song_features import FIELDS, file_features  # noqa: E402
@@ -381,12 +381,7 @@ def main():
     ckpts = [c for c in args.checkpoints.split(',') if c]
     rows = read_rows(out / 'rows.csv') if (out / 'rows.csv').exists() else []
     done_keys = {(r['checkpoint'], r['setting']) for r in rows}
-    encoder = TextEncoder(device=args.device)
-    texts = [text for _, text in prompts] + [NEUTRAL]
-    vectors = encoder.encode(texts)
-    token_states = encoder.encode(texts, tokens=True)  # T2 prefix models
-    del encoder
-    torch.cuda.empty_cache()
+    texts = [text for _, text in prompts] + [NEUTRAL]  # encoded per checkpoint, with its own text encoder
     openings = {}
     for st in settings:
         if st.retrieve and st.retrieve not in openings:
@@ -403,7 +398,10 @@ def main():
             continue
         model, it = load_model(ck, args.device, torch.bfloat16 if args.device == 'cuda' else torch.float32)
         assert model.config.text_dim, f'{ck} has no text input'
-        inputs = token_states if model.config.text_prefix else vectors
+        with torch.no_grad():
+            inputs = model_encoder(model, args.device).encode(texts, tokens=bool(model.config.text_prefix))
+        release_encoders()
+        torch.cuda.empty_cache()
         for st in todo:
             t0 = time.time()
 

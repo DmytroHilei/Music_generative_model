@@ -1,0 +1,24 @@
+#!/bin/bash
+# Laptop -> the rented instance, for the encoder comparison (cloud/run/enc_all.sh): the long run's final weights
+# (checkpoints/f1/model_bf16.pt, on the USB disk since the laptop cleanup; F1_WEIGHTS), sha256 compared on both sides,
+# and the MidiCaps eval files of the head-to-head (results/head2head/midicaps: prompts, real files, the published
+# systems' files; git-ignored). The code goes first with cloud/run/f1_ship.sh code.
+#   cloud/run/enc_ship.sh -p PORT root@HOST
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[ $# -ge 1 ] || { sed -n 6p "$0"; exit 1; }
+SSH=(ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 "$@")
+R=${REMOTE_DIR:-music}
+W=${F1_WEIGHTS:-/media/$USER/40B0-A677/MusicAutoregresiveModel_checkpoints/f1/model_bf16.pt}
+[ -s "$W" ] || { echo "no $W (USB disk mounted? F1_WEIGHTS=...)"; exit 1; }
+"${SSH[@]}" "test -d $R/.git" || { echo "no clone at ~/$R on the instance"; exit 1; }
+
+echo "MidiCaps eval files:"
+tar cf - --exclude=clamp3_emb --exclude=clamp3_tmp -C . results/head2head/midicaps | "${SSH[@]}" "cd $R && tar xf - && du -sh results/head2head/midicaps"
+
+echo "weights: $W ($(du -h "$W" | cut -f1))"
+LOCAL=$(sha256sum "$W" | cut -d' ' -f1)
+"${SSH[@]}" "mkdir -p $R/checkpoints/f1"
+cat "$W" | "${SSH[@]}" "cat > $R/checkpoints/f1/model_bf16.pt.part && mv $R/checkpoints/f1/model_bf16.pt.part $R/checkpoints/f1/model_bf16.pt"
+REMOTE=$("${SSH[@]}" "sha256sum $R/checkpoints/f1/model_bf16.pt" | cut -d' ' -f1)
+[ "$LOCAL" = "$REMOTE" ] && echo "checkpoints/f1/model_bf16.pt: sha256 ok" || { echo "sha256 differs: $LOCAL vs $REMOTE"; exit 1; }

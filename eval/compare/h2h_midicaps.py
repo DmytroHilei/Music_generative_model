@@ -293,7 +293,8 @@ def report(res):
 
 def score(args):
     task_dir = OUT / args.task
-    prompts = [p for p in json.loads((task_dir / 'prompts.json').read_text())['prompts'] if not p.get('excluded')]
+    prompts = json.loads((task_dir / 'prompts.json').read_text())['prompts']
+    prompts = [p for p in prompts[:args.first or None] if not p.get('excluded')]  # --first: rows head2head --prompts N wrote
     names = sorted(d.name for d in task_dir.iterdir()
                    if d.is_dir() and d.name not in ('real_all', 'clamp3_tmp', 'clamp3_emb') and next(d.glob('*.mid'), None))
     tables = {n: system_rows(task_dir / n, prompts, prompts) for n in names}
@@ -307,8 +308,9 @@ def score(args):
                                     **{k: float(np.nanmean(t[:, j])) for j, k in enumerate(columns) if j >= len(SCORES)})
     for j, k in enumerate(SCORES):
         res['scores'][k] = bootstrap({n: t[:, j] for n, t in tables.items()}, args.draws, args.seed)
-    (task_dir / 'scores.json').write_text(json.dumps(res, indent=1))
-    (task_dir / 'scores.md').write_text(report(res))
+    stem = f'scores_first{args.first}' if args.first else 'scores'
+    (task_dir / f'{stem}.json').write_text(json.dumps(res, indent=1))
+    (task_dir / f'{stem}.md').write_text(report(res))
     print(report(res))
 
 
@@ -325,6 +327,8 @@ def main():
     s = sub.add_parser('score', help='scores.md / scores.json')
     s.add_argument('--draws', type=int, default=10000)
     s.add_argument('--task', choices=['midicaps', 'midicaps_spare'], default='midicaps')
+    s.add_argument('--first', type=int, default=0, help='> 0: score only the first N prompt rows (head2head ours '
+                   '--prompts N), into scores_first<N>.json / .md')
     args = p.parse_args()
     {'eligible': eligible, 'fetch': fetch, 'prompts': export_prompts, 'score': score}[args.cmd](args)
 

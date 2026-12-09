@@ -59,16 +59,15 @@ def main():
     torch.set_num_threads(args.threads)
     sets = {mode: openings(args.store, args.notes, args.windows, mode) for mode in ('own', 'shuffled', 'none')}
     idx = sets['own'][1]
-    from musicar.text.encoder import TextEncoder
-    encoder = TextEncoder('sentence-transformers/LaBSE', device='cpu', dtype=torch.float32)
+    from musicar.text.encoder import model_encoder, release_encoders
     batches = []
     for b in range(0, len(idx), args.batch):
         got = {mode: collate_windows([ds[i] for i in idx[b:b + args.batch]], extra_names=('program', 'text'))
                for mode, (ds, _) in sets.items()}
         (X, extra), Y = got['own']
         assert (X[0][:, 0] == BOS_PITCH).all()
-        states = {mode: encoder.encode(got[mode][0][1]['text'], tokens=True) for mode in got}
-        batches.append((X, extra['program'], Y, states))
+        texts = {mode: got[mode][0][1]['text'] for mode in got}  # encoded per checkpoint (its own encoder)
+        batches.append((X, extra['program'], Y, texts))
     print(f'{len(idx)} openings x {args.notes} notes from {args.store}')
     for path in args.checkpoints:
         model, it = load_model(path, device=args.device)
@@ -76,7 +75,10 @@ def main():
         assert model.config.text_prefix, f'{path}: not a T2 caption model'
         sums = {mode: torch.zeros(args.notes) for mode in ('own', 'shuffled', 'none')}
         count = torch.zeros(args.notes)
-        for X, program, Y, states in batches:
+        encoder = model_encoder(model, args.device)
+        for X, program, Y, texts in batches:
+            with torch.no_grad():
+                states = {mode: encoder.encode(texts[mode], tokens=True) for mode in texts}
             for mode in sums:
                 ce, valid = per_position_ce(model, [s.to(args.device) for s in X], program.to(args.device),
                                             [y.to(args.device) for y in Y], states[mode].to(args.device))
@@ -91,6 +93,8 @@ def main():
             n = count[lo:hi].sum()
             own, shuf, none = (sums[m][lo:hi].sum() / n.clamp(min=1) for m in ('own', 'shuffled', 'none'))
             print(f'{lo:4d}-{hi - 1:<4d} | {own:6.3f} | {shuf - own:+.4f} | {none - own:+.4f} | {int(n)}')
+        del encoder
+        release_encoders()
 
 
 if __name__ == '__main__':

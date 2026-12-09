@@ -432,7 +432,7 @@ class Generator:
                      f"all but {instrument_names(set(range(129)) - set(allowed))}"))
             if not config.n_programs and 0 not in args.caption_allowed:
                 raise GenerationError("this checkpoint plays piano only: it can't follow the caption's instruments")
-        text = caption_input(config, args, device)
+        text = caption_input(self.model, args, device)
         if args.retrieve:
             pieces = retrieved_pieces(args, device)
 
@@ -452,15 +452,16 @@ class Generator:
         return [finish_row(*cands[c], c, scores[c] if scores else None, args) for c in order]
 
 
-def caption_input(config, args, device):
+def caption_input(model, args, device):
     """--text as the model's input (caption vector / token states), or None: no --text, or a checkpoint without text
     input whose caption only picks the openings (--retrieve) or ranks the candidates (--best-of)."""
+    config = model.config
     if args.text and not config.text_dim and (args.retrieve or args.best_of > 1 or args.caption_allowed is not None):
         print("Caption: this checkpoint has no text input; --text only "
               + ("picks the openings" if args.retrieve else "ranks the candidates" if args.best_of > 1
                  else "sets the instruments"))
         return None
-    return text_vector(config, args.text, device)
+    return text_vector(model, args.text, device)
 
 
 def retrieved_pieces(args, device):
@@ -696,7 +697,7 @@ def generate_batch(model, config, args, pieces, seed, n_rows, device, progress=N
             dry_key=args.dry_key,
             on_notes=stream,
             notes_every=NOTES_EVERY,
-            hold=style_hold(config, args, device),
+            hold=style_hold(model, args, device),
         )
     print(f"  {n_rows * steps[0] / (time.time() - t0):.0f} notes/s"
           + (f" (stopped after {steps[0]} notes: every row ended)" if steps[0] < args.max_new_tokens else ""))
@@ -704,13 +705,14 @@ def generate_batch(model, config, args, pieces, seed, n_rows, device, progress=N
                 n_prompt=n_prompt, seed=seed, length=length)
 
 
-def text_vector(config, prompt, device):
-    """The caption vector of --text (LaBSE, frozen) for models trained with text, else None."""
+def text_vector(model, prompt, device):
+    """The caption vector of --text (the model's own text encoder, model_text_encoder) for models trained with text,
+    else None."""
     if not prompt:
         return None
-    if not config.text_dim:
+    if not model.config.text_dim:
         raise GenerationError("this checkpoint was trained without text")
-    return text_encoder(device).encode([prompt], tokens=config.text_prefix > 0)
+    return model_text_encoder(model, device).encode([prompt], tokens=model.config.text_prefix > 0)
 
 
 @functools.cache
@@ -722,9 +724,10 @@ def caption_index(store, labels_dir, max_files, min_notes, device):
                         encoder=text_encoder(device))
 
 
-def style_hold(config, args, device):
+def style_hold(model, args, device):
     """generate's hold for --keep-style / --lock-instruments (the first section's description as the section caption
     of the rest, its instruments + the caption's as the only ones left), or None."""
+    config = model.config
     keep = args.keep_style and bool(config.section_len)
     lock = args.lock_instruments and bool(config.n_programs) and args.sample_instruments
     if args.keep_style and not keep:
@@ -752,14 +755,33 @@ def style_hold(config, args, device):
             allowed.append(sorted(present | late) if lock and present else None)
             print(f"  style hold, row {r}: " + (f"{caps[-1]!r}" if keep else "")
                   + (f" instruments {instrument_names(allowed[-1])}" if allowed[-1] else ""))
-        states = text_encoder(device).encode(caps, tokens=True, max_length=SECTION_TOKENS) if keep else None
+        states = model_text_encoder(model, device).encode(caps, tokens=True, max_length=SECTION_TOKENS) if keep \
+            else None
         return states, allowed if lock else None
     return hold
 
 
-@functools.cache
 def text_encoder(device):
-    """LaBSE on `device`, loaded once per process (a server reuses it for every request)."""
+    """LaBSE on `device`, loaded once per process (a server reuses it for every request): the retrieval index's
+    encoder, and the model encoder of every checkpoint before 2026-12 (the same instance)."""
+    return _encoder(device)
+
+
+def _clear_encoders():
+    from musicar.text.encoder import release_encoders
+    release_encoders()
+
+
+text_encoder.cache_clear = _clear_encoders  # the engine's unload (musicar/serve/jobs.py) frees every cached encoder
+
+
+def model_text_encoder(model, device):
+    """The text encoder `model` was trained with (MusicConfig.text_encoder + the checkpoint's trained layers), loaded
+    once per process."""
+    return _encoder(device, model)
+
+
+def _encoder(device, model=None):
     if importlib.util.find_spec("transformers") is None:
         raise GenerationError("captions need the LaBSE text encoder from the transformers package: "
                               "pip install 'musicar[text]'")
@@ -768,8 +790,8 @@ def text_encoder(device):
     if tuple(int(x) for x in have.split(".")[:2] if x.isdigit()) < (4, 56):
         raise GenerationError(f"captions need transformers >= 4.56 (installed: {have}): "
                               "pip install -U 'musicar[text]'")
-    from musicar.text.encoder import TextEncoder
-    return TextEncoder(device=device)
+    from musicar.text.encoder import get_encoder, model_encoder
+    return get_encoder(device=device) if model is None else model_encoder(model, device)
 
 
 def style_id(config, name):

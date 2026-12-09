@@ -553,6 +553,35 @@ def test_text_encoder():
     assert v[0] @ v[1] > v[0] @ v[2], 'the Ukrainian translation must be nearer than another prompt'
 
 
+def test_text_encoder_trained_layers():
+    """text_train_layers: the top layers build a graph in grad mode only, and their weights travel in checkpoints
+    (trained_state -> get_encoder(state=...)); a model's encoder comes from MusicConfig.text_encoder."""
+    name = 'hf-internal-testing/tiny-random-BertModel'
+    try:
+        from musicar.text.encoder import TextEncoder, get_encoder, model_encoder, release_encoders
+        enc = TextEncoder(name, train_layers=1)
+    except Exception as e:  # offline
+        print(f'  skipped: {e}')
+        return
+    assert enc.trainable and all(n.startswith('encoder.layer.') for n, _ in enc.trainable)
+    st = enc.encode(['a sad piano', ''], tokens=True, max_length=8)
+    assert st.shape == (2, 8, enc.dim) and st.requires_grad and not st[1].any()
+    st.sum().backward()
+    assert all(p.grad is not None for p in enc.parameters())
+    with torch.no_grad():
+        assert not enc.encode(['a sad piano'], tokens=True, max_length=8).requires_grad
+        for p in enc.parameters():
+            p.add_(0.1)
+    state = enc.trained_state(torch.bfloat16)
+    m = tiny(text_dim=enc.dim, text_encoder=name)
+    m.text_encoder_state = state
+    frozen = model_encoder(m, 'cpu')
+    assert frozen is get_encoder(name, state=state) and not frozen.trainable
+    params = dict(frozen.model.named_parameters())
+    assert all(torch.allclose(params[k], v.float()) for k, v in state.items())
+    release_encoders()
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

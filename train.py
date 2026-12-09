@@ -160,6 +160,9 @@ captions = ''             # labels dir, e.g. 'data/labels' (musicar/text/caption
 caption_dropout = 0.15    # training: share of windows with no caption (keeps the unconditional model, enables guidance)
 caption_uk = 0.3          # share of Ukrainian captions (templates + fixed MidiCaps translations), train and val
 text_lr_mult = 1.0        # LR multiplier of the text adapter (own AdamW group, no weight decay)
+text_train_layers = 0     # > 0: train the text encoder's top layers too (+ its final norm, if any); their weights go
+                          # into checkpoints as 'text_encoder_state'. 0 = frozen encoder (every run before 2026-12)
+text_encoder_lr_mult = 0.3  # LR multiplier of those layers (own group, no weight decay)
 freeze_trunk = False      # train only the text adapter (everything else frozen) ...
 freeze_trunk_keep = 'transformer.text_proj'  # ... and these comma-separated name prefixes (e.g. new BOS/EOS rows' tables)
 text_center = False       # center captions on the mean training caption vector (MusicConfig.text_center)
@@ -256,8 +259,8 @@ exec(open('musicar/training/configurator.py').read())  # overrides from command 
 styles = load_styles(style_map) if style_map else None
 assert bool(text_encoder) == bool(captions), "text control needs both text_encoder and captions"
 if text_encoder:
-    from musicar.text.encoder import TEXT_DIM
-    text_dim = TEXT_DIM
+    from musicar.text.encoder import text_dim_of
+    text_dim = text_dim_of(text_encoder)
 if styles:
     n_styles = len(styles)
 if special_tokens:
@@ -364,6 +367,11 @@ assert model.config.n_remain == n_remain and model.config.n_progress == n_progre
     f"{model.config.n_remain} / {model.config.n_progress}: set them"
 assert model.config.section_repeat == section_repeat, \
     f"the data lays out section_repeat={section_repeat}, the model has {model.config.section_repeat}"
+if text_encoder:
+    from musicar.text.encoder import LABSE, encoder_name
+    assert encoder_name(model.config) == (text_encoder or LABSE) and model.config.text_dim == text_dim, \
+        f"the checkpoint reads {encoder_name(model.config)} ({model.config.text_dim} wide), the config names " \
+        f"{text_encoder} ({text_dim}): switch encoders with tools/text/adapter_distill.py (it writes the init checkpoint)"
 if section_cls_weight:
     assert section_cf_weight, 'the recognition head trains on the counterfactual rows: set section_cf_weight'
     model.add_section_cls()  # before loading, so a resume finds its weights (a finetune starts it fresh)
@@ -469,8 +477,19 @@ if text_encoder:
     from musicar.text.encoder import TextEncoder
     enc_device = text_encoder_device or device
     encoder = TextEncoder(text_encoder, device=enc_device, out_device=device,
-                          dtype=ptdtype if torch.device(enc_device).type == 'cuda' else torch.float32)
-    print(f"text encoder: {text_encoder} (frozen), captions from {captions}")
+                          dtype=ptdtype if torch.device(enc_device).type == 'cuda' else torch.float32,
+                          train_layers=text_train_layers)
+    if checkpoint is not None and checkpoint.get('text_encoder_state'):
+        encoder.load_trained(checkpoint['text_encoder_state'])
+        print(f"text encoder: trained layers loaded from {ckpt_path}")
+    if encoder.trainable:
+        assert not hyp and not section_cf_weight, 'text_train_layers: no hypothesis / counterfactual rows (deferred encoding)'
+        assert optimizer_name != 'muon', 'text_train_layers: AdamW / AdamW8bit only'
+        optimizer.add_param_group({'params': encoder.parameters(), 'weight_decay': 0.0, 'lr': learning_rate,
+                                   'lr_mult': text_encoder_lr_mult})
+    print(f"text encoder: {text_encoder} ("
+          + (f"top {text_train_layers} layers trained, {sum(p.numel() for p in encoder.parameters()):,} params, "
+             f"lr x{text_encoder_lr_mult:g}" if encoder.trainable else "frozen") + f"), captions from {captions}")
     if model.config.text_center and not model.text_mean.any():
         from musicar.text.encoder import caption_mean
         model.text_mean.copy_(caption_mean(encoder, train_dataset))
@@ -489,6 +508,29 @@ def to_device(batch):
     return tuple(t.to(device, non_blocking=True) for t in batch)
 
 
+class Deferred:
+    """An input computed when the forward needs it (resolve_text): text encoding with a trained encoder."""
+
+    def __init__(self, fn, *args):
+        self.fn, self.args = fn, args
+
+
+def encode_text(texts):
+    return encoder.encode(texts, tokens=raw_model.config.text_prefix > 0)
+
+
+def encode_sections(caps, pos):
+    states = encoder.encode([c for row in caps for c in row], tokens=True, max_length=section_max_length)
+    return states.view(len(caps), len(caps[0]), *states.shape[1:]), pos
+
+
+def resolve_text(X):
+    """X with its Deferred inputs computed (now, in grad mode, with the current encoder weights)."""
+    if not any(isinstance(v, Deferred) for v in X[1].values()):
+        return X
+    return X[0], {k: v.fn(*v.args) if isinstance(v, Deferred) else v for k, v in X[1].items()}
+
+
 def prepare(X, Y, cond_drop_p, remain_drop_p=None, length_noise=False, captioned_p=-1.0):
     """A batch on the device; cond_inst / n_density models also get the window conditions of its own notes,
     replaced by 'none' with probability cond_drop_p per window; n_remain models the levels of the seconds to each
@@ -496,14 +538,15 @@ def prepare(X, Y, cond_drop_p, remain_drop_p=None, length_noise=False, captioned
     cond_drop_p); length_noise (training): each window's piece lengths scaled by remain_jitter / remain_slack first.
     captioned_p >= 0: the conditions' dropout of the windows with a caption instead (captioned_windows)."""
     streams = to_device(X[0])
-    extra = {k: encoder.encode(v, tokens=raw_model.config.text_prefix > 0) if k == 'text'
+    # a trained encoder in grad mode (the training batches) encodes right before the forward (resolve_text): the next
+    # batch is prepared before optimizer.step(), which changes the encoder weights its graph would hold
+    defer = encoder is not None and bool(encoder.trainable) and torch.is_grad_enabled()
+    extra = {k: (Deferred(encode_text, v) if defer else encode_text(v)) if k == 'text'
              else v.to(device, non_blocking=True) for k, v in X[1].items()
              if not k.startswith('sec_') and not k.startswith('cf_')}
     if 'sec_text' in X[1]:  # B lists of section_events captions -> (B, E, L, text_dim) token states
-        caps = X[1]['sec_text']
-        states = encoder.encode([c for row in caps for c in row], tokens=True, max_length=section_max_length)
-        extra['sections'] = (states.view(len(caps), len(caps[0]), *states.shape[1:]),
-                             X[1]['sec_pos'].to(device, non_blocking=True))
+        caps, pos = X[1]['sec_text'], X[1]['sec_pos'].to(device, non_blocking=True)
+        extra['sections'] = Deferred(encode_sections, caps, pos) if defer else encode_sections(caps, pos)
     if 'cf_text' in X[1] and iter_num >= cf_from_iter:  # counterfactual rows: change / splice rows first, a fixed number
         start = X[1]['cf_start']
         rows = torch.argsort((start < 0).int(), stable=True)[:section_cf_rows]
@@ -581,12 +624,17 @@ save_iter_set = set(as_list(save_iters, int) or ())
 cooldown_iter = cooldown_start(lr_decay_iters, cooldown_frac)  # wsd only
 
 
+def encoder_state(dtype=None):
+    """{'text_encoder_state': the trained encoder layers} for checkpoints, {} with a frozen encoder."""
+    return {'text_encoder_state': encoder.trained_state(dtype)} if encoder is not None and encoder.trainable else {}
+
+
 def save_resumable(it, name='ckpt.pt'):
     """Full state to out_dir/<name>; `it` = the next iteration to run."""
     path = os.path.join(out_dir, name)
     save_atomic({'model_args': model_args, 'iter_num': it, 'best_val_loss': best_val_loss, 'config': config,
                  'model': raw_model.state_dict(), 'optimizer': optimizer.state_dict(),
-                 'wandb_run_id': wandb_run_id}, path)
+                 'wandb_run_id': wandb_run_id, **encoder_state()}, path)
     tqdm.write(f"saved resumable checkpoint at iter {it} to {path}")
 
 
@@ -598,8 +646,10 @@ def save_best(it):
             'wandb_run_id': wandb_run_id}
     if checkpoint_format == 'bf16':
         ckpt['model'] = bf16_cpu_state(raw_model)
+        ckpt.update(encoder_state(torch.bfloat16))
         name = 'model_bf16.pt'
     else:
+        ckpt.update(encoder_state())
         ckpt['model'] = raw_model.state_dict()
         ckpt['optimizer'] = optimizer.state_dict()
         name = 'best.pt' if ckpt_interval_min > 0 else 'ckpt.pt'
@@ -711,6 +761,7 @@ def accumulate(X, Y, net):
     """Forward + backward over gradient_accumulation_steps micro-batches; returns the next batch and the metrics."""
     sums = {}
     for micro_step in range(gradient_accumulation_steps):
+        X = resolve_text(X)
         with phases('forward'), ctx:
             parts, loss = hyp.forward(net, X, Y, train_kw, iter_num) if hyp \
                 else net(*X[0], **X[1], targets=Y, **train_kw)
@@ -851,7 +902,7 @@ for iter_num in pbar:
     if iter_num in save_iter_set or (save_every > 0 and iter_num > 0 and iter_num % save_every == 0):
         os.makedirs(out_dir, exist_ok=True)
         torch.save({'model_args': model_args, 'iter_num': iter_num, 'config': config,
-                    'model': bf16_cpu_state(raw_model)},
+                    'model': bf16_cpu_state(raw_model), **encoder_state(torch.bfloat16)},
                    os.path.join(out_dir, f'model_bf16_it{iter_num}.pt'))
         tqdm.write(f"saved weights of iter {iter_num} to {out_dir}/model_bf16_it{iter_num}.pt")
     if iter_num == 0 and eval_only:
@@ -888,7 +939,8 @@ for iter_num in pbar:
     with phases('clip'):
         if grad_clip != 0.0:
             scaler.unscale_(optimizer)
-            torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
+            torch.nn.utils.clip_grad_norm_(list(model.parameters()) + (encoder.parameters() if encoder else []),
+                                           grad_clip)
     with phases('optimizer'):
         scaler.step(optimizer)
         scaler.update()

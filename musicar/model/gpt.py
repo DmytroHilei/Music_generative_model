@@ -254,6 +254,8 @@ class MusicConfig:
     # text control (context/claude/text_control.md, T1): a frozen text encoder's caption vector (text_dim wide, 0 =
     # off) -> Linear (zero init) -> added at every position like the style; the zero vector = no caption
     text_dim: int = 0
+    # the text encoder's name (musicar.text.encoder.TextEncoder): '' = LaBSE, what every checkpoint before 2026-12 used
+    text_encoder: str = ''
     # text_center: captions enter centered on the stored mean caption vector (buffer text_mean, set from training
     # captions) and rescaled to norm sqrt(text_dim), so text_proj sees what tells captions apart, not 'a caption is
     # present' (P1: 39% of LaBSE caption energy sat in the common direction); the zero vector stays 'no caption'
