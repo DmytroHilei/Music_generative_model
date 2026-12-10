@@ -262,9 +262,9 @@ multi-hot & a 0/1 vector with a 1 for every instrument present & level & a bin o
 \draw[arr] (cond.east |- s0) -- node[above, font=\scriptsize, inner sep=1.5pt] {$T\times1152$} (s0);
 % legend
 \node[ptok] at (1.35, 2.28) {};
-\node[note, anchor=north west, inner sep=1pt] at (1.55, 2.41) {caption vector\\(RoPE position,\\no target)};
-\node[tok] at (1.35, 1.35) {};
-\node[note, anchor=west] at (1.55, 1.35) {note vector};
+\node[note, anchor=north west, inner sep=1pt] at (1.55, 2.41) {caption vector (RoPE\\position, no target)};
+\node[tok] at (1.35, 1.67) {};
+\node[note, anchor=west] at (1.55, 1.67) {note vector};
 
 % input sequence: [file 16][section 4][64 notes][same section 4 again][64 notes] ... [next section 4][notes]
 \foreach \x in {-3.92, -3.6, -3.28} { \node[ptok] at (\x, 2.85) {}; }
