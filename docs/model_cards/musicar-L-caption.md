@@ -59,7 +59,7 @@ musicar.generate(model, text="сумна повільна балада для ф
 musicar-generate --model musicar-L-caption --config f1 --text "a calm jazz piano trio" --length-seconds 60 --output calm_jazz.mid
 ```
 
-Version 2 needs musicar 0.3.0 or newer: older versions would load it with the wrong text encoder, so upgrade with the
+Version 2 needs musicar 0.3.5 or newer: older versions would load it with the wrong text encoder, so upgrade with the
 `pip install -U` line above. `preset="f1"` is the tuned decoding setup: guidance 2.5, temperature 1.1, a repetition
 penalty, and no ending before 85% of the requested length. The download is about 2 GB with the text encoder. Each
 Python call prints its random seed; pass `seed=` to get the same piece again. For continuing real music without a

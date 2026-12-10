@@ -25,7 +25,7 @@ from musicar.model.checkpoint import strip_compile_prefix, torch_load
 
 LIBRARY = 'musicar (github.com/DmytroHilei/Music_generative_model)'
 LABSE = 'sentence-transformers/LaBSE'
-NEEDS = '0.3.0'  # the first package that loads other text encoders and text_encoder.safetensors
+NEEDS = '0.3.5'  # the first release that loads other text encoders and text_encoder.safetensors
 
 
 def cast(state, dtype):
