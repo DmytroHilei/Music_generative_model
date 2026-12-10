@@ -408,7 +408,6 @@ Loss: the sum of the five cross-entropies. Without the chain: $+0.34$ nats / not
 \node[box, minimum width=40mm] (tk) at (-9.0, 14.95) {SentencePiece tokens\\[-2pt] {\scriptsize 250k vocab, 100 languages}};
 \node[gbox, minimum width=40mm] (te) at (-9.0, 14.15) {Token + position embeddings};
 \node[box, minimum width=40mm, minimum height=8mm] (tl) at (-9.0, 13.35) {12 $\times$ encoder layer\\[-2pt] {\scriptsize bidirectional attention, 12 heads, $d$ 768}};
-\node[sublab, anchor=south east] at (-6.85, 12.47) {CLaMP 3 \rcite{1}, top 2 trained};
 \draw[parr] (fc.south) -- (fc.south |- tk.north);
 \draw[parr] (sc.south) -- (sc.south |- tk.north);
 \draw[arr] (tk) -- (te);
