@@ -60,6 +60,27 @@ def apply_rope(x, cos, sin):
     return x * cos.to(x.dtype) + rotated * sin.to(x.dtype)
 
 
+# torch.bmm(..., out_dtype=torch.float32): bf16 / fp16 inputs, float32 output (CUDA only; checked by schema, no CUDA call)
+BMM_FP32_OUT = 'dtype' in torch.ops.aten.bmm.overloads()
+
+
+def one_query_attention(q, k, v, mask):
+    """Attention of the one-note step (one query row per head) as two batched matmuls instead of SDPA: q k^T with
+    float32 scores, masked softmax in float32, then p v. SDPA's memory-efficient kernel with a mask over the whole
+    cache is latency-bound here (few thread blocks per row: 3.7-4.4 ms of a 7.8 ms trunk step on an RTX 5060, no
+    faster on an RTX 5090); the matmuls read the cache at bandwidth. Error vs exact attention on real inputs 1.9e-3
+    (SDPA 1.7e-3; bf16 scores would give 7.5e-3). q: (B, nh, 1, hs), k / v: (B, nh, S, hs), mask: bool,
+    broadcastable to (B, nh, 1, S), at least one slot True. Returns (B, nh, 1, hs) in v's dtype."""
+    B, H, _, D = q.shape
+    q2, k2 = q.to(k.dtype).reshape(B * H, 1, D), k.reshape(B * H, -1, D).transpose(1, 2)
+    if q.is_cuda and BMM_FP32_OUT and k.dtype in (torch.bfloat16, torch.float16):
+        s = torch.bmm(q2, k2, out_dtype=torch.float32)
+    else:  # CPU / float32: the same math on float32 copies
+        s = torch.bmm(q2.float(), k2.float())
+    s = (s.view(B, H, 1, -1) * D ** -0.5).masked_fill(~mask, float('-inf'))
+    return torch.matmul(torch.softmax(s, dim=-1).to(v.dtype), v)
+
+
 class CausalSelfAttention(nn.Module):
 
     def __init__(self, config):
@@ -104,7 +125,7 @@ class CausalSelfAttention(nn.Module):
         if self.kv_bits:
             from musicar.model.quant import quantize_symmetric
             k, v = quantize_symmetric(k, self.kv_bits), quantize_symmetric(v, self.kv_bits)
-        causal, mask = True, None
+        causal, mask, step = True, None, False
         if cache is not None and cache.chunk_start is not None:
             # a chunk appended at slots s..s+T-1 (inserted section vectors): attends to everything before + causal
             s = cache.chunk_start
@@ -121,10 +142,12 @@ class CausalSelfAttention(nn.Module):
             else:
                 ck.index_copy_(2, cache.pos, k.to(ck.dtype))  # under autocast QK-norm returns fp32
                 cv.index_copy_(2, cache.pos, v.to(cv.dtype))
-                k, v, causal, mask = ck, cv, False, cache.mask  # attend to every filled position
+                k, v, causal, mask, step = ck, cv, False, cache.mask, True  # attend to every filled position
 
         # causal self-attention (fused SDPA kernels: flash / cuDNN / memory-efficient)
-        if T == 1 and nkv != self.n_head:
+        if step and nkv == self.n_head and q.is_cuda and BMM_FP32_OUT:
+            y = one_query_attention(q, k, v, mask)  # the one-note step on a GPU: matmuls, not SDPA (see there)
+        elif T == 1 and nkv != self.n_head:
             # GQA one-note step: each group's query heads attend as query rows of their KV head, so the cache is read
             # once (with a mask, SDPA's enable_gqa path expands K / V to n_head heads: 107M at B = 64, 4 KV heads,
             # 4.7k -> 10.6k notes/s on the laptop)

@@ -8,7 +8,8 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from helpers import batch, run, tiny  # noqa: E402
-from musicar.model.gpt import KVCache, apply_rope, rope_tables  # noqa: E402
+from musicar.model import gpt  # noqa: E402
+from musicar.model.gpt import KVCache, apply_rope, one_query_attention, rope_tables  # noqa: E402
 
 VARIANTS = [dict(), dict(pos_emb='rope'), dict(pos_emb='rope', norm='rmsnorm', mlp='swiglu', qk_norm=True)]
 
@@ -121,6 +122,51 @@ def test_kv_cache_matches_full_forward():
                     h = m.encode(*(s[:, i:i + 1] for s in streams), cache=cache)
                     assert torch.allclose(h[:, 0], full[:, i], atol=1e-5), (kw, n0, i)
 
+
+
+def test_one_query_attention_matches_sdpa():
+    """The one-note step's matmul attention = SDPA with the cache mask (float32 math; on CPU from float32 copies)."""
+    g = torch.Generator().manual_seed(0)
+    B, H, S, D = 2, 3, 40, 16
+    q, k, v = (torch.randn(B, H, n, D, generator=g) for n in (1, S, S))
+    for filled in (1, 17, S):
+        mask = (torch.arange(S) < filled)[None, None, None, :]
+        ref = torch.nn.functional.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+        assert torch.allclose(one_query_attention(q, k, v, mask), ref, atol=1e-5), filled
+        out = one_query_attention(q.bfloat16(), k.bfloat16(), v.bfloat16(), mask)
+        assert out.dtype == torch.bfloat16 and torch.allclose(out.float(), ref, atol=3e-2), filled
+
+
+def test_one_note_step_on_gpu():
+    """CUDA: the one-note step takes the matmul path (bf16 inputs, float32 scores) and stays at SDPA's output; float32
+    on a GPU still matches the full forward."""
+    if not torch.cuda.is_available() or not gpt.BMM_FP32_OUT:
+        return
+    for kw in VARIANTS:
+        streams, _, _ = batch(B=2, T=20)
+        streams = [s.cuda() for s in streams]
+        for dtype, atol in ((torch.float32, 1e-4), (torch.bfloat16, None)):
+            m = tiny(**kw).cuda().to(dtype)
+            steps = {}
+            for fast in (True, False):
+                gpt.BMM_FP32_OUT = fast
+                try:
+                    with torch.no_grad():
+                        cache = KVCache(2, 2, 2, 20, 16, 'cuda', dtype)
+                        m.encode(*(s[:, :5] for s in streams), cache=cache)
+                        out = []
+                        for i in range(5, 20):
+                            cache.pos.fill_(i)
+                            out.append(m.encode(*(s[:, i:i + 1] for s in streams), cache=cache)[:, 0].float())
+                        steps[fast] = torch.stack(out)
+                finally:
+                    gpt.BMM_FP32_OUT = True
+            if atol:
+                with torch.no_grad():
+                    full = m.encode(*streams)[:, 5:].float().transpose(0, 1)
+                assert torch.allclose(steps[True], full, atol=atol), kw
+            rel = ((steps[True] - steps[False]).norm() / steps[False].norm()).item()
+            assert rel < 2e-2, (kw, dtype, rel)
 
 def test_gqa_kv_cache_matches_full_forward():
     """GQA (n_kv_head < n_head): the cache holds n_kv_head heads; prefill + one-note steps = the full forward."""
