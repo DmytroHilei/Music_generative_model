@@ -155,6 +155,46 @@ def test_from_pretrained_and_generate():
         expect_error(lambda: musicar.generate(model, n_notes=20, instruments=[0, 200]))
 
 
+def test_export_hub_round_trip():
+    """tools/checkpoints/export_hub.py: model.safetensors + config.json + text_encoder.safetensors (the trained encoder
+    layers) read back by read_checkpoint as the training checkpoint held them."""
+    import importlib.util
+    from musicar.model.checkpoint import read_checkpoint
+    spec = importlib.util.spec_from_file_location('export_hub', ROOT / 'tools' / 'checkpoints' / 'export_hub.py')
+    export = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(export)
+    model = tiny(text_dim=8, text_prefix=2, text_encoder='clamp3', pos_emb='rope')
+    enc = {'encoder.layer.11.output.dense.weight': torch.randn(4, 4)}
+    with tempfile.TemporaryDirectory() as d:
+        src = Path(d) / 'run' / 'model_bf16.pt'
+        src.parent.mkdir()
+        state = {k: v.to(torch.bfloat16) for k, v in model.state_dict().items()}
+        torch.save(dict(model=state, model_args=vars(model.config), iter_num=11, text_encoder_state=enc), src)
+        out = Path(d) / 'hub'
+        export.main(src, out)
+        assert sorted(f.name for f in out.iterdir()) == ['config.json', 'model.safetensors', 'model_bf16.pt',
+                                                         'text_encoder.safetensors']
+        cfg = json.loads((out / 'config.json').read_text())
+        assert cfg['text_encoder'] == 'clamp3' and cfg['iter_num'] == 11 and cfg['model_args']['dropout'] == 0.0
+        assert cfg['requires_musicar'] == export.NEEDS  # older packages would load LaBSE in its place
+        cfg['requires_musicar'] = '99.0'
+        (out / 'config.json').write_text(json.dumps(cfg))
+        expect_error(lambda: read_checkpoint(out / 'model.safetensors'), RuntimeError)
+        cfg['requires_musicar'] = musicar.__version__
+        (out / 'config.json').write_text(json.dumps(cfg))
+        ck = read_checkpoint(out / 'model.safetensors')
+        assert all(torch.equal(ck['model'][k], v) for k, v in state.items()) and set(ck['model']) == set(state)
+        assert torch.equal(ck['text_encoder_state'][next(iter(enc))], next(iter(enc.values())).to(torch.bfloat16))
+        torch.save(dict(model=state, model_args=vars(model.config), iter_num=12), src)  # frozen encoder: no file
+        export.main(src, out)
+        assert not (out / 'text_encoder.safetensors').exists() and 'text_encoder_state' not in \
+            read_checkpoint(out / 'model.safetensors')
+    from musicar.text.encoder import bundled_state  # only a whole CLaMP 3 tower replaces the C2 download
+    whole = {'embeddings.word_embeddings.weight': torch.zeros(2, 2), **enc}
+    assert bundled_state('clamp3', whole) is whole and bundled_state('clamp3', enc) is None
+    assert bundled_state('sentence-transformers/LaBSE', whole) is None and bundled_state('clamp3', None) is None
+
+
 def test_piano_model():
     # a piano model without BOS (as musicar-S-piano): 'sample' = piano; instrument lists are refused
     with tempfile.TemporaryDirectory() as d:

@@ -17,6 +17,8 @@ collected as language-neutral ids, a random subset is kept (mood / genre p = 0.8
 least one; clashing words such as 'calm' + 'loud' lose one side), and rendered with the hand-written vocabulary of
 musicar/text/vocab.py: a noun phrase (adjectives in a fixed order, at most 3, Ukrainian ones agreed with the noun's
 gender), the same after a request ('Play ...', 'Зіграй ...' with the accusative), led by the instruments, or tags.
+In training the loader transposes windows (aug_transpose): caption_shifted moves the key name with the notes, and a
+window that draws a full MidiCaps caption (key and chords in free text) is not transposed.
 
     python -m musicar.text.captions gigamidi_replay_train --n 40 --lang uk     # samples for review
 """
@@ -31,6 +33,9 @@ from musicar.text import artists as A
 from musicar.text import vocab as V
 
 NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
+# a transposed window's key name (shift_key), spelled as the MidiCaps labels spell keys: C# major, G# minor, flats else
+KEY_SPELLING = dict(major=NOTE_NAMES, minor=NOTE_NAMES[:8] + ['G#'] + NOTE_NAMES[9:])
+PITCH_CLASS = {**{n: i for i, n in enumerate(NOTE_NAMES)}, 'Db': 1, 'D#': 3, 'Gb': 6, 'G#': 8, 'A#': 10}
 MIDICAPS_FULL = 0.4
 UK_SHARE = 0.3
 P_ATTR = dict(mood=0.8, genre=0.8, drums=1.0, ballad=1.0, instruments=0.7, use=0.6, solo=1.0,
@@ -139,6 +144,15 @@ def gigamidi_ids(gm):
     return out
 
 
+def shift_key(key, shift):
+    """(tonic, mode) of a key moved by shift semitones, spelled as in KEY_SPELLING; unchanged when shift is a
+    multiple of 12."""
+    tonic, mode = key
+    if shift % 12 == 0:
+        return key
+    return KEY_SPELLING[mode][(PITCH_CLASS[tonic] + shift) % 12], mode
+
+
 class StoreCaptions:
     """Captions of the files of one token store (file index = position in the store). Missing label files -> every
     caption is ''. labeled(i): the file has MidiCaps or XMIDI labels or a mapped GigaMIDI style (tier 1)."""
@@ -217,24 +231,33 @@ class StoreCaptions:
     def caption(self, i, rng=random, lang=None):
         """A caption for file i, drawn with rng (random.Random or the random module); lang 'en' / 'uk' / None (drawn:
         'uk' with probability uk_share)."""
+        return self.caption_shifted(i, 0, rng, lang)[0]
+
+    def caption_shifted(self, i, shift, rng=random, lang=None):
+        """caption() of a window whose notes the loader transposes by shift semitones: the key name moves with them
+        (shift_key). The full MidiCaps captions and their Ukrainian translations name the key and the chords in free
+        text, so a window that draws one is not transposed. Returns (caption, the shift to apply). Draws the same
+        random numbers as caption() for any shift."""
         i = int(i)
         lang = lang or ('uk' if rng.random() < self.uk_share else 'en')
         row = self.labels.get(i, {})
         mc = row.get('midicaps')
         full = (mc or {}).get('caption') if lang == 'en' else self.uk_full.get(i)
         if full and rng.random() < MIDICAPS_FULL:
-            return full
+            return full, 0
         attrs = self._attributes(i, row, rng)
         if lang == 'uk' and 'artist' in attrs and not A.named_in_uk(attrs['artist']):
             del attrs['artist']  # English-only name
         if not attrs:
-            return ''
+            return '', shift
+        if 'key' in attrs:
+            attrs['key'] = shift_key(attrs['key'], shift)
         keep = {k: v for k, v in attrs.items() if rng.random() < P_ATTR.get(k, 0.5)}
         if not set(keep) - NOT_ALONE:
             k = rng.choice([k for k in attrs if k not in NOT_ALONE] or list(attrs))
             keep[k] = attrs[k]
         _resolve_clashes(keep)
-        return render_en(keep, rng) if lang == 'en' else render_uk(keep, rng)
+        return (render_en(keep, rng) if lang == 'en' else render_uk(keep, rng)), shift
 
     # ---------------------------------------------------------------- attributes (language-neutral ids)
 

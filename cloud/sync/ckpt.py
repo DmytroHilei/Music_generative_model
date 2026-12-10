@@ -239,6 +239,9 @@ def stop_instance():
     """vast.ai: stop (not destroy) this instance after the final push, so idle GPU time isn't billed. Needs the
     CONTAINER_ID / CONTAINER_API_KEY variables vast.ai sets inside instances; elsewhere it only logs."""
     cid, key = os.environ.get('CONTAINER_ID'), os.environ.get('CONTAINER_API_KEY')
+    if (hub.ROOT / 'logs' / 'HOLD_STOP').exists():
+        log('auto-stop: logs/HOLD_STOP exists, leaving the instance running')
+        return
     if not (cid and key):
         log('auto-stop: not on vast.ai (no CONTAINER_ID / CONTAINER_API_KEY), leaving the machine running')
         return

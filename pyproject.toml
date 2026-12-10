@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "musicar"
-version = "0.2.0"
+dynamic = ["version"]
 description = "Autoregressive symbolic-music transformer: piano / multi-instrument pretraining, Ukrainian fine-tunes"
 requires-python = ">=3.10"
 # inference only: load a released model (Hugging Face Hub) or a checkpoint and generate MIDI
@@ -38,3 +38,6 @@ include = ["musicar*"]
 [tool.setuptools.package-data]
 "musicar.generation" = ["presets/*.toml"]
 "musicar.eval" = ["*.json"]
+
+[tool.setuptools.dynamic]
+version = {attr = "musicar.__version__"}

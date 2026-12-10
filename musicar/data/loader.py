@@ -728,15 +728,16 @@ class NoteWindowDataset(Dataset):
         if drums is not None:
             duration = torch.where(drums, 0, duration)  # drum hits have no meaningful length
 
+        shift = 0
         if self.augment and not self.eval_stride:
             # transpose within aug_transpose (default ±5 semitones), limited so no note leaves 0..127 (clamping would bend them);
-            # BOS/EOS (pitch >= 128) and drums (pitch = drum sound) stay as they are
+            # BOS/EOS (pitch >= 128) and drums (pitch = drum sound) stay as they are. Applied after the caption is drawn:
+            # its key name moves with the notes, and a full MidiCaps caption (key + chords in free text) cancels it
             notes = pitch < BOS_PITCH
             pitched = notes if drums is None else notes & ~drums
             if pitched.any():
                 lo, hi = int(pitch[pitched].min()), int(pitch[pitched].max())
                 shift = random.randint(max(self.aug_transpose[0], -lo), min(self.aug_transpose[1], 127 - hi))
-                pitch = torch.where(pitched, pitch + shift, pitch)
             store_augmented = self.aug_stores is None or bool(self.aug_stores[int(self.store_ids[file_idx])])
             if self.aug_tempo and store_augmented:
                 s = (1 + self.aug_tempo) ** random.uniform(-1, 1)
@@ -744,6 +745,11 @@ class NoteWindowDataset(Dataset):
                 delta_time = self._stretch(delta_time, s, self.max_delta_bin)
                 tail *= s
                 head *= s
+        caption = None
+        if self.with_captions:
+            caption, shift = ('', shift) if splice is not None else self._caption(file_idx, shift)
+        if shift:
+            pitch = torch.where(pitched, pitch + shift, pitch)
         remain = remaining_seconds(pitch, delta_time, tail, self.time_resolution) if self.remain else None
         elapsed = elapsed_seconds(pitch, delta_time, head, self.time_resolution) if self.elapsed else None
 
@@ -764,7 +770,7 @@ class NoteWindowDataset(Dataset):
                 style = 0
             x = x + (torch.tensor(style),)
         if self.with_captions:
-            x = x + ('' if splice is not None else self._caption(file_idx),)
+            x = x + (caption,)
         if self.section_len:
             caps, pos, events = self._sections(file_idx, v, splice)
             x = x + (caps, pos)
@@ -823,18 +829,19 @@ class NoteWindowDataset(Dataset):
             return none
         return cf, torch.tensor(e), torch.tensor(start)
 
-    def _caption(self, file_idx):
-        """The caption string of a window of file_idx (see captions / caption_mode in __init__)."""
+    def _caption(self, file_idx, shift=0):
+        """(caption string, transposition to apply) of a window of file_idx whose notes would be transposed by shift
+        semitones (see captions / caption_mode in __init__ and StoreCaptions.caption_shifted)."""
         if self.eval_stride:
             if self.caption_mode == 'none':
-                return ''
+                return '', shift
             if self.caption_mode == 'shuffled':  # a fixed other file: half the file list away
                 file_idx = (file_idx + self.n_files // 2) % self.n_files
             store_id, fid = int(self.store_ids[file_idx]), int(self.file_ids[file_idx])
-            return self.captioners[store_id].caption(fid, random.Random(store_id * 10_000_000 + fid))
+            return self.captioners[store_id].caption_shifted(fid, shift, random.Random(store_id * 10_000_000 + fid))
         if self.augment and random.random() < self.caption_dropout:
-            return ''
-        return self.captioners[int(self.store_ids[file_idx])].caption(int(self.file_ids[file_idx]))
+            return '', shift
+        return self.captioners[int(self.store_ids[file_idx])].caption_shifted(int(self.file_ids[file_idx]), shift)
 
     def _sections(self, file_idx, v, splice=None):
         """(captions, positions, events) of the sections of the window at virtual row v of file_idx (see

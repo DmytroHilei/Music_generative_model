@@ -16,7 +16,8 @@ models:
   - Dimitri-206265/musicar-L
   - Dimitri-206265/musicar-S
   - Dimitri-206265/musicar-S-piano
-  - sentence-transformers/LaBSE
+  - sander-wood/clamp3
+  - FacebookAI/xlm-roberta-base
 ---
 
 # musicar

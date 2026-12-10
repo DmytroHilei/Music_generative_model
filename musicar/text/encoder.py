@@ -97,7 +97,7 @@ class TextEncoder:
     runs without one otherwise. Their weights travel in checkpoints as trained_state() / load_trained()."""
 
     def __init__(self, name=LABSE, device='cpu', dtype=torch.float32, max_length=128, out_device=None,
-                 train_layers=0):
+                 train_layers=0, base_state=None):
         from transformers import AutoModel, AutoTokenizer
         self.name = name or LABSE
         self.train_layers = int(train_layers)
@@ -106,7 +106,8 @@ class TextEncoder:
             from transformers import AutoConfig
             self.tokenizer = AutoTokenizer.from_pretrained(CLAMP3_BASE)
             model = AutoModel.from_config(AutoConfig.from_pretrained(CLAMP3_BASE))
-            missing, unexpected = model.load_state_dict(_clamp3_text_state(), strict=False)
+            base = base_state if base_state is not None else _clamp3_text_state()  # a bundled tower: no download
+            missing, unexpected = model.load_state_dict(base, strict=False)
             assert not unexpected and all(k.startswith('pooler.') for k in missing), (missing, unexpected)
             self.pool = 'mean'
         else:
@@ -217,13 +218,19 @@ class TextEncoder:
 _ENCODERS = {}
 
 
+def bundled_state(name, state):
+    """`state` when it holds a whole CLaMP 3 text tower (a release that bundles it in text_encoder.safetensors,
+    tools/checkpoints/export_hub.py --bundle-encoder), so the 2.5 GB C2 checkpoint is not downloaded; else None."""
+    return state if name == CLAMP3 and state and 'embeddings.word_embeddings.weight' in state else None
+
+
 def get_encoder(name=LABSE, device='cpu', dtype=torch.float32, state=None):
     """A frozen encoder for inference, loaded once per (name, device, dtype, trained layers) and process; `state` =
     a checkpoint's text_encoder_state (trained top layers), or None."""
     key = (name or LABSE, str(device), dtype, None if not state else
            tuple((k, float(v.float().sum()), tuple(v.shape)) for k, v in sorted(state.items())))
     if key not in _ENCODERS:
-        enc = TextEncoder(name or LABSE, device=device, dtype=dtype)
+        enc = TextEncoder(name or LABSE, device=device, dtype=dtype, base_state=bundled_state(name, state))
         enc.load_trained(state)
         _ENCODERS[key] = enc
     return _ENCODERS[key]

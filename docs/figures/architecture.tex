@@ -189,7 +189,7 @@
   \node[box, text width=24mm, minimum height=13mm] (op) at (0.3, -10.3) {BOS + 255 notes\\[-1pt] {\scriptsize written with the requested captions}};
   \node[pbox, text width=44mm, minimum height=13mm, font=\scriptsize] (hc) at (4.6, -10.3) {their description, in the
     section-caption words: loudness, pace, register, up to 3 instruments (no \capt{busy} / \capt{dense} above 25 notes / s)};
-  \node[box, text width=24mm, minimum height=13mm, font=\scriptsize] (ha) at (8.85, -10.3) {LaBSE + section caption adapter (1)};
+  \node[box, text width=24mm, minimum height=13mm, font=\scriptsize] (ha) at (8.85, -10.3) {Text encoder + section caption adapter (1)};
   \node[pbox, text width=56mm, minimum height=13mm, font=\scriptsize] (hs) at (13.35, -10.3) {the section caption of every
     later section: once, at note 257; with lock-instruments, the same moment fixes the instrument mask (row above)};
   \draw[arr] (op) -- (hc);
@@ -204,7 +204,7 @@ $\boldsymbol{\Delta t}$ & time since the previous note started (20 ms steps, 512
 instr. & instrument: General MIDI program 0--127 or drums (129 values) & RMSNorm \rcite{3} & layer normalisation by the root mean square only\\
 pitch & MIDI pitch 0--127 + start / end of piece (130 values) & SwiGLU \rcite{4} & feed-forward layer with a SiLU-gated linear unit\\
 dur. & note length (20 ms steps, 512 values) & QK-norm \rcite{5} & queries and keys normalised before the dot product\\
-vel. & velocity: how hard the note is played (32 levels) & LaBSE \rcite{1} & multilingual sentence encoder (109 languages)\\
+vel. & velocity: how hard the note is played (32 levels) & CLaMP 3 \rcite{1} & text encoder trained with MIDI (100 languages)\\
 compound token & one sequence position = one whole note & CFG \rcite{8} & classifier-free guidance: push logits away from the caption-free prediction\\
 caption vector & a caption-adapter output placed in the sequence; no target of its own, but the last vector of a section caption predicts the next note & DRY \rcite{9} & ``don't repeat yourself'' sampler: penalises continuing a passage that copies an earlier one\\
 null vectors & learned stand-ins for ``no caption'' & BOS / EOS & start / end of piece: pitch values 128 / 129\\
@@ -216,7 +216,7 @@ multi-hot & a 0/1 vector with a 1 for every instrument present & level & a bin o
 \sbox{\refBox}{\scriptsize\renewcommand{\arraystretch}{1.1}%
 \newcommand{\rf}[3]{[#1] & #2, \href{https://arxiv.org/abs/#3}{\texttt{arXiv:#3}}\\}%
 \begin{tabular}{@{}r@{\hspace{4pt}}l@{}}
-\rf{1}{LaBSE: Language-agnostic BERT Sentence Embedding (2020)}{2007.01852}
+\rf{1}{CLaMP 3: Universal Music Information Retrieval (2025)}{2502.10362}
 \rf{2}{RoFormer: rotary position embedding (2021)}{2104.09864}
 \rf{3}{Root Mean Square Layer Normalization (2019)}{1910.07467}
 \rf{4}{GLU Variants Improve Transformer (2020)}{2002.05202}
@@ -232,9 +232,9 @@ multi-hot & a 0/1 vector with a 1 for every instrument present & level & a bin o
 %% ================= title + status =================
 \node[font=\fontsize{20}{22}\selectfont\bfseries, text=tealT] at (1.8, 20.05) {Captioned music model (477M)};
 \node[font=\footnotesize, text=black!85] at (1.8, 19.4) {477M trainable parameters: trunk 446M, cascade heads 16M, two caption adapters 13M, embeddings
-  and length tables 2M. The LaBSE text encoder (471M) is frozen and not counted.};
+  and length tables 2M. The CLaMP 3 text encoder (278M, top 2 layers trained) is not counted.};
 \node[font=\footnotesize\bfseries, text=tealT, align=center] at (1.8, 18.68) {Status: trained. F1 (31,098 steps, 2.0B notes, one RTX 5090) and its
-  600-step caption phase (f1\_cap) are done; f1\_cap is released as musicar-L-caption.\\ Why each part is there, the training and
+  3,600-step caption phase with CLaMP 3 are done; released as musicar-L-caption v2.\\ Why each part is there, the training and
   the comparison with other open models: the second sheet, \textit{What was found and tested}. Infilling comes in a later fine-tune.};
 \node[font=\scriptsize, text=black!75, text width=\panelW, align=center, anchor=north] at (1.8, 18.28) {How to read: numbers give the reading order; \textcolor{pinkL}{pink} = captions; grey boxes = linear layers
   and embedding tables; dashed frame = a module drawn open in place; dotted frame or box = a zoom (white panel) into the dotted part.\\
@@ -403,12 +403,12 @@ Loss: the sum of the five cross-entropies. Without the chain: $+0.34$ nats / not
 \node[pbox] (fc) at (-10.15, 16.3) {File caption\\[-2pt] {\scriptsize \capt{loud rock, fast}}};
 \node[pbox] (sc) at (-7.95, 16.3) {Section caption\\[-2pt] {\scriptsize every 256 notes}};
 
-% LaBSE, drawn roughly (BERT-base layout)
+% the CLaMP 3 text encoder, drawn roughly (XLM-R base layout)
 \draw[sub] (-11.2, 12.45) rectangle (-6.8, 15.65);
-\node[box, minimum width=40mm] (tk) at (-9.0, 14.95) {WordPiece tokens\\[-2pt] {\scriptsize 501k vocab, 109 languages}};
+\node[box, minimum width=40mm] (tk) at (-9.0, 14.95) {SentencePiece tokens\\[-2pt] {\scriptsize 250k vocab, 100 languages}};
 \node[gbox, minimum width=40mm] (te) at (-9.0, 14.15) {Token + position embeddings};
 \node[box, minimum width=40mm, minimum height=8mm] (tl) at (-9.0, 13.35) {12 $\times$ encoder layer\\[-2pt] {\scriptsize bidirectional attention, 12 heads, $d$ 768}};
-\node[sublab, anchor=south east] at (-6.85, 12.47) {LaBSE \rcite{1}, frozen};
+\node[sublab, anchor=south east] at (-6.85, 12.47) {CLaMP 3 \rcite{1}, top 2 trained};
 \draw[parr] (fc.south) -- (fc.south |- tk.north);
 \draw[parr] (sc.south) -- (sc.south |- tk.north);
 \draw[arr] (tk) -- (te);

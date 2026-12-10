@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 
 import torch
@@ -55,9 +56,24 @@ def read_checkpoint(path):
     config = path.parent / 'config.json'
     if not config.is_file():
         raise FileNotFoundError(f"{config}: a .safetensors checkpoint needs its config.json (model_args) next to it")
+    meta = json.loads(config.read_text())
+    check_package_version(meta, path)
     enc = path.parent / 'text_encoder.safetensors'  # trained text encoder layers, if any
-    return dict(json.loads(config.read_text()), model=load_file(str(path)),
-                **({'text_encoder_state': load_file(str(enc))} if enc.exists() else {}))
+    return dict(meta, model=load_file(str(path)), **({'text_encoder_state': load_file(str(enc))} if enc.exists() else {}))
+
+
+def version_tuple(v):
+    return tuple(int(x) for x in re.findall(r'\d+', str(v))[:3])
+
+
+def check_package_version(meta, path):
+    """A release whose config.json names requires_musicar (e.g. a text encoder other than LaBSE, which older
+    packages would silently swap for LaBSE) needs at least that version of this code."""
+    import musicar
+    need = meta.get('requires_musicar')
+    if need and version_tuple(musicar.__version__) < version_tuple(need):
+        raise RuntimeError(f'{path}: this model needs musicar >= {need} (this is {musicar.__version__}); upgrade with '
+                           'pip install -U "musicar[text] @ git+https://github.com/DmytroHilei/Music_generative_model"')
 
 
 def load_expanded(model, state_dict):

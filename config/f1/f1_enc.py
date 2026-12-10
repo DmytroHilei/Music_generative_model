@@ -3,7 +3,8 @@
 # Why no transposition: the loader transposes every window by up to +-5 semitones (aug_transpose '-5,5') while the
 # caption keeps the file's key, so the key name was right in ~1 window in 11 and the model learned to ignore it:
 # musicar-L-caption's exact key on the MidiCaps test captions is 0.042, at the shuffled floor (0.051; MIDI-LLM 0.317).
-# A proper fix (shifting the key name with the transposition) comes later; a short phase without it costs little.
+# The proper fix (2026-12-10): the loader moves the key name with the transposition (StoreCaptions.caption_shifted);
+# the <arm>_key arms of cloud/run/enc_all.sh turn transposition back on with --aug_transpose=-5,5.
 # Arms (cloud/run/enc_all.sh): the encoder (text_encoder, init from tools/text/adapter_distill.py for a new one) and
 # text_train_layers (0 = frozen as in every run so far).
 #   python train.py config/f1/f1.py config/f1/f1_cap.py config/f1/f1_enc.py --init_ckpt=... --text_encoder=... \

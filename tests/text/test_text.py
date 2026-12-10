@@ -356,6 +356,53 @@ def test_captions_and_dataset():
         assert all(val['none'][i][0][-1] == '' for i in range(len(val['none'])))
 
 
+def test_key_follows_transposition():
+    """A transposed training window names the transposed key; a full MidiCaps caption keeps the window untransposed."""
+    from musicar.text import vocab as V
+    from musicar.text.captions import shift_key
+    assert shift_key(('C', 'major'), 2) == ('D', 'major') and shift_key(('A', 'minor'), -1) == ('G#', 'minor')
+    assert shift_key(('Bb', 'major'), 3) == ('C#', 'major') and shift_key(('Db', 'major'), 1) == ('D', 'major')
+    assert shift_key(('E', 'minor'), -5) == ('B', 'minor') and shift_key(('G#', 'minor'), 5) == ('C#', 'minor')
+    assert shift_key(('F#', 'minor'), 12) == ('F#', 'minor') and shift_key(('Ab', 'minor'), 0) == ('Ab', 'minor')
+    with tempfile.TemporaryDirectory() as d:
+        root = make_store(Path(d))  # every file: D minor (features key 14), file 0 also a MidiCaps caption
+        c = StoreCaptions('toy_train', root / 'labels')
+        for i in range(6):
+            for seed in range(30):  # the same draws for any shift, and shift 0 is caption() itself
+                a, b = random.Random(seed), random.Random(seed)
+                assert c.caption_shifted(i, 0, a) == (c.caption(i, b), 0) and a.random() == b.random()
+                a, b = random.Random(seed), random.Random(seed)
+                c.caption_shifted(i, 4, a), c.caption(i, b)
+                assert a.random() == b.random()
+        kw = dict(root_dir=d, split='train', block_size=32, special_tokens=True, programs=True,
+                  captions=str(root / 'labels'), cache_dir=str(root / 'cache'))
+        src = f"store:{root / 'cache' / 'toy'}"
+        aug = NoteWindowDataset(src, augment=True, caption_dropout=0.0, caption_uk=0.5, **kw)
+        raw = NoteWindowDataset(src, augment=False, caption_uk=0.5, **kw)
+        named, full = set(), 0
+        for t in range(600):
+            i = t % len(aug)
+            random.seed(t)  # the window position is drawn first: the same window in both
+            x, _ = aug[i]
+            random.seed(t)
+            r, _ = raw[i]
+            notes = r[0] < 128
+            diff = set((x[0] - r[0])[notes].tolist())
+            assert len(diff) == 1 and torch.equal(x[0][~notes], r[0][~notes]), diff
+            shift, cap = diff.pop(), x[-1]
+            if cap in ('A sad jazz piece.',):
+                assert shift == 0, cap
+                full += 1
+                continue
+            tonic = shift_key(('D', 'minor'), shift)[0]
+            en = re.findall(r'\b([A-G][#b]?) minor\b', cap)
+            uk = [k for k in re.findall(r'(\S+) мінор', cap) if k in V.KEY_UK.values()]  # not 'у мінорі'
+            assert all(k == tonic for k in en) and all(k == V.KEY_UK[tonic] for k in uk), (cap, shift)
+            if en or uk:
+                named.add(shift)
+        assert full > 10 and len(named) >= 8, (full, named)
+
+
 def test_caption_vocab_and_uk_rendering():
     from musicar.text import vocab as V
     from musicar.text.captions import render_uk

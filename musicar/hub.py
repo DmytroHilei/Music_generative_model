@@ -53,12 +53,17 @@ def resolve(name_or_path, revision=None):
                                        RepositoryNotFoundError, RevisionNotFoundError)
     try:
         hf_hub_download(repo, 'config.json', revision=revision)
-        return Path(hf_hub_download(repo, 'model.safetensors', revision=revision))
+        path = Path(hf_hub_download(repo, 'model.safetensors', revision=revision))
     except (RepositoryNotFoundError, RevisionNotFoundError, EntryNotFoundError, LocalEntryNotFoundError,
             HFValidationError) as e:
         reason = str(e).strip().split('\n')[0]
         raise FileNotFoundError(f"{name}: no local checkpoint of that name, and the Hub repo {repo} could not be "
                                 f"fetched ({type(e).__name__}: {reason})") from e
+    try:  # the trained top layers of the text encoder, for models that train them (read_checkpoint reads the file
+        hf_hub_download(repo, 'text_encoder.safetensors', revision=revision)  # from next to model.safetensors)
+    except (EntryNotFoundError, LocalEntryNotFoundError):
+        pass
+    return path
 
 
 # generate.py options that are not generate() keywords

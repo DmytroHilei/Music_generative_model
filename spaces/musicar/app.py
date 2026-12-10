@@ -101,7 +101,8 @@ if DEVICE == "cpu":
     torch.set_num_threads(int(os.environ.get("MUSICAR_THREADS", os.cpu_count() or 2)))
 # all models on DEVICE at startup (on ZeroGPU emulated until a request), bf16 on ZeroGPU's Blackwell GPUs
 LOADED = {name: musicar.from_pretrained(name, device=DEVICE, dtype="bf16" if ZERO_GPU else "auto") for name in MODELS}
-piece.text_encoder(DEVICE)  # LaBSE for the captions, loaded once here (cached per device; the GPU worker inherits it)
+piece.model_text_encoder(LOADED["musicar-L-caption"].model, DEVICE)  # the caption model's own text encoder, loaded
+# once here (cached per device; the GPU worker inherits it)
 
 
 def sweep():
