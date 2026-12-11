@@ -106,6 +106,10 @@ SYSTEMS = {
     # settings search (logs/gen_search/v2_night.sh) adds each setting's knobs with --set
     'v2': dict(presets=['f1'], all=dict(checkpoint='checkpoints/caption_v2'), text=dict(length_seconds=60),
                midicaps=dict(length_seconds=60), midicaps_spare=dict(length_seconds=60)),
+    # v2 under its shipped preset (musicar 0.3.7: guidance 4 on the first 32 notes, T 1.1, top-p 0.9)
+    'caption_v2': dict(presets=['caption_v2'], all=dict(checkpoint='checkpoints/caption_v2'),
+                       text=dict(length_seconds=60), midicaps=dict(length_seconds=60),
+                       midicaps_spare=dict(length_seconds=60)),
     'long_450m': dict(presets=[], all=dict(checkpoint='checkpoints/long_450m_final', temperature=0.9,
                                            sample_instruments=True)),  # musicar-L at sample_eval's temperature
     's50': dict(presets=['s50']),  # the 107M caption pilot

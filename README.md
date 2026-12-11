@@ -490,10 +490,10 @@ wins) and any flag given on the command line overrides them, e.g. `--config s50 
 | **Caption** | read by the model, guidance 4 on the first 32 notes, then none | read by the model, guidance 2.5 | picks the opening and ranks the candidates; the model has no text input | read by the model, guidance 3 | — |
 | **Temperature** | 1.1, top-p 0.9 | 1.1 | 0.85 (default) | 0.9 | 0.9 |
 | **Candidates** | 1 | 1 | best 1 of 4 by caption match | best 1 of 4 by caption match | 1 |
-| **Repetition** | DRY 3 on pitch-class chords | DRY 3 on pitch-class chords | DRY 3 on pitch-class chords | DRY 3 on pitch-class chords | — |
+| **Repetition** | DRY 3 on pitch-class chords, 8 repeated chords allowed | DRY 3 on pitch-class chords | DRY 3 on pitch-class chords | DRY 3 on pitch-class chords | — |
 | **Length** | as `f1` | `--length-seconds` (model input), no end before 85% of it, at most 2,048 notes | 1,500 notes | 1,500 notes | 512 notes (default) |
 | **Other** | as `f1` | stops a row at 1.2× the length | instruments sampled | instruments sampled | style cover, Δt bias 0.1, density of the prompt |
-| **Chosen by** | gen_search v2 2026-12-11 + listening: b04, J 1.054 (cfg 4 throughout 1.000, opposite-caption null 0.987, `f1`'s guidance 0.958) | gen_search 2026-10-28: b19, J 0.786 (b20 0.709, b14 0.560; F1 without the caption phase 0.295, gated out) | listening, 2026-10-24 | cfg 1 / 2 / 3 comparison, 2026-10-24 | listening, 2026-10-12 |
+| **Chosen by** | gen_search v2 2026-12-11 + listening: b04, J 1.054 (cfg 4 throughout 1.000, opposite-caption null 0.987, `f1`'s guidance 0.958); DRY allowed 8 (0.3.8): verbatim copies 0.24 -> 0.01 | gen_search 2026-10-28: b19, J 0.786 (b20 0.709, b14 0.560; F1 without the caption phase 0.295, gated out) | listening, 2026-10-24 | cfg 1 / 2 / 3 comparison, 2026-10-24 | listening, 2026-10-12 |
 
 DRY = the repetition penalty of `musicar/generation/repetition.py` (multiplier 3; a passage may repeat 16 chords
 verbatim, then the penalty grows 1.15× per further chord). J = F − 0.25 Q, the decoding-settings search score of

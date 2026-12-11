@@ -1,6 +1,9 @@
-# musicar-L-caption v2 from captions (2026-12-11, musicar 0.3.7): f1's options with the v2 decoding-settings search's
-# winner b04 (results/gen_search/v2, context/claude/gen_search_v2_2026-12-10.md): guidance 4 on the first 32 notes,
-# then none (cfg-end 1), T 1.1, top-p 0.9, DRY 3 on pitch-class chords. Finalists vs f1's guidance (2.5 throughout):
+# musicar-L-caption v2 from captions (2026-12-11, musicar 0.3.7; DRY allowed 8 since 0.3.8): f1's options with the v2
+# decoding-settings search's winner b04 (results/gen_search/v2, context/claude/gen_search_v2_2026-12-10.md): guidance 4
+# on the first 32 notes, then none (cfg-end 1), T 1.1, top-p 0.9, DRY 3 on pitch-class chords. 0.3.8: DRY allows 8
+# repeated chords instead of 16 (results/gen_search/v2/fix, same 28 captions x 16 x 512 notes): copies 0.24 -> 0.01,
+# F 1.254 -> 1.245, minor vs major 0.73 / 0.00 -> 0.80 / 0.08; b04 at 60 s had copies 0.25 on the short captions.
+# Finalists vs f1's guidance (2.5 throughout):
 # J 1.054 vs 0.958, F over the last 512 of 2,048 notes 0.83 vs 0.46, MidiCaps spare key CK 0.70 vs 0.65; picked over
 # cfg 4 throughout (J 1.000, CK 0.78) and the opposite-caption null branch (J 0.987; needs a second caption) after
 # listening. T 0.9 with f1's guidance (the Space before 0.3.7) failed the copies gate on v2 (0.37 > 0.25).
@@ -18,7 +21,7 @@ temperature = 1.1
 top-p = 0.9
 dry-multiplier = 3
 dry-key = "pitch_class"
-dry-allowed = 16
+dry-allowed = 8
 dry-base = 1.15
 eos-ramp = 0.5
 length-stop = 1.2
