@@ -122,6 +122,25 @@ def test_eos_floor():
         assert e is not None and e[0] >= 0.85 * L > e[1], (e, L)
 
 
+def test_stop_at_end():
+    """stop_at_end: generation stops soon after every row has an EOS; each row's notes up to its first EOS are the
+    ones of the full run with the same seed, the notes not generated stay 0."""
+    m = tiny(pitch_size=130, pos_emb='rope')
+    streams, _ = with_bos([torch.zeros(3, 0, dtype=torch.long)] * 4)
+    kw = dict(max_new_tokens=300, temperature=1.0, length_seconds=[0.5, 1.0, 2.0], length_stop=1.0, **KW)
+    torch.manual_seed(7)
+    full = generate(m, *streams, **kw)
+    torch.manual_seed(7)
+    short = generate(m, *streams, stop_at_end=True, **kw)
+    assert all(a.shape == b.shape for a, b in zip(full, short))
+    ends = [int((full[0][r] == EOS_PITCH).nonzero()[0]) for r in range(3)]
+    assert max(ends) < 250, ends
+    for r, e in enumerate(ends):
+        assert all(torch.equal(a[r, :e + 1], b[r, :e + 1]) for a, b in zip(full, short)), r
+    stop = max(ends) + 16  # checked every notes_every = 16 notes
+    assert (short[0][:, stop + 1:] == 0).all() and not (full[0][:, stop + 1:] == 0).all()
+
+
 def test_past_block_size_refills():
     m = tiny(block_size=32)
     streams, _, _ = batch(B=2, T=4)

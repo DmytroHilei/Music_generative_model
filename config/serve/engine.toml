@@ -1,8 +1,8 @@
 # The app engine's settings: python -m musicar.serve [--config this file]; any key can be overridden on the command
 # line as --key value (dashes or underscores), e.g. --idle-unload-min 30.
 
-checkpoint = "checkpoints/f1_cap"  # F1 after its caption phase (gen_search b19 and the retrieval check ran on it)
-base = ["f1"]            # generate.py presets (config/generate/) every request starts from; their checkpoint is ignored
+checkpoint = "checkpoints/caption_v2"  # musicar-L-caption v2 (the Hub release; CLaMP 3 text encoder)
+base = ["caption_v2"]    # generate.py presets (config/generate/) every request starts from; their checkpoint is ignored
 name = "laptop"          # the engine's name in /v1/health
 max_queue = 8            # jobs waiting at most; more get 429
 idle_unload_min = 10     # free the GPU after this many minutes without a job (0 = never)
@@ -23,15 +23,17 @@ admin_key_file = "data/serve/admin.key"  # the page's key for minting gh-<login>
 
 # "Start from a real opening" (request opening: true): each candidate continues the first 128 notes of a real song
 # whose captions match the request's (left out of the result). Strict: when the caption asks for a genre / mood, only
-# songs labeled with it (soft ranking when no song is). 2026-10-28 on f1_cap: F 1.27 vs 1.06, J 0.99 vs 0.81.
+# songs labeled with it (soft ranking when no song is). 2026-10-28 on f1_cap (v1): F 1.27 vs 1.06, J 0.99 vs 0.81;
+# not measured on v2.
 opening_store = "gigamidi_replay_train"
 opening_strict = ["genre", "mood"]
 
 # The page's three-step control: decoding options on top of `base` (generate.py names); a request's overrides apply
-# after these. balanced = the gen_search winner as in config/generate/f1.toml; faithful / wild are not measured.
+# after these. balanced = caption_v2 (the v2 search's winner b04: guidance 4 on the first 32 notes); faithful = cfg4
+# of the same search (guidance 4 throughout: best key and CLaMP 3 scores, caption held less late); wild is not measured.
+# The page (web/lib/app.tsx PRESETS) sends the same values as overrides on top of the default.
 [presets.faithful]
-cfg_scale = 3.0
-temperature = 1.0
+cfg_notes = 0
 
 [presets.balanced]
 

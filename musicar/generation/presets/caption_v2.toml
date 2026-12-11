@@ -1,0 +1,26 @@
+# musicar-L-caption v2 from captions (2026-12-11, musicar 0.3.7): f1's options with the v2 decoding-settings search's
+# winner b04 (results/gen_search/v2, context/claude/gen_search_v2_2026-12-10.md): guidance 4 on the first 32 notes,
+# then none (cfg-end 1), T 1.1, top-p 0.9, DRY 3 on pitch-class chords. Finalists vs f1's guidance (2.5 throughout):
+# J 1.054 vs 0.958, F over the last 512 of 2,048 notes 0.83 vs 0.46, MidiCaps spare key CK 0.70 vs 0.65; picked over
+# cfg 4 throughout (J 1.000, CK 0.78) and the opposite-caption null branch (J 0.987; needs a second caption) after
+# listening. T 0.9 with f1's guidance (the Space before 0.3.7) failed the copies gate on v2 (0.37 > 0.25).
+# The length options are f1's (eos-ramp 0.5 not measured on v2; v2 within 20% at 60 s: 56%).
+# Usage: generate.py --config caption_v2 --text "..." --length-seconds 60 --output x.mid
+checkpoint = "checkpoints/caption_v2"
+block-size = 2048
+keep-style = true
+lock-instruments = true
+sample-instruments = true
+cfg-scale = 4.0
+cfg-notes = 32
+cfg-end = 1.0
+temperature = 1.1
+top-p = 0.9
+dry-multiplier = 3
+dry-key = "pitch_class"
+dry-allowed = 16
+dry-base = 1.15
+eos-ramp = 0.5
+length-stop = 1.2
+eos-floor = 0.85
+max-new-tokens = 2048

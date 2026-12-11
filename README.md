@@ -339,7 +339,7 @@ The four models are on Hugging Face under CC BY-NC-SA 4.0, one repository each, 
 
 ```bash
 hf download Dimitri-206265/musicar-L-caption --local-dir checkpoints/musicar-L-caption
-.venv/bin/python generate.py --config f1 --checkpoint checkpoints/musicar-L-caption/model_bf16.pt \
+.venv/bin/python generate.py --config caption_v2 --checkpoint checkpoints/musicar-L-caption/model_bf16.pt \
     --text "a calm jazz piano trio" --length-seconds 60 --output samples/calm_jazz.mid
 
 hf download Dimitri-206265/musicar-L --local-dir checkpoints/musicar-L
@@ -438,7 +438,7 @@ model = musicar.from_pretrained("musicar-S")   # musicar-L, musicar-S, musicar-S
 musicar.generate(model, n_notes=1000, seed=0).write("x.mid")      # a pretty_midi.PrettyMIDI
 musicar.generate(model, prompt="song.mid", instruments=[0, 33, 128], num_samples=4, seed=1)   # a list of 4
 caption = musicar.from_pretrained("musicar-L-caption")
-musicar.generate(caption, text="a sad slow piano ballad", preset="f1", length_seconds=60, n_notes=2048)
+musicar.generate(caption, text="a sad slow piano ballad", preset="caption_v2", length_seconds=60, n_notes=2048)
 ```
 
 The weights come from the Hub (`model.safetensors` + `config.json`, cached by `huggingface_hub`). `generate()` takes
@@ -479,21 +479,21 @@ LaBSE for musicar-L-caption and `--text`. `[train]`, `[serve]` and `[all]` are f
 `generate.py --config NAME` loads `config/generate/NAME.toml`, a file of generate.py options (dashes or underscores),
 so the long sampling settings don't have to be typed each time. Presets stack (`--config a --config b`, the later one
 wins) and any flag given on the command line overrides them, e.g. `--config s50 --cfg-scale 2 --best-of 8`.
-`config/generate` is a link to `musicar/generation/presets/`, so the installed package has them too (`preset="f1"`).
+`config/generate` is a link to `musicar/generation/presets/`, so the installed package has them too (`preset="caption_v2"`).
 
-| | `f1` | `caption` | `s50` | `piano` |
-|---|---|---|---|---|
-| **For** | songs from a caption (the app's default) | songs from a caption, borrowed opening | songs from a caption (older pilot) | piano covers of a song |
-| **Checkpoint** | `checkpoints/f1_cap` | `checkpoints/multi_control` | `checkpoints/forget_s50_v2` | `checkpoints/overfit_adamw8_1e-4`, it 349 |
-| **Model** | F1 after the caption phase, 477M | 450M multi-instrument with instrument-set conditioning, 464M | 107M caption pilot (section arm s50), 119M | 450M piano fine-tune, 464M |
-| **Starts from** | the start token (the app: optionally a real opening) | a real 128-note GigaMIDI opening picked by the caption | the start token | the `--prompt` MIDI |
-| **Caption** | read by the model, guidance 2.5 | picks the opening and ranks the candidates; the model has no text input | read by the model, guidance 3 | — |
-| **Temperature** | 1.1 | 0.85 (default) | 0.9 | 0.9 |
-| **Candidates** | 1 | best 1 of 4 by caption match | best 1 of 4 by caption match | 1 |
-| **Repetition** | DRY 3 on pitch-class chords | DRY 3 on pitch-class chords | DRY 3 on pitch-class chords | — |
-| **Length** | `--length-seconds` (model input), no end before 85% of it, at most 2,048 notes | 1,500 notes | 1,500 notes | 512 notes (default) |
-| **Other** | stops a row at 1.2× the length | instruments sampled | instruments sampled | style cover, Δt bias 0.1, density of the prompt |
-| **Chosen by** | gen_search 2026-10-28: b19, J 0.786 (b20 0.709, b14 0.560; F1 without the caption phase 0.295, gated out) | listening, 2026-10-24 | cfg 1 / 2 / 3 comparison, 2026-10-24 | listening, 2026-10-12 |
+| | `caption_v2` | `f1` | `caption` | `s50` | `piano` |
+|---|---|---|---|---|---|
+| **For** | songs from a caption with musicar-L-caption v2 (the Space's default) | songs from a caption (the app's default) | songs from a caption, borrowed opening | songs from a caption (older pilot) | piano covers of a song |
+| **Checkpoint** | `checkpoints/caption_v2` (the Hub release) | `checkpoints/f1_cap` | `checkpoints/multi_control` | `checkpoints/forget_s50_v2` | `checkpoints/overfit_adamw8_1e-4`, it 349 |
+| **Model** | musicar-L-caption v2 (CLaMP 3 text encoder) | F1 after the caption phase, 477M | 450M multi-instrument with instrument-set conditioning, 464M | 107M caption pilot (section arm s50), 119M | 450M piano fine-tune, 464M |
+| **Starts from** | the start token | the start token (the app: optionally a real opening) | a real 128-note GigaMIDI opening picked by the caption | the start token | the `--prompt` MIDI |
+| **Caption** | read by the model, guidance 4 on the first 32 notes, then none | read by the model, guidance 2.5 | picks the opening and ranks the candidates; the model has no text input | read by the model, guidance 3 | — |
+| **Temperature** | 1.1, top-p 0.9 | 1.1 | 0.85 (default) | 0.9 | 0.9 |
+| **Candidates** | 1 | 1 | best 1 of 4 by caption match | best 1 of 4 by caption match | 1 |
+| **Repetition** | DRY 3 on pitch-class chords | DRY 3 on pitch-class chords | DRY 3 on pitch-class chords | DRY 3 on pitch-class chords | — |
+| **Length** | as `f1` | `--length-seconds` (model input), no end before 85% of it, at most 2,048 notes | 1,500 notes | 1,500 notes | 512 notes (default) |
+| **Other** | as `f1` | stops a row at 1.2× the length | instruments sampled | instruments sampled | style cover, Δt bias 0.1, density of the prompt |
+| **Chosen by** | gen_search v2 2026-12-11 + listening: b04, J 1.054 (cfg 4 throughout 1.000, opposite-caption null 0.987, `f1`'s guidance 0.958) | gen_search 2026-10-28: b19, J 0.786 (b20 0.709, b14 0.560; F1 without the caption phase 0.295, gated out) | listening, 2026-10-24 | cfg 1 / 2 / 3 comparison, 2026-10-24 | listening, 2026-10-12 |
 
 DRY = the repetition penalty of `musicar/generation/repetition.py` (multiplier 3; a passage may repeat 16 chords
 verbatim, then the penalty grows 1.15× per further chord). J = F − 0.25 Q, the decoding-settings search score of

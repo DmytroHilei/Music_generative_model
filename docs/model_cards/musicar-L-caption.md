@@ -50,18 +50,19 @@ pip install -U "musicar[text] @ git+https://github.com/DmytroHilei/Music_generat
 ```python
 import musicar
 model = musicar.from_pretrained("musicar-L-caption")
-midi = musicar.generate(model, text="a calm jazz piano trio", preset="f1", length_seconds=60)
+midi = musicar.generate(model, text="a calm jazz piano trio", preset="caption_v2", length_seconds=60)
 midi.write("calm_jazz.mid")
-musicar.generate(model, text="сумна повільна балада для фортепіано", preset="f1", length_seconds=90).write("ua.mid")
+musicar.generate(model, text="сумна повільна балада для фортепіано", preset="caption_v2", length_seconds=90).write("ua.mid")
 ```
 
 ```bash
-musicar-generate --model musicar-L-caption --config f1 --text "a calm jazz piano trio" --length-seconds 60 --output calm_jazz.mid
+musicar-generate --model musicar-L-caption --config caption_v2 --text "a calm jazz piano trio" --length-seconds 60 --output calm_jazz.mid
 ```
 
 Version 2 needs musicar 0.3.5 or newer: older versions would load it with the wrong text encoder, so upgrade with the
-`pip install -U` line above. `preset="f1"` is the tuned decoding setup: guidance 2.5, temperature 1.1, a repetition
-penalty, and no ending before 85% of the requested length. The download is about 2 GB with the text encoder. Each
+`pip install -U` line above. `preset="caption_v2"` (musicar 0.3.7 or newer) is the tuned decoding setup for version
+2: guidance 4 on the first 32 notes, temperature 1.1, top-p 0.9, a repetition penalty, and no ending before 85% of the
+requested length. `preset="f1"` is version 1's. The download is about 2 GB with the text encoder. Each
 Python call prints its random seed; pass `seed=` to get the same piece again. For continuing real music without a
 caption, use [musicar-L](https://huggingface.co/Dimitri-206265/musicar-L): it stays closer to the real continuations.
 
@@ -168,7 +169,7 @@ at 10⁻⁴ (adapters 10×, encoder layers 0.3×), warmup-stable-decay schedule,
 
 - Control is broad, not precise (see What it follows).
 - Past 2,048 notes the window slides and the opening, with the caption's strongest effect, leaves the context.
-- Some pieces end early on their own; the f1 preset forbids an end before 85% of the requested length.
+- Some pieces end early on their own; the caption_v2 and f1 presets forbid an end before 85% of the requested length.
 - Sampling can produce very dense passages or verbatim loops.
 - Captions are partly synthetic, and the labels lean toward Western popular and classical music in General MIDI.
 - Output can reproduce training passages, more so when continuing a retrieved real opening (`--retrieve`).

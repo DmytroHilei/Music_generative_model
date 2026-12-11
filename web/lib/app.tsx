@@ -18,9 +18,10 @@ export const LENGTHS: { label: Key; s: number }[] = [
   { label: '4 min', s: 240 },
 ];
 
-// faithful / wild are first guesses around the gen_search winner (config/generate/f1.toml = balanced)
+// balanced = the engine's base preset (config/generate/caption_v2.toml: guidance 4 on the first 32 notes);
+// faithful = guidance 4 throughout (the v2 search's cfg4); wild is a first guess, not measured
 export const PRESETS: { id: string; label: Key; overrides: Record<string, number> }[] = [
-  { id: 'faithful', label: 'faithful', overrides: { cfg_scale: 3.0, temperature: 1.0 } },
+  { id: 'faithful', label: 'faithful', overrides: { cfg_notes: 0 } },
   { id: 'balanced', label: 'balanced', overrides: {} },
   { id: 'wild', label: 'wild', overrides: { cfg_scale: 1.5, temperature: 1.2 } },
 ];

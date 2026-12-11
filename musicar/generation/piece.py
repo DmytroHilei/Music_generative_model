@@ -698,6 +698,7 @@ def generate_batch(model, config, args, pieces, seed, n_rows, device, progress=N
             on_notes=stream,
             notes_every=NOTES_EVERY,
             hold=style_hold(model, args, device),
+            stop_at_end=True,
         )
     print(f"  {n_rows * steps[0] / (time.time() - t0):.0f} notes/s"
           + (f" (stopped after {steps[0]} notes: every row ended)" if steps[0] < args.max_new_tokens else ""))

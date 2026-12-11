@@ -65,7 +65,8 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
              cond=None, text=None, sections=None, text_neg=None, sections_neg=None, cfg_section=None,
              cfg_boost=0.0, cfg_boost_notes=32, length_seconds=None, eos_ramp=0.0, length_stop=0.0, eos_floor=0.0,
              dry_multiplier=0.0, dry_base=1.15, dry_allowed=16, dry_key='notes', cfg_notes=0, cfg_end=1.0,
-             cfg_linear=False, min_p=None, on_notes=None, notes_every=16, hold=None, hold_at=None):
+             cfg_linear=False, min_p=None, on_notes=None, notes_every=16, hold=None, hold_at=None,
+             stop_at_end=False):
     """
     Batched sampling (B rows, same prompt length) with a preallocated KV cache: each new note costs one position
     through the model, not a full re-run. On CUDA the one-note transformer step is captured once as a CUDA graph
@@ -81,6 +82,8 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
       program), each (B, n - a); notes after a row's EOS are junk, as in the output. Each call waits for the GPU once;
       an exception raised in it stops the generation (a cancel). Returning True stops it too, keeping the output
       (every row has ended): the notes not generated stay 0.
+    stop_at_end: models with EOS, without on_notes: stop once every asked row has an EOS (checked every notes_every
+      notes, one GPU wait each); the notes not generated stay 0, the notes before each row's EOS are the same.
     Density control (no retraining; only the delta_time head is touched, every other choice stays the model's):
       dt_bias: fixed logit bias b * log(max(bin, 1)) on delta_time; b > 0 favours longer gaps = fewer notes/s.
       target_nps: notes per second to track (a float, or one per row). A controller nudges each row's bias after
@@ -181,6 +184,12 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         target = torch.as_tensor(target_nps, dtype=torch.float32, device=device).reshape(-1, 1).expand(B, 1)
 
     specials = model.config.pitch_size > BOS_PITCH
+    eos_hot = {}  # vocab size -> one-hot of EOS, built once (torch.tensor(..., device=...) per note waits for the GPU)
+
+    def eos_onehot(size):
+        if size not in eos_hot:
+            eos_hot[size] = F.one_hot(torch.tensor(EOS_PITCH, device=device), size)
+        return eos_hot[size]
     step_i = [0]
     if style is not None:
         style = torch.as_tensor(style, dtype=torch.long, device=device).reshape(-1).expand(Bo).contiguous()
@@ -323,10 +332,10 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             logits = rep.penalize(logits)
         if name == 'pitch' and specials and eos_ramp and length is not None:  # running over: EOS ever more likely
             over = (step_onset[:Bo] - length[:Bo]).clamp(min=0)  # (Bo, 1) seconds past the length
-            logits = logits + eos_ramp * over * F.one_hot(torch.tensor(EOS_PITCH, device=device), logits.size(-1))
+            logits = logits + eos_ramp * over * eos_onehot(logits.size(-1))
         if name == 'pitch' and specials and eos_floor and length is not None:  # too early: no EOS yet
             early = step_onset[:Bo] < eos_floor * length[:Bo]  # (Bo, 1)
-            eos = F.one_hot(torch.tensor(EOS_PITCH, device=device), logits.size(-1)).bool()
+            eos = eos_onehot(logits.size(-1)).bool()
             logits = logits.masked_fill(early & eos, -float('Inf'))
         p_eos = None
         if name == 'pitch' and specials and eos_t1 and step_i[0] >= min_new:
@@ -354,8 +363,7 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             probs[:, EOS_PITCH] = p_eos.squeeze(-1)
         if name == 'pitch' and specials and length_stop and length is not None:  # the hard limit
             stop = step_onset[:Bo] >= length_stop * length[:Bo]
-            probs = torch.where(stop, F.one_hot(torch.tensor(EOS_PITCH, device=device), probs.size(-1)).to(probs.dtype),
-                                probs)
+            probs = torch.where(stop, eos_onehot(probs.size(-1)).to(probs.dtype), probs)
         nxt = torch.multinomial(probs, num_samples=1)
         if rep is not None and name in ('delta_time', 'program'):  # what the pitch penalty compares with
             (rep.dt if name == 'delta_time' else rep.prog).copy_(nxt[:, 0])
@@ -463,6 +471,8 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         sec_vecs, prog_mask = held(n0)
     h, filled = prefill(n0)
     sent = 0  # on_notes: notes handed over so far
+    # stop_at_end: which asked rows have an EOS (on the GPU; read every notes_every notes)
+    ended = torch.zeros(Bo, dtype=torch.bool, device=device) if stop_at_end and specials and on_notes is None else None
     for i in range(max_new_tokens):
         set_scale(n0 + i)
         nxt = model.cascade.sample(h, sample)
@@ -491,6 +501,10 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             stop = on_notes(sent, [o[:Bo, sent:n].cpu() for o in out] + [prog.cpu()])
             sent = n
             if stop:
+                break
+        if ended is not None:
+            ended |= new[0][:Bo, 0] == EOS_PITCH
+            if (i + 1) % notes_every == 0 and bool(ended.all()):
                 break
         if i == max_new_tokens - 1:
             break

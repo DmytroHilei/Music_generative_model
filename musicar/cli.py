@@ -3,7 +3,7 @@ musicar-generate (installed with the package; python generate.py in the repo is 
 released model, the command line over musicar/generation/piece.py (options: --help).
 
     musicar-generate --model musicar-S --max-new-tokens 1000 --output x.mid
-    musicar-generate --model musicar-L-caption --config f1 --text "a sad slow piano ballad" --length-seconds 60
+    musicar-generate --model musicar-L-caption --config caption_v2 --text "a sad slow piano ballad" --length-seconds 60
 
 --model (= --checkpoint) takes a checkpoint file or run directory, a released model (musicar-L, musicar-S,
 musicar-S-piano, musicar-L-caption) or a Hub id (user/repo). Next to each MIDI an MP3 is rendered when fluidsynth,
