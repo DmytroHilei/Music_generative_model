@@ -64,6 +64,60 @@ def test_cost_and_toml():
     assert 'min-p = 0.035' in text and 'top-p' not in text
 
 
+def test_stage_a_v2():
+    for name, spec in gs.STAGE_A_V2:
+        s = te.parse_setting(f'{name}:{spec}' if spec else name, temperature=0.9, top_p=0.9, seed=1234)
+        assert s.name == name
+    names = [n for n, _ in gs.STAGE_A_V2]
+    assert len(set(names)) == len(names) and names[:2] == ['preset', 'preset_s2']
+    assert 4.0 in gs.GRID_V2['cfg'] and 4.0 not in gs.GRID['cfg']
+    board = [_b('cfg3', 0.60), _b('preset', 0.50), _b('preset_s2', 0.45), _b('base', 0.70, gated=True)]
+    assert gs.pick(board, 'preset', ('preset', 'preset_s2'))[0] == 'cfg3'
+    board[0]['J'] = 0.52
+    assert gs.pick(board, 'preset', ('preset', 'preset_s2'))[0] == 'preset'
+
+
+def test_v2_finalists_and_genset():
+    import contextlib
+    import io
+    import json
+    import tempfile
+    import gen_search_v2 as v2
+    with tempfile.TemporaryDirectory() as d:
+        _v2_finalists_and_genset(v2, json, Path(d))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            assert v2.genset('cfg=2.5,temperature=1.1,dry=3,dry_key=pitch_class,top_p=none') == 0
+        lines = dict(line.split('=', 1) for line in buf.getvalue().split())
+        assert lines['cfg_scale'] == '2.5' and lines['top_p'] == 'null' and lines['dry_key'] == '"pitch_class"'
+        assert lines['instrument_temperature'] == 'null' and lines['cfg_linear'] == 'false'
+        assert v2.genset('cfg=2.5,neg=pair') == 2
+
+
+def _v2_finalists_and_genset(v2, json, tmp_path):  # the finalists half (a temporary folder)
+
+    def b(name, J, spec, gated=False):
+        return dict(_b(name, J, gated), spec=spec)
+    state = dict(stage_a=[b('preset', 0.5, 'P'), b('preset_s2', 0.9, 'P,seed=4321'), b('cfg4', 0.6, 'C4'),
+                          b('neg_pair', 0.4, 'P,neg=pair')],
+                 stage_b_r0=[b('b00', 0.1, 'X')],
+                 stage_b_r1=[b('preset', 0.5, 'P'), b('b01', 0.7, 'B1'), b('b02', 0.8, 'B2', gated=True),
+                             b('b03', 0.65, 'B3')])
+    (tmp_path / 'search.json').write_text(json.dumps(state))
+    clamp = dict(caption=dict(en=dict(first=dict(contrast=dict(rows=dict(cfg4=dict(mean=0.01), neg_pair=dict(mean=0.05),
+                                                                         b03=dict(mean=0.09)))))))
+    (tmp_path / 'stageA' / v2.CK).mkdir(parents=True)
+    (tmp_path / 'stageA' / v2.CK / 'clamp3.json').write_text(json.dumps(clamp))
+
+    class A:
+        out, n_top = str(tmp_path), 2
+    assert v2.finalists(A) == 0
+    fin = json.loads((tmp_path / 'finalists.json').read_text())
+    # preset, the top 2 of the last rung by J (b02 gated), the wildcard by CLaMP 3 outside them (b03 is in already)
+    assert [r['name'] for r in fin['finalists']] == ['preset', 'b01', 'b03', 'neg_pair']
+    assert fin['finalists'][-1]['role'] == 'wildcard' and fin['finalists'][-1]['neg']
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

@@ -59,7 +59,9 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / 'results' / 'head2head'
+# H2H_OUT: another tree of <task>/ folders, e.g. text_eval's <out>/<checkpoint>/<setting>/<prompt>_<i>.mid with a
+# prompts.json copied in (scored as a text task: the settings are the systems)
+OUT = Path(os.environ.get('H2H_OUT') or ROOT / 'results' / 'head2head')
 CLAMP3 = ROOT / 'checkpoints' / 'baselines' / 'clamp3'
 WEIGHTS = ('weights_clamp3_c2_h_size_768_t_model_FacebookAI_xlm-roberta-base_t_length_128_a_size_768_a_layers_12'
            '_a_length_128_s_size_768_s_layers_12_p_size_64_p_length_512.pth')

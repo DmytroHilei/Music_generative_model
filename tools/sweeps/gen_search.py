@@ -17,6 +17,10 @@ Stages (every stage is one text_eval.py run; a re-run skips the settings whose r
      effect hold past the opening) and MIDI (+ MP3) of the finalists.
   L  the length axis on the pick's checkpoint: eval/compare/length_follow.py with eos_ramp {0, 0.5, 1} (the music
      knobs are independent of it by design; its temperature / top-p follow the pick).
+--stage-a v2 (context/claude/gen_search_v2_2026-12-10.md, musicar-L-caption v2): STAGE_A_V2 instead, each row one change
+from the shipped settings P (`preset`, noise floor `preset_s2`), which also replace `base` as the reference of the pick
+and stage B's control; GRID_V2 adds guidance 4. --rungs / --late-notes / --midi-* set stage B's halving and MIDI; the
+v2 night (logs/gen_search/v2_night.sh) runs the finalists' panel itself, so it passes --no-length --no-mp3.
 --budget-min: the wall-clock budget; stage B's pool and rungs shrink, then the length axis is skipped, when the
 per-row cost measured in stage A says the rest would not fit. State in <out>/search.json, report <out>/summary.md
 (the scoreboards, the pick with the noise floor, the finalists, a config/generate TOML snippet of the winner).
@@ -59,6 +63,24 @@ STAGE_A = [
     ('retrieve', 'retrieve={store}'),
     ('best4', 'best_of=4'), ('best4_cfg1.5', 'best_of=4,cfg=1.5'), ('best8', 'best_of=8'),
 ]
+# v2: P = the shipped music knobs (the f1 preset: guidance 2.5, T 1.1, DRY 3 on pitch-class chords; top-p 0.9 =
+# text_eval's default, as in v1's search); every row changes one thing from P unless noted. Cheap and informative first.
+P = 'cfg=2.5,temperature=1.1,dry=3,dry_key=pitch_class'
+STAGE_A_V2 = [
+    ('preset', P), ('preset_s2', P + ',seed=4321'),
+    ('base', ''),
+    ('space', 'cfg=2.5,temperature=0.9,dry=3,dry_key=pitch_class'),
+    ('cfg2', P.replace('cfg=2.5', 'cfg=2')), ('cfg3', P.replace('cfg=2.5', 'cfg=3')),
+    ('cfg1.5', P.replace('cfg=2.5', 'cfg=1.5')), ('cfg4', P.replace('cfg=2.5', 'cfg=4')),
+    ('cfg1', 'temperature=1.1,dry=3,dry_key=pitch_class'),
+    ('open128', P + ',cfg_notes=128'), ('anneal', P + ',cfg_notes=512,cfg_linear=1'),
+    ('v1_b20', 'cfg=2,cfg_notes=128,temperature=1.0,top_p=0.95,dry=2,dry_key=pitch_class'),
+    ('t1.0', P.replace('temperature=1.1', 'temperature=1.0')),
+    ('dry0', 'cfg=2.5,temperature=1.1'), ('dry8', P + ',dry_allowed=8'),
+    ('p0.95', P + ',top_p=0.95'), ('pnone', P + ',top_p=none'), ('minp0.05', P + ',top_p=none,min_p=0.05'),
+    ('neg_neutral', P + ',neg=neutral'), ('neg_pair', P + ',neg=pair'),
+    ('inst0.8', P + ',inst_t=0.8'),
+]
 # stage B grid (one value per key; 'schedule' and 'trunc' expand to several keys)
 GRID = dict(
     cfg=[1.0, 1.25, 1.5, 2.0, 2.5, 3.0],
@@ -70,6 +92,7 @@ GRID = dict(
     dry_allowed=[4, 8, 16],
     inst_t=[0.0, 0.8],
 )
+GRID_V2 = dict(GRID, cfg=GRID['cfg'] + [4.0])
 N_B, RUNGS = 24, ((8, 8), (16, 3), (32, 0))  # (rows, keep) per rung; the last rung runs at --late-notes
 SMOKE = dict(rows_a=2, notes=24, prompts=3, n_b=3, rungs=((2, 2), (2, 0)), late_notes=48)
 
@@ -91,6 +114,12 @@ def parse_args():
     p.add_argument('--n-b', type=int, default=N_B, help='stage B pool')
     p.add_argument('--budget-min', type=float, default=0.0, help='wall-clock budget (0 = none)')
     p.add_argument('--skip', default='', help='comma-separated stage A names to leave out')
+    p.add_argument('--only', default='', help='comma-separated stage A names to keep (smoke runs)')
+    p.add_argument('--stage-a', choices=['v1', 'v2'], default='v1', help='v2: STAGE_A_V2 with `preset` as reference')
+    p.add_argument('--rungs', default='', help="stage B rungs 'rows:keep,...' (default 8:8,16:3,32:0); the last runs "
+                                               "at --late-notes")
+    p.add_argument('--midi-a', type=int, default=1, help='MIDI per prompt and setting in stage A')
+    p.add_argument('--midi-last', type=int, default=2, help='MIDI per prompt and setting in the last rung')
     p.add_argument('--no-length', action='store_true')
     p.add_argument('--no-mp3', action='store_true')
     p.add_argument('--seed', type=int, default=7, help='stage B sampling seed')
@@ -157,9 +186,10 @@ def dict_to_spec(d):
     return ','.join(f'{k}={v}' for k, v in d.items())
 
 
-def sample_settings(center_spec, n, rng, best_of_ok=False, retrieve=''):
+def sample_settings(center_spec, n, rng, best_of_ok=False, retrieve='', grid=None):
     """n distinct random settings around a center: each grid key copies the center's value with probability 1/2,
     else a grid value. Keys the center does not set keep the grid's default when copied."""
+    grid = grid or GRID
     center = spec_to_dict(center_spec)
     c_sched = ('anneal' if center.get('cfg_linear') and center.get('cfg_notes')
                else f"open{center['cfg_notes']}" if center.get('cfg_notes') else 'const')
@@ -173,7 +203,7 @@ def sample_settings(center_spec, n, rng, best_of_ok=False, retrieve=''):
     tries = 0
     while len(out) < n and tries < 50 * n:
         tries += 1
-        v = {k: (center_vals[k] if rng.random() < 0.5 else rng.choice(GRID[k])) for k in GRID}
+        v = {k: (center_vals[k] if rng.random() < 0.5 else rng.choice(grid[k])) for k in grid}
         d = {}
         if v['cfg'] != 1.0:
             d['cfg'] = v['cfg']
@@ -253,11 +283,14 @@ def main():
     notes = smoke.get('notes', args.notes)
     prompts = smoke.get('prompts', args.prompts)
     n_b = smoke.get('n_b', args.n_b)
-    rungs = smoke.get('rungs', RUNGS)
+    rungs = smoke.get('rungs', tuple(tuple(int(x) for x in r.split(':')) for r in args.rungs.split(','))
+                      if args.rungs else RUNGS)
     late_notes = smoke.get('late_notes', args.late_notes)
-    skip = set(filter(None, args.skip.split(',')))
-    stage_a = [(n, s.format(store=args.retrieve)) for n, s in STAGE_A
-               if n not in skip and (args.retrieve or n != 'retrieve')]
+    skip, only = set(filter(None, args.skip.split(','))), set(filter(None, args.only.split(',')))
+    v2 = args.stage_a == 'v2'
+    base = 'preset' if v2 else 'base'
+    stage_a = [(n, s.format(store=args.retrieve)) for n, s in (STAGE_A_V2 if v2 else STAGE_A)
+               if n not in skip and (not only or n in only) and (args.retrieve or n != 'retrieve')]
     state_path = out / 'search.json'
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
     t_start = time.time()
@@ -279,12 +312,13 @@ def main():
     # stage A
     job.update(0, 'stage A')
     t0 = time.time()
-    board_a = text_eval(args.checkpoint, stage_a, out / 'stageA', rows_a, notes, prompts, args.device)
+    board_a = text_eval(args.checkpoint, stage_a, out / 'stageA', rows_a, notes, prompts, args.device,
+                        midi=args.midi_a)
     secs_a = time.time() - t0
     unit = secs_a / max(1.0, cost_units(stage_a, rows_a, notes)) if 'unit_secs' not in state else state['unit_secs']
     if 'unit_secs' not in state and secs_a > 60:
         state['unit_secs'] = unit  # a resumed run has a partial stage A: keep the first measurement
-    chosen, noise, reason = pick(board_a)
+    chosen, noise, reason = pick(board_a, base, (base, f'{base}_s2'))
     spec_a = dict(stage_a)
     state.update(stage_a=board_a, pick=chosen, pick_spec=spec_a.get(chosen, ''), noise=noise, reason=reason)
     save()
@@ -292,11 +326,12 @@ def main():
     report += board_table(board_a, 'Stage A: hypotheses') + [
         f'**Pick: {chosen}** ({spec_a.get(chosen, "defaults")}); {reason}.', '']
     best_of_won = chosen.startswith('best')
+    base_spec = spec_a.get(base, '')
 
     # stage A2: control checkpoint
     if args.control:
         job.update(1, 'stage A2 (control)')
-        ctrl = [('base', '')] + ([(chosen, spec_a[chosen])] if chosen != 'base' else [])
+        ctrl = [(base, base_spec)] + ([(chosen, spec_a[chosen])] if chosen != base else [])
         board_c = text_eval(args.control, ctrl, out / 'control', rows_a, notes, prompts, args.device)
         state['control'] = board_c
         save()
@@ -304,8 +339,9 @@ def main():
 
     # stage B
     rng = random.Random(args.seed)
-    pool = [('base', ''), (chosen, spec_a.get(chosen, ''))] if chosen != 'base' else [('base', '')]
-    pool += sample_settings(spec_a.get(chosen, ''), n_b - len(pool), rng, best_of_won, args.retrieve)
+    pool = [(base, base_spec), (chosen, spec_a.get(chosen, ''))] if chosen != base else [(base, base_spec)]
+    pool += sample_settings(spec_a.get(chosen, ''), n_b - len(pool), rng, best_of_won, args.retrieve,
+                            GRID_V2 if v2 else GRID)
     pool = list({name: (name, spec) for name, spec in pool}.values())
     boards_b = []
     for i, (rows, keep) in enumerate(rungs):
@@ -321,7 +357,7 @@ def main():
                 break
         job.update(2 + i, f'stage B rung {i}: {len(pool)} settings x {rows} rows')
         board = text_eval(args.checkpoint, pool, out / f'stageB_r{i}', rows, rung_notes, prompts, args.device,
-                          midi=2 if last else 0)
+                          midi=args.midi_last if last else 0)
         boards_b.append(board)
         state[f'stage_b_r{i}'] = board
         save()

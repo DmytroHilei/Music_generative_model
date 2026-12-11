@@ -23,6 +23,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from collections import Counter
 from pathlib import Path
@@ -34,7 +35,8 @@ from rich.progress_bar import ProgressBar
 from rich.table import Table
 from rich.text import Text
 
-from musicar.jobstatus import read_jobs
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # run as tools/status.py: the repo root for musicar
+from musicar.jobstatus import read_jobs  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 LOGS = ROOT / 'logs'

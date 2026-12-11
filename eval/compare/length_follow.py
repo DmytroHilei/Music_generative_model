@@ -127,7 +127,7 @@ def main():
             res = generate(model, *bos[:4], max_new_tokens=n_new, temperature=args.temperature, top_p=args.top_p,
                            program=None if model.config.n_programs else 0, programs=bos[4] if model.config.n_programs
                            else None, return_programs=True, eos_t1=args.eos_t1, length_seconds=length,
-                           length_stop=args.stop_at if length else 0.0, eos_ramp=args.eos_ramp)
+                           length_stop=args.stop_at if length else 0.0, eos_ramp=args.eos_ramp, stop_at_end=True)
             arrays = [t.cpu() for t in res]
             label = 'none' if length is None else f'{length:g}'
             for r in range(args.rows):

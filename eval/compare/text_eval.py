@@ -24,7 +24,8 @@ Scores per checkpoint x setting (the scoreboard at the top of summary.md, and sc
   F  follow score: the mean over the prompt pairs of the contrast in the expected direction over a fixed "clearly
      audible" reference (REF: notes/s 15, pitch 12 semitones, velocity 8 bins, instrument share 0.4, has_drums 0.5,
      minor 0.3), clipped to [-1, 1.5] so overshoot does not score. 1 = every attribute moves audibly.
-  D  musicar.eval.sample_eval.distance of the '' rows to real band songs (takeover, top instrument share, notes/s,
+  D  musicar.eval.sample_eval.distance of the '' rows to real band songs (takeover, top instrument share, notes/s
+     capped at D_NPS_CAP per row,
      instrument count, runaway; the out-of-band term needs a prompt band and is left out, weights renormalised).
   Q  = D + 4 x (runaway share over 0.10) + 4 x (copies share over 0.25), both over all rows; runaway = 10-s windows
      over 40 notes/s (real songs ~10%), copies = pitched notes inside exact copies of >= 16 chords (real median ~13%).
@@ -99,6 +100,8 @@ REF = {'nps': 15.0, 'pitch': 12.0, 'velocity': 8.0, 'piano': 0.4, 'drums': 0.4, 
 F_CLIP = (-1.0, 1.5)
 Q_WEIGHT, RUNAWAY_FREE, COPY_FREE, PENALTY = 0.25, 0.10, 0.25, 4.0
 GATE_RUNAWAY, GATE_COPIES = 0.20, 0.25
+D_NPS_CAP = 60.0  # D: each row's notes/s capped here (1.5 x the runaway line), so a few collapsed rows stacking
+                  # hundreds of notes per onset cannot run D up to ~1,000 (v1 search); the runaway term counts them
 NEUTRAL = 'a piece of music'
 KEY_CONF = 0.072  # the caption builder's key threshold (musicar/text/captions.py)
 
@@ -467,7 +470,8 @@ def quality(rows):
     for k, col in keys.items():
         if k not in ref or k not in sample_eval.DIST_WEIGHTS:
             continue
-        v = np.nanmean([r.get(col, np.nan) for r in none_rows])
+        v = np.nanmean([min(r.get(col, np.nan), D_NPS_CAP) if col == 'nps' else r.get(col, np.nan)
+                        for r in none_rows])
         if not np.isfinite(v):
             continue
         sd = max(ref.get('sd', {}).get(k, 0.0), sample_eval.SD_FLOOR[k])
