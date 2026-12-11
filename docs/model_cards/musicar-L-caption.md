@@ -60,7 +60,7 @@ musicar-generate --model musicar-L-caption --config caption_v2 --text "a calm ja
 ```
 
 Version 2 needs musicar 0.3.5 or newer: older versions would load it with the wrong text encoder, so upgrade with the
-`pip install -U` line above. `preset="caption_v2"` (musicar 0.3.7 or newer) is the tuned decoding setup for version
+`pip install -U` line above. `preset="caption_v2"` (musicar 0.3.8 or newer) is the tuned decoding setup for version
 2: guidance 4 on the first 32 notes, temperature 1.1, top-p 0.9, a repetition penalty, and no ending before 85% of the
 requested length. `preset="f1"` is version 1's. The download is about 2 GB with the text encoder. Each
 Python call prints its random seed; pass `seed=` to get the same piece again. For continuing real music without a
@@ -69,60 +69,78 @@ caption, use [musicar-L](https://huggingface.co/Dimitri-206265/musicar-L): it st
 ## What it follows
 
 - **Follows**, in both languages: pace, loudness, register, solo piano, no drums, strings, guitar, sad vs happy.
-- **Key**: on MidiCaps test captions the exact key matches 57% of the time, close to the real files' 61% (version 1:
-  4%, no better than random captions; MIDI-LLM: 31%).
+- **Key**: on MidiCaps test captions the exact key matches 64% of the time with the `caption_v2` preset (57% with
+  `f1`), level with the real files' 61% (version 1: 4%, no better than random captions; MIDI-LLM: 31%).
 - **Does not follow**: tempo in BPM (the notes carry no tempo), genre words, chord progressions, named instruments
   other than piano, strings, guitar and drums.
-- **Length**: at 60 s, 56% of pieces end within 20% of the request (version 1: 81%).
+- **Length**: with the `caption_v2` preset, 74% of 60-s MidiCaps requests end within 20% of the request; 14% stop
+  early, all of them pieces dense enough to use up the 2,048 notes first. Without the preset's guards and without a
+  caption, the model alone ends 56% of 60-s pieces within 20% (version 1: 81%).
 - The caption mostly shapes the opening. Later notes follow the music written so far.
 
 ## Evaluation
 
-One seed per measurement. These numbers count properties of the notes, not how good the music sounds, and no
-listening test was run.
+One seed per measurement. These numbers count properties of the notes, not how good the music sounds. The
+`caption_v2` preset was picked from 33 decoding settings scored on the 28 short captions below, then by listening
+to the four finalists; its repetition penalty was then tightened (8 repeated chords allowed instead of 16), which cut
+verbatim copies on those captions from 24% to 1% (musicar 0.3.8). The MidiCaps test captions played no part in either
+choice.
 
-**What the caption changes** (16 pieces of 512 notes per caption, guidance 2):
+**What the caption changes** (16 pieces of 512 notes per caption; the `caption_v2` column with the shipped preset,
+the other two at guidance 2 and temperature 0.9):
 
-| Caption vs opposite (or none) | Measured | Version 2 | Version 1 |
-|---|---|---|---|
-| fast vs slow | notes per second | 52.9 vs 3.2 | 28.7 vs 3.9 |
-| loud vs quiet | mean velocity (of 32) | 29.0 vs 12.0 | 31.0 vs 16.2 |
-| high vs low | mean pitch | 73.6 vs 39.5 | 76.2 vs 40.6 |
-| solo piano vs none | piano share | 1.00 vs 0.23 | 1.00 vs 0.33 |
-| no drums vs none | pieces with drums | 0.00 vs 0.69 | 0.00 vs 0.56 |
-| minor vs major | minor-key share | 0.42 vs 0.17 | 0.39 vs 0.20 |
-| fast vs slow, Ukrainian | notes per second | 25.4 vs 9.1 | 28.2 vs 12.6 |
+| Caption vs opposite (or none) | Measured | v2, `caption_v2` | v2, guidance 2 | v1, guidance 2 |
+|---|---|---|---|---|
+| fast vs slow | notes per second | 40.4 vs 3.1 | 52.9 vs 3.2 | 28.7 vs 3.9 |
+| loud vs quiet | mean velocity (of 32) | 31.0 vs 13.5 | 29.0 vs 12.0 | 31.0 vs 16.2 |
+| high vs low | mean pitch | 72.6 vs 37.0 | 73.6 vs 39.5 | 76.2 vs 40.6 |
+| solo piano vs none | piano share | 1.00 vs 0.18 | 1.00 vs 0.23 | 1.00 vs 0.33 |
+| no drums vs none | pieces with drums | 0.00 vs 0.62 | 0.00 vs 0.69 | 0.00 vs 0.56 |
+| minor vs major | minor-key share | 0.80 vs 0.08 | 0.42 vs 0.17 | 0.39 vs 0.20 |
+| fast vs slow, Ukrainian | notes per second | 26.4 vs 8.1 | 25.4 vs 9.1 | 28.2 vs 12.6 |
 
 **Against other open text-to-MIDI models** (28 short captions, 15 English, 12 Ukrainian, plus the empty one; 16
-pieces each). F = follow score: each contrast's measured difference divided by a fixed "clearly audible" step, then
-averaged. 1 means every attribute moves audibly. Caption match = the share of checkable requests a piece meets (0-1;
-judged with this model's own caption thresholds, so it favours this model):
+pieces each, 60 s for musicar). F = follow score: each contrast's measured difference divided by a fixed "clearly
+audible" step, then averaged. 1 means every attribute moves audibly. Caption match = the share of checkable requests
+a piece meets (0-1; judged with this model's own caption thresholds, so it favours this model). Copies = share of
+notes inside an exact repeat of 16 or more chords. The `caption_v2` preset was chosen on these captions, so its row
+is optimistic:
 
-| System | Parameters | F, English | F, Ukrainian | Caption match |
-|---|---|---|---|---|
-| **musicar-L-caption v2** | 477M + 278M encoder | **1.23** | **1.21** | **0.869** |
-| musicar-L-caption v1 | 477M + 471M encoder | 1.07 | 0.95 | 0.857 |
-| [MIDI-LLM](https://huggingface.co/slseanwu/MIDI-LLM_Llama-3.2-1B) | 1.72B | 0.60 | 0.09 | 0.553 |
-| [Text2midi](https://huggingface.co/amaai-lab/text2midi) | 250M | 0.54 | 0.06 | 0.554 |
+| System | Parameters | F, English | F, Ukrainian | Caption match | Notes / s | Runaway | Copies |
+|---|---|---|---|---|---|---|---|
+| **musicar-L-caption v2, `caption_v2`** | 477M + 278M encoder | 1.22 | **1.36** | **0.924** | 22.5 | 0.107 | 0.010 |
+| musicar-L-caption v2, `f1` | 477M + 278M encoder | **1.23** | 1.21 | 0.869 | 8.3 | 0.012 | 0.042 |
+| musicar-L-caption v1, `f1` | 477M + 471M encoder | 1.07 | 0.95 | 0.857 | 8.8 | 0.021 | 0.031 |
+| [MIDI-LLM](https://huggingface.co/slseanwu/MIDI-LLM_Llama-3.2-1B) | 1.72B | 0.60 | 0.09 | 0.553 | 24.6 | 0.141 | 0.021 |
+| [Text2midi](https://huggingface.co/amaai-lab/text2midi) | 250M | 0.54 | 0.06 | 0.554 | 23.3 | 0.090 | 0.016 |
+
+With `f1` (temperature 1.1, no top-p) pieces spread over about 10 instruments; `caption_v2` (top-p 0.9) keeps them to
+about 2.5, at the cost of denser pieces (22.5 vs 8.3 notes per second) and more runaway passages. Before its
+repetition penalty was tightened (musicar 0.3.7), `caption_v2` had copies 0.247 here.
 
 **MidiCaps test captions** (long English captions from the data both other models were trained on; the first 200 of
 the 500 test rows, first 40 s of each file, tempo and key estimated from the notes). TB = tempo bin, CK / CKD = exact
 key / key or its relative, as in the Text2midi paper:
 
-| Score | v2 | v1 | MIDI-LLM | Text2midi | real files | random captions |
-|---|---|---|---|---|---|---|
-| TB | 0.212 | 0.247 | **0.389** | 0.323 | 0.601 | 0.232 |
-| CK | **0.571** | 0.035 | 0.313 | 0.308 | 0.611 | 0.040 |
-| CKD | **0.636** | 0.076 | 0.409 | 0.348 | 0.652 | 0.076 |
-| Instrument recall | 0.600 | 0.406 | **0.657** | 0.434 | 0.833 | 0.181 |
-| Caption match | **0.719** | 0.549 | 0.607 | 0.554 | 0.713 | 0.398 |
+| Score | v2, `caption_v2` | v2, `f1` | v1 | MIDI-LLM | Text2midi | real files | random captions |
+|---|---|---|---|---|---|---|---|
+| TB | 0.247 | 0.212 | 0.247 | **0.389** | 0.323 | 0.601 | 0.232 |
+| CK | **0.636** | 0.571 | 0.035 | 0.313 | 0.308 | 0.611 | 0.040 |
+| CKD | **0.697** | 0.636 | 0.076 | 0.409 | 0.348 | 0.652 | 0.076 |
+| Instrument recall | 0.571 | 0.600 | 0.406 | **0.657** | 0.434 | 0.833 | 0.181 |
+| Caption match | 0.717 | **0.719** | 0.549 | 0.607 | 0.554 | 0.713 | 0.398 |
+| Notes per second | 23.7 | 13.5 | 14.3 | 25.5 | 23.0 | 17.8 | |
+| Runaway share | 0.130 | 0.037 | 0.042 | 0.139 | 0.077 | 0.076 | |
 
-v2 beats v1 on CK, CKD, instrument recall and caption match in every bootstrap draw; v1 is ahead on TB in 85% of
-draws, which is within noise. Both stay at the random-caption level on tempo.
+Runaway share = 10-s windows above 40 notes per second. With `caption_v2`, v2 beats v1 on CK, CKD, instrument recall
+and caption match in every bootstrap draw and ties on TB (ahead in 48% of draws). Against v2 with `f1` it is ahead on
+CK and CKD in 90% of draws, behind on instrument recall in 91%, and level on caption match. Its pieces are denser than
+the real files (23.7 vs 17.8 notes per second) with almost twice their runaway share; `f1` writes sparser pieces
+than the real files. Tempo stays near the random-caption level with either preset.
 
 **Cross-entropy and length.** Held-out cross-entropy on captioned GigaMIDI (2,048-note windows): 1.914 nats per note
-(v1: 1.898). Pieces ending within 20% of the requested length (32 per length): 30 s 78%, 60 s 56%, 120 s 56% (v1: 75%,
-81%, 56%).
+(v1: 1.898). Pieces ending within 20% of the requested length, model alone (no caption, no preset end guards, 32 per
+length): 30 s 78%, 60 s 56%, 120 s 56% (v1: 75%, 81%, 56%); with `caption_v2` at 60 s on MidiCaps captions: 74%.
 
 More (continuation of real music, CLaMP 3 scores, decoding settings, bootstrap intervals):
 [`docs/head2head/`](https://github.com/DmytroHilei/Music_generative_model/blob/transformer-v2/docs/head2head/README.md).
@@ -170,15 +188,17 @@ at 10⁻⁴ (adapters 10×, encoder layers 0.3×), warmup-stable-decay schedule,
 - Control is broad, not precise (see What it follows).
 - Past 2,048 notes the window slides and the opening, with the caption's strongest effect, leaves the context.
 - Some pieces end early on their own; the caption_v2 and f1 presets forbid an end before 85% of the requested length.
-- Sampling can produce very dense passages or verbatim loops.
+- Sampling can produce very dense passages or verbatim loops. With `caption_v2`, 13% of 10-s windows run above 40
+  notes per second on MidiCaps captions (real files: 8%), and 1 in 7 60-s pieces uses up its 2,048 notes early.
 - Captions are partly synthetic, and the labels lean toward Western popular and classical music in General MIDI.
 - Output can reproduce training passages, more so when continuing a retrieved real opening (`--retrieve`).
 
 ## Hardware
 
 A CUDA GPU with 4 GB in bf16 (Ampere or newer); older GPUs such as Colab's T4 run in float32 with about 5 GB. A CPU
-works with about 6 GB of RAM, slowly. On a laptop RTX 5060 the f1 preset writes about 90 notes per second, so a 60-s
-piece takes about 11 s.
+works with about 6 GB of RAM, slowly. On a laptop RTX 5060 (performance power profile) the `caption_v2` preset writes
+about 145 notes per second, so a 60-s piece (about 1,200 notes) takes about 8 s; on the quiet profile (60 W) about 120
+notes per second.
 
 ## Versions
 
