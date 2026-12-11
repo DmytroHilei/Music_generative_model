@@ -51,7 +51,7 @@ COLAB = ("https://colab.research.google.com/github/DmytroHilei/Music_generative_
 # Space's GPU (bf16), about 75% of the speed measured there at 2,048 notes (caption 96 at 1,173 notes, L 156, S 326,
 # S-piano 717), for the GPU time a request asks ZeroGPU for (gpu_seconds)
 MODELS = {
-    "musicar-L-caption": dict(cap=2048, notes=2048, temperature=0.9, piano=False, text=True, rate=70),
+    "musicar-L-caption": dict(cap=2048, notes=2048, temperature=1.1, piano=False, text=True, rate=70),
     "musicar-L": dict(cap=2048, notes=1024, temperature=0.9, piano=False, text=False, rate=120),
     "musicar-S": dict(cap=2048, notes=1024, temperature=0.85, piano=False, text=False, rate=250),
     "musicar-S-piano": dict(cap=2048, notes=1024, temperature=0.9, piano=True, text=False, rate=500),
@@ -160,11 +160,11 @@ def run_model(name, n_notes, text, temperature, seed, instruments, prompt, promp
 
     options = dict(n_notes=n_notes, temperature=temperature, seed=seed, instruments=instruments, prompt=prompt,
                    prompt_notes=prompt_notes, keep_prompt=keep_prompt, no_cuda_graph=not CUDA_GRAPH, progress=report)
-    if MODELS[name]["text"]:  # the f1 preset: guidance 2.5, DRY on pitch-class chords, the length input
-        # + top-p 0.9 (and temperature 0.9 by default), the model card's caption evaluation settings: at the preset's
-        # T 1.1 without top-p a piece spread over 5-19 instruments, often odd ones (6 seeds x 3 captions, 2026-11-26).
+    if MODELS[name]["text"]:  # the caption_v2 preset (musicar 0.3.7): guidance 4 on the first 32 notes, T 1.1,
+        # top-p 0.9, DRY on pitch-class chords, the length input; the v2 decoding-settings search's winner (2026-12-11;
+        # f1's guidance at T 0.9, used here before, failed its copies gate on v2).
         # The length counts from the prompt's start when the prompt is kept, else from its end
-        options.update(text=text, preset="f1", top_p=0.9, length_seconds=length, length_after_prompt=not keep_prompt)
+        options.update(text=text, preset="caption_v2", length_seconds=length, length_after_prompt=not keep_prompt)
         if instruments == "piano":  # the explicit choice over a caption's own mask ("solo violin", "without drums")
             options.update(loose_instruments=True)
     t0 = time.time()

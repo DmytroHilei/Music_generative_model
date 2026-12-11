@@ -35,9 +35,8 @@ that write MIDI one note at a time. It runs on ZeroGPU: each request borrows a G
 Speeds: one request on this Space's ZeroGPU (half an RTX Pro 6000 Blackwell, bf16, CUDA graphs), plus 1-6 s to
 get a GPU (the most right after the Space starts). Each request generates from the start, or continues an uploaded MIDI file, and returns the MIDI file,
 an audio rendering (fluidsynth with the FluidR3 GM soundfont) and a piano roll. musicar-L-caption uses the code
-repository's `f1` preset (guidance 2.5, DRY on pitch-class chords, the length input) with temperature 0.9 and top-p
-0.9, the settings of its model card's caption evaluation: at the preset's own temperature 1.1 without top-p, pieces
-spread over many instruments. musicar-S has no start-of-piece token and gets very dense when it starts from nothing,
+repository's `caption_v2` preset (guidance 4 on the first 32 notes, temperature 1.1, top-p 0.9, DRY on pitch-class
+chords, the length input), the winner of the v2 decoding-settings search. musicar-S has no start-of-piece token and gets very dense when it starts from nothing,
 so without an upload it continues a built-in 4-bar start (I-V-vi-IV, piano, bass, drums) that is left out of the
 result.
 

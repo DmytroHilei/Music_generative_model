@@ -2,5 +2,5 @@
 # ZeroGPU supports torch 2.8.0 to 2.13.0
 torch==2.13.0
 spaces
-musicar[text] @ git+https://github.com/DmytroHilei/Music_generative_model@9e1118da0703d36cf65af9a711f9d5315174e545
+musicar[text] @ git+https://github.com/DmytroHilei/Music_generative_model@1698c7569fb1b87c4e908bc5bdfc75e315691aca
 matplotlib
