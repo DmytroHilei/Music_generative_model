@@ -374,3 +374,36 @@ def allowed_programs(wants, base=None):
     if base is not None:
         allowed &= set(base)
     return sorted(allowed)
+
+
+def caption_families(wants):
+    """The instrument families a parsed caption names, each as its set of GM programs ('guitar' = all 8 guitars,
+    {128} = drums): what --lock-instruments keeps open and --program-push pushes. [] without a caption."""
+    if wants is None:
+        return []
+    return [set(progs) for _, progs in wants['instruments']] + ([{DRUMS}] if wants['drums'] else [])
+
+
+# tempo words -> bpm: the median MidiCaps tempo of the train captions with the word (168k rows, 2026-12-12); Italian
+# markings before pace words, an explicit 'N bpm' before both
+_ITALIAN_BPM = {'largo': 58, 'larghetto': 63, 'lento': 60, 'adagio': 67, 'andante': 81, 'andantino': 85,
+                'moderato': 100, 'allegretto': 110, 'allegro': 120, 'vivace': 150, 'presto': 180, 'prestissimo': 240}
+_PACE_BPM = {'slow': 72, 'leisurely': 62, 'moderate': 104, 'medium': 104, 'fast': 140, 'quick': 140, 'brisk': 166,
+             'rapid': 200, 'upbeat': 130, 'повільн': 72, 'помірн': 104, 'швидк': 140, 'жвав': 140}
+
+
+def caption_bpm(text):
+    """The tempo a caption asks for in bpm (40-260), or None: 'N bpm' / 'N уд/хв', else an Italian marking (Allegro =
+    120), else a pace word (fast = 140, повільно = 72)."""
+    if not text:
+        return None
+    t = _norm(text)
+    m = re.search(r'(\d{2,3})\s*(?:bpm|beats per minute|уд\.?\s*/\s*хв|ударів на хвилину)', t)
+    if m and 40 <= int(m.group(1)) <= 260:
+        return float(m.group(1))
+    for table in (_ITALIAN_BPM, _PACE_BPM):  # Ukrainian entries are stems: any ending
+        hits = [(m.start(), bpm) for w, bpm in table.items()
+                for m in [re.search(r'\b' + w + (r'\b' if w.isascii() else r'\w*'), t)] if m]
+        if hits:
+            return float(min(hits)[1])
+    return None

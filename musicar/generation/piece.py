@@ -34,7 +34,9 @@ from musicar.model.checkpoint import load_model, resolve_checkpoint
 from musicar.data.loader import (BOS_PITCH, DRUM_PROGRAM, EOS_PITCH, density_level, load_styles, tokenize_midi,
                                  tokenize_tracks, window_conditions)
 from musicar.data.midi_io import note_events, tokens_to_midi
-from musicar.generation.caption_match import allowed_programs, describe, match, note_attributes, parse_caption
+from musicar.generation.caption_match import (allowed_programs, caption_bpm, caption_families, describe, match,
+                                               note_attributes, parse_caption)
+from musicar.generation.negative import opposite_caption
 from musicar.generation.repetition import copy_share
 from musicar.generation.sampling import generate, with_bos
 from musicar.text.captions import hold_caption
@@ -86,6 +88,12 @@ def build_parser():
     parser.add_argument("--top-p", type=float, default=None,
                         help="nucleus sampling: keep the smallest set of values reaching this probability (e.g. 0.9; "
                              "the 2026-10-04 settings search found 0.9 helps in every style)")
+    parser.add_argument("--top-p-heads", default=None,
+                        help="the heads --top-p applies to, comma- or plus-separated (delta_time, program, pitch, "
+                             "duration, velocity; default: all)")
+    parser.add_argument("--runaway-nps", type=float, default=None,
+                        help="runaway guard: from the 32nd new note, rows running faster than this many notes/s over "
+                             "their last 64 notes are pushed toward longer gaps until back under (e.g. 40; default off)")
     parser.add_argument("--min-p", type=float, default=None,
                         help="min-p truncation: drop values below this share of the most likely one (e.g. 0.035-0.1; "
                              "after --top-k, before --top-p)")
@@ -143,6 +151,30 @@ def build_parser():
     parser.add_argument("--cfg-end", type=float, default=1.0, help="the scale after --cfg-notes notes (1 = off)")
     parser.add_argument("--cfg-linear", action="store_true",
                         help="a straight line from --cfg-scale to --cfg-end over --cfg-notes notes instead of a step")
+    parser.add_argument("--negative", type=str, default=None,
+                        help="with --text and --cfg-scale > 1: a caption the guidance pushes away from instead of no "
+                             "caption (e.g. 'a fast, loud piece')")
+    parser.add_argument("--auto-negative", action="store_true",
+                        help="with --text and --cfg-scale > 1: the negative is --text with the attributes it states "
+                             "flipped (minor <-> major, fast <-> slow, loud <-> quiet, high <-> low, happy <-> sad, "
+                             "without -> with; musicar.generation.negative); nothing to flip = no caption")
+    parser.add_argument("--tempo-lock", type=float, default=0.0,
+                        help="tempo lock strength (e.g. 2-3; 0 = off): over the first --tempo-notes notes, time shifts "
+                             "landing off the 16th-note grid of the caption's tempo lose up to this much in logits")
+    parser.add_argument("--tempo-beat", type=float, default=0.0,
+                        help="with --tempo-lock: extra logits off the beat (the 8th offbeat half of it), so notes "
+                             "group in beats of the caption's tempo (e.g. 1-3; 0 = every 16th alike)")
+    parser.add_argument("--tempo-notes", type=int, default=64,
+                        help="with --tempo-lock: the new notes it covers (0 = the whole piece)")
+    parser.add_argument("--tempo-bpm", type=float, default=None,
+                        help="with --tempo-lock: the tempo (default: from --text: 'N bpm', an Italian marking, or "
+                             "a pace word; caption_match.caption_bpm)")
+    parser.add_argument("--program-push", type=float, default=0.0,
+                        help="instrument push (e.g. 1.5-3; 0 = off): the instrument families --text names get this "
+                             "much in logits until each has played 4 notes, over the first --push-notes notes")
+    parser.add_argument("--push-notes", type=int, default=128, help="with --program-push: the new notes it covers")
+    parser.add_argument("--push-from", type=int, default=0,
+                        help="with --program-push: the first new note it covers (e.g. 32 = after the guided opening)")
     parser.add_argument("--retrieve", type=str, default=None,
                         help="caption retrieval (musicar/generation/retrieval.py): each row's prompt is the opening "
                              "(--prompt-notes) of a file of this captioned store (a name under data/cache, e.g. "
@@ -433,6 +465,16 @@ class Generator:
             if not config.n_programs and 0 not in args.caption_allowed:
                 raise GenerationError("this checkpoint plays piano only: it can't follow the caption's instruments")
         text = caption_input(self.model, args, device)
+        text_neg = negative_input(self.model, args, device) if text is not None else None
+        steer = steering(args)
+        if 'tempo_bpm' in steer:
+            print(f"Tempo lock: {steer['tempo_bpm']:g} bpm in 16ths, strength {args.tempo_lock:g}, beat "
+                  f"{args.tempo_beat:g}, "
+                  f"{f'first {args.tempo_notes}' if args.tempo_notes else 'all'} notes")
+        if 'push_programs' in steer:
+            print(f"Instrument push: +{args.program_push:g} for "
+                  + '; '.join(instrument_names(sorted(f))[:40] for f in steer['push_programs'])
+                  + f" (notes {args.push_from}-{args.push_notes}, until 4 notes each)")
         if args.retrieve:
             pieces = retrieved_pieces(args, device)
 
@@ -446,7 +488,7 @@ class Generator:
                 first * args.max_new_tokens + n * n_rows, total, f'rows {first + 1}..{first + n_rows} of {n_cand} on '
                                                                 f'{device}')
             res = generate_batch(self.model, config, args, pieces, args.seed + k, n_rows, device, step, text, first,
-                                 on_notes)
+                                 on_notes, text_neg=text_neg)
             cands += [(res, r) for r in range(n_rows)]
         order, scores = rank(cands, args, wants)
         return [finish_row(*cands[c], c, scores[c] if scores else None, args) for c in order]
@@ -607,7 +649,7 @@ def _prompt_rows(config, args, pieces, seed, n_rows, device, first=0):
 
 
 def generate_batch(model, config, args, pieces, seed, n_rows, device, progress=None, text=None, first=0,
-                   on_notes=None):
+                   on_notes=None, text_neg=None):
     """One batch of n_rows rows: dict(streams = (pitch, velocity, duration, delta_time, programs) on the CPU, prompt
     included; labels = the prompt of each row; n_prompt = prompt notes left out of the saved MIDI; seed; length = the
     length the rows were given: --length-seconds, or one per row with --length-after-prompt)."""
@@ -670,6 +712,8 @@ def generate_batch(model, config, args, pieces, seed, n_rows, device, progress=N
             temperature=args.temperature,
             top_k=args.top_k,
             top_p=args.top_p,
+            top_p_heads=args.top_p_heads,
+            runaway_nps=args.runaway_nps,
             anchor=args.anchor,
             slide=args.slide,
             progress=step,
@@ -685,6 +729,8 @@ def generate_batch(model, config, args, pieces, seed, n_rows, device, progress=N
             program_temperature=args.instrument_temperature,
             cond=cond,
             text=text,
+            text_neg=text_neg,
+            **steering(args),
             cfg_scale=args.cfg_scale,
             cfg_notes=args.cfg_notes, cfg_end=args.cfg_end, cfg_linear=args.cfg_linear, min_p=args.min_p,
             length_seconds=length,
@@ -704,6 +750,33 @@ def generate_batch(model, config, args, pieces, seed, n_rows, device, progress=N
           + (f" (stopped after {steps[0]} notes: every row ended)" if steps[0] < args.max_new_tokens else ""))
     return dict(streams=[t.cpu() for t in (pitch, velocity, duration, delta_time, programs)], labels=labels,
                 n_prompt=n_prompt, seed=seed, length=length)
+
+
+def steering(args):
+    """generate's tempo lock and instrument push options from --tempo-lock / --program-push and --text ({} = off)."""
+    kw = {}
+    text = getattr(args, 'text', None)
+    if getattr(args, 'tempo_lock', 0.0):
+        bpm = args.tempo_bpm or caption_bpm(text)
+        if bpm:
+            kw.update(tempo_bpm=bpm, tempo_lock=args.tempo_lock, tempo_notes=args.tempo_notes,
+                      tempo_beat=getattr(args, 'tempo_beat', 0.0))
+    if getattr(args, 'program_push', 0.0) and text:
+        families = caption_families(parse_caption(text))
+        if families:
+            kw.update(push_programs=families, program_push=args.program_push, push_notes=args.push_notes,
+                      push_from=getattr(args, 'push_from', 0))
+    return kw
+
+
+def negative_input(model, args, device):
+    """The negative caption's input (--negative, or --text flipped with --auto-negative), or None = no caption."""
+    neg = getattr(args, 'negative', None) or (opposite_caption(args.text) if getattr(args, 'auto_negative', False)
+                                              else None)
+    if not neg or args.cfg_scale == 1.0:
+        return None
+    print(f"Negative caption: {neg}")
+    return text_vector(model, neg, device)
 
 
 def text_vector(model, prompt, device):
@@ -735,10 +808,8 @@ def style_hold(model, args, device):
         raise GenerationError("--keep-style needs a checkpoint trained with section captions (section_len)")
     if not (keep or lock):
         return None
-    families = []  # the instruments the caption names, each as its set of GM programs ('guitar' = all 8 guitars)
-    wants = parse_caption(args.text) if args.text else None
-    if wants is not None:
-        families = [set(progs) for _, progs in wants['instruments']] + ([{DRUM_PROGRAM}] if wants['drums'] else [])
+    # the instruments the caption names, each as its set of GM programs ('guitar' = all 8 guitars)
+    families = caption_families(parse_caption(args.text) if args.text else None)
 
     def hold(notes):
         pitch, velocity, duration, delta_time, programs = (t.numpy() for t in notes)

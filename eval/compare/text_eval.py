@@ -14,11 +14,13 @@ Decoding settings (context/claude/gen_search_2026-10-27.md): `--setting NAME[:ke
 it `--cfg 1,2` gives the settings cfg1, cfg2 (the old form). Keys (defaults in brackets): temperature [--temperature],
 top_p [--top-p, 'none' = off], top_k, min_p, cfg [1], cfg_notes / cfg_end / cfg_linear (the guidance schedule of
 musicar.generation.sampling.guidance_scale), neg [none] = what the unconditional half gets: 'pair' = the opposite
-prompt of the pair (plain guidance for prompts without one), 'neutral' = NEUTRAL, dry [0] = DRY multiplier with
+prompt of the pair (plain guidance for prompts without one), 'neutral' = NEUTRAL, 'auto' = the prompt with its
+attributes flipped (musicar.generation.negative.opposite_caption; plain guidance when nothing flips), dry [0] = DRY multiplier with
 dry_key [notes] / dry_allowed [16] / dry_base [1.15], best_of [1] = candidates per kept row, kept by caption match
 minus runaway share minus verbatim copies over 25% (generate.py's rule), retrieve [''] = a captioned store whose
 openings (--prompt-notes notes, caption-matched; NEUTRAL for the '' prompt) start the rows instead of BOS, inst_t =
-the instrument head's temperature, seed [--seed]. The '' prompt (none) is never guided.
+the instrument head's temperature, tempo_lock [0] / tempo_notes [64] / tempo_beat [0] = the tempo lock on the caption's bpm, push [0] /
+push_notes [128] / push_from [0] = the instrument push toward the families the caption names (sampling.generate), seed [--seed]. The '' prompt (none) is never guided.
 
 Scores per checkpoint x setting (the scoreboard at the top of summary.md, and scores.json):
   F  follow score: the mean over the prompt pairs of the contrast in the expected direction over a fixed "clearly
@@ -55,8 +57,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from musicar.model.checkpoint import load_model  # noqa: E402
 from musicar.data.loader import BOS_PITCH, EOS_PITCH  # noqa: E402
 from musicar.eval import sample_eval  # noqa: E402
-from musicar.generation.caption_match import match, note_attributes, parse_caption  # noqa: E402
+from musicar.generation.caption_match import (caption_bpm, caption_families, match, note_attributes,  # noqa: E402
+                                               parse_caption)
 from musicar.generation.repetition import copy_share  # noqa: E402
+from musicar.generation.negative import opposite_caption  # noqa: E402
 from musicar.jobstatus import JobStatus  # noqa: E402
 from musicar.data.midi_io import tokens_to_midi  # noqa: E402
 from musicar.generation.sampling import generate, prompt_inputs  # noqa: E402
@@ -111,13 +115,21 @@ class Setting:
     name: str
     temperature: float = 0.9
     top_p: float = 0.9          # nan = off
+    top_p_heads: str = ''       # heads top_p applies to, '+'-separated, head=value for its own top_p ('' = all)
+    runaway: float = 0.0        # runaway guard threshold, notes/s (0 = off)
+    tempo_lock: float = 0.0     # tempo lock strength on the caption's bpm (caption_match.caption_bpm; 0 = off)
+    tempo_notes: int = 64       # new notes the tempo lock covers (0 = all)
+    tempo_beat: float = 0.0     # tempo lock: extra cost off the beat (0 = every 16th alike)
+    push: float = 0.0           # instrument push toward the caption's named families (0 = off)
+    push_notes: int = 128       # new notes the push covers
+    push_from: int = 0          # the first new note the push covers
     top_k: int = 0
     min_p: float = 0.0
     cfg: float = 1.0
     cfg_notes: int = 0
     cfg_end: float = 1.0
     cfg_linear: bool = False
-    neg: str = 'none'           # none | pair | neutral
+    neg: str = 'none'           # none | pair | neutral | auto
     dry: float = 0.0
     dry_key: str = 'notes'
     dry_allowed: int = 16
@@ -159,8 +171,8 @@ def parse_setting(spec, **defaults):
             kw[k] = int(v)
         else:
             kw[k] = v
-    if kw.get('neg', 'none') not in ('none', 'pair', 'neutral'):
-        raise ValueError(f'setting {name!r}: neg must be none, pair or neutral')
+    if kw.get('neg', 'none') not in ('none', 'pair', 'neutral', 'auto'):
+        raise ValueError(f'setting {name!r}: neg must be none, pair, neutral or auto')
     if kw.get('best_of', 1) < 1:
         raise ValueError(f'setting {name!r}: best_of must be >= 1')
     return Setting(name=name.strip() or 'setting', **kw)
@@ -278,17 +290,21 @@ class Openings:
 
 
 def run_setting(model, st, prompts, vectors, neutral_vec, rows, notes, batch, openings, device, midi, out_dir,
-                progress=None):
+                progress=None, extra=None):
     """Every prompt under one setting: generated rows (kept best_of candidates per prompt) as metric dicts."""
     results = []
     for (pname, text), vec in zip(prompts, vectors):
         wants = parse_caption(text) if text else None
+        bpm = caption_bpm(text) if st.tempo_lock else None
+        families = caption_families(wants) if st.push else None
         n_cand = rows * st.best_of
         neg = None
         if text and st.guided and st.neg != 'none':
-            other = pair_text(pname, dict(prompts)) if st.neg == 'pair' else NEUTRAL
-            neg = neutral_vec if other == NEUTRAL else (vectors[[t for _, t in prompts].index(other)]
-                                                        if other is not None else None)
+            other = (pair_text(pname, dict(prompts)) if st.neg == 'pair' else opposite_caption(text)
+                     if st.neg == 'auto' else NEUTRAL)
+            texts = [t for _, t in prompts]
+            neg = (neutral_vec if other == NEUTRAL else None if other is None else
+                   vectors[texts.index(other)] if other in texts else extra[other])
         torch.manual_seed(st.seed)  # the same noise for every prompt: differences come from the text
         chunks = []
         for lo in range(0, n_cand, batch):
@@ -301,6 +317,12 @@ def run_setting(model, st, prompts, vectors, neutral_vec, rows, notes, batch, op
                 programs, cond = torch.zeros_like(streams[0]), None
             res = generate(model, *streams, max_new_tokens=notes, temperature=st.temperature,
                            top_p=None if math.isnan(st.top_p) else st.top_p, top_k=st.top_k or None,
+                           top_p_heads=tuple(st.top_p_heads.split('+')) if st.top_p_heads else None,
+                           runaway_nps=st.runaway or None,
+                           tempo_bpm=bpm, tempo_lock=st.tempo_lock if bpm else 0.0, tempo_notes=st.tempo_notes,
+                           tempo_beat=st.tempo_beat,
+                           push_programs=families, program_push=st.push, push_notes=st.push_notes,
+                           push_from=st.push_from,
                            min_p=st.min_p or None, program=None, programs=programs, cond=cond,
                            return_programs=True, min_new=notes, text=vec if text else None,
                            text_neg=neg if text else None, cfg_scale=st.cfg if text else 1.0,
@@ -385,6 +407,8 @@ def main():
     rows = read_rows(out / 'rows.csv') if (out / 'rows.csv').exists() else []
     done_keys = {(r['checkpoint'], r['setting']) for r in rows}
     texts = [text for _, text in prompts] + [NEUTRAL]  # encoded per checkpoint, with its own text encoder
+    if any(st.neg == 'auto' for st in settings):  # the opposite captions that are not prompts themselves
+        texts += sorted({o for _, t in prompts if (o := opposite_caption(t)) is not None} - set(texts))
     openings = {}
     for st in settings:
         if st.retrieve and st.retrieve not in openings:
@@ -411,8 +435,10 @@ def main():
             def progress(pname, st=st):
                 done[0] += 1
                 job.update(done[0], f'{name} {st.name}: {pname}')
-            res = run_setting(model, st, prompts, inputs[:-1], inputs[-1], args.rows, args.notes, args.batch,
-                              openings.get(st.retrieve), args.device, args.midi, out / name, progress)
+            n = len(prompts)
+            res = run_setting(model, st, prompts, inputs[:n], inputs[n], args.rows, args.notes, args.batch,
+                              openings.get(st.retrieve), args.device, args.midi, out / name, progress,
+                              extra={t: inputs[n + 1 + i] for i, t in enumerate(texts[n + 1:])})
             rows += [dict(checkpoint=name, iter=it, setting=st.name, spec=st.short(), cfg=st.cfg, **r) for r in res]
             write_rows(out / 'rows.csv', rows)
             print(f'{name} {st.name} ({st.short()}): {len(prompts)} prompts x {args.rows} rows'

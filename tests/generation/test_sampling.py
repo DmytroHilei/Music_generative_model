@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from helpers import batch, run, tiny  # noqa: E402
 from musicar.data.loader import BOS_PITCH, DRUM_PROGRAM, EOS_PITCH, progress_level, remain_level  # noqa: E402
-from musicar.generation.sampling import generate, prompt_inputs, with_bos  # noqa: E402
+from musicar.generation.sampling import generate, keep_first, prompt_inputs, with_bos  # noqa: E402
 from musicar.model.gpt import STREAM_ORDER  # noqa: E402
 
 KW = dict(cuda_graph=False)
@@ -139,6 +139,78 @@ def test_stop_at_end():
         assert all(torch.equal(a[r, :e + 1], b[r, :e + 1]) for a, b in zip(full, short)), r
     stop = max(ends) + 16  # checked every notes_every = 16 notes
     assert (short[0][:, stop + 1:] == 0).all() and not (full[0][:, stop + 1:] == 0).all()
+
+
+def test_top_p_heads():
+    """top_p_heads: None = every head (as before); an empty set = no head (as top_p None); a tiny top_p on one head
+    makes only that head greedy; a string splits at ',' or '+'; unknown heads raise."""
+    m = tiny()
+    streams, _, _ = batch(B=4, T=4)
+
+    def run_with(seed, **kw):
+        torch.manual_seed(seed)
+        return generate(m, *streams, max_new_tokens=24, temperature=1.5, **KW, **kw)
+    for a, b in zip(run_with(3, top_p=0.5), run_with(3, top_p=0.5, top_p_heads=None)):
+        assert torch.equal(a, b)
+    for a, b in zip(run_with(3), run_with(3, top_p=0.5, top_p_heads=())):
+        assert torch.equal(a, b)
+    # top_p 1e-6 on delta_time only (the cascade's first head): the first new time shift is the argmax given the
+    # prompt whatever the seed; the other heads still sample
+    one = [run_with(s, top_p=1e-6, top_p_heads='delta_time') for s in (1, 2)]
+    order = STREAM_ORDER  # generate returns pitch, velocity, duration, delta_time
+    dt, p = order.index('delta_time'), order.index('pitch')
+    assert torch.equal(one[0][dt][:, 4], one[1][dt][:, 4])
+    assert not torch.equal(one[0][p][:, 4:], one[1][p][:, 4:])
+    both = [run_with(s, top_p=1e-6) for s in (1, 2)]  # every head greedy: the same notes for both seeds
+    assert all(torch.equal(a, b) for a, b in zip(*both))
+    assert torch.equal(run_with(5, top_p=0.5, top_p_heads='pitch+duration')[0],
+                       run_with(5, top_p=0.5, top_p_heads=['pitch', 'duration'])[0])
+    try:
+        run_with(1, top_p=0.5, top_p_heads='pitch,tempo')
+        raise AssertionError('accepted an unknown head')
+    except AssertionError as e:
+        assert 'tempo' in str(e), e
+
+
+def test_top_p_head_values():
+    """'head=value' gives a head its own top_p; with top_p None only the named heads are cut."""
+    m = tiny()
+    streams, _, _ = batch(B=4, T=4)
+
+    def run_with(seed, **kw):
+        torch.manual_seed(seed)
+        return generate(m, *streams, max_new_tokens=24, temperature=1.5, **KW, **kw)
+    dt, p = STREAM_ORDER.index('delta_time'), STREAM_ORDER.index('pitch')
+    one = [run_with(s, top_p_heads='delta_time=1e-6') for s in (1, 2)]  # top_p None: only delta_time is cut
+    assert torch.equal(one[0][dt][:, 4], one[1][dt][:, 4]) and not torch.equal(one[0][p][:, 4:], one[1][p][:, 4:])
+    # a head's own value wins over top_p; a bare head name takes top_p
+    for a, b in zip(run_with(6, top_p=0.5, top_p_heads='pitch=0.5,duration'), run_with(6, top_p=0.5,
+                                                                                       top_p_heads='pitch,duration')):
+        assert torch.equal(a, b)
+
+
+def test_runaway_guard():
+    """runaway_nps: off when never reached (the same notes as without it); on a row forced dense (dt_bias -6 favours
+    the shortest gaps) it thins the notes after the 32nd; it runs with guidance (target_nps does not)."""
+    m = tiny(n_styles=4)
+    torch.nn.init.normal_(m.transformer['style'].weight)
+    streams, _, _ = batch(B=4, T=4)
+
+    def run_with(seed, **kw):
+        torch.manual_seed(seed)
+        return generate(m, *streams, max_new_tokens=160, temperature=1.0, **KW, **kw)
+    for a, b in zip(run_with(2), run_with(2, runaway_nps=1e9)):
+        assert torch.equal(a, b)
+    dt = STREAM_ORDER.index('delta_time')
+
+    def late_secs(res):  # seconds covered by the notes after the guard starts (32 new notes in), summed over rows
+        return float(res[dt][:, 4 + 48:].sum()) * 0.02
+    dense = run_with(3, dt_bias=-6.0)
+    guarded = run_with(3, dt_bias=-6.0, runaway_nps=5.0)
+    assert late_secs(guarded) > 2 * late_secs(dense) + 0.1, (late_secs(dense), late_secs(guarded))
+    assert torch.equal(dense[dt][:, :4 + 32], guarded[dt][:, :4 + 32]), 'the first 32 new notes are untouched'
+    g = run_with(3, style=2, cfg_scale=3.0, dt_bias=-6.0, runaway_nps=5.0)
+    assert late_secs(g) > late_secs(run_with(3, style=2, cfg_scale=3.0, dt_bias=-6.0))
 
 
 def test_past_block_size_refills():
@@ -286,3 +358,98 @@ def test_cfg_schedule_and_min_p_in_generate():
 
 if __name__ == '__main__':
     run(globals())
+
+
+def test_tempo_lock():
+    """tempo_lock: off without a bpm or a strength; on, every onset of new notes 2..tempo_notes lands on the grid
+    (125 bpm in 16ths = 0.12 s = 6 bins of 20 ms, one bpm per row works too); later notes are free; with guidance."""
+    m = tiny(n_styles=4)
+    torch.nn.init.normal_(m.transformer['style'].weight)
+    streams, _, _ = batch(B=4, T=4)
+    dt = STREAM_ORDER.index('delta_time')
+
+    def run_with(seed, **kw):
+        torch.manual_seed(seed)
+        return generate(m, *streams, max_new_tokens=48, temperature=1.0, **KW, **kw)
+    base = run_with(1)
+    for kw in (dict(tempo_bpm=125.0), dict(tempo_lock=5.0)):
+        assert all(torch.equal(a, b) for a, b in zip(base, run_with(1, **kw))), kw
+    assert not (base[dt][:, 5:34].cumsum(1) % 6 == 0).all()
+    locked = run_with(1, tempo_bpm=125.0, tempo_lock=50.0, tempo_notes=30)
+    assert (locked[dt][:, 5:34].cumsum(1) % 6 == 0).all()  # new notes 1..29 (0 = the origin)
+    assert not (locked[dt][:, 5:52].cumsum(1) % 6 == 0).all()  # free after 30 new notes
+    rows = run_with(1, tempo_bpm=torch.tensor([125.0, 150.0, 125.0, 150.0]), tempo_lock=50.0, tempo_notes=30)
+    grid = torch.tensor([6, 5, 6, 5])[:, None]
+    assert (rows[dt][:, 5:34].cumsum(1) % grid == 0).all()
+    g = run_with(1, style=2, cfg_scale=3.0, tempo_bpm=125.0, tempo_lock=50.0, tempo_notes=30)
+    assert (g[dt][:, 5:34].cumsum(1) % 6 == 0).all()
+
+
+def test_program_push():
+    """program_push: off at 0; on, every pushed family reaches push_until notes early and the push stops there (the
+    rest is not all pushed families); with guidance."""
+    m = tiny(n_programs=129, n_styles=4)
+    streams, program, _ = batch(B=4, T=4, n_programs=129)
+
+    def run_with(seed, **kw):
+        torch.manual_seed(seed)
+        return generate(m, *streams, max_new_tokens=48, program=None, programs=program, return_programs=True,
+                        temperature=1.0, **KW, **kw)
+    base = run_with(1)
+    assert all(torch.equal(a, b) for a, b in zip(base, run_with(1, push_programs=[{40}], program_push=0.0)))
+    fams = [{40, 41}, {DRUM_PROGRAM}]
+    pushed = run_with(1, push_programs=fams, program_push=30.0, push_notes=48, push_until=4)
+    prog = pushed[-1][:, 4:]
+    in40, drums = torch.isin(prog, torch.tensor([40, 41])), prog == DRUM_PROGRAM
+    assert (in40[:, :16].sum(1) >= 4).all() and (drums[:, :16].sum(1) >= 4).all()
+    assert not (in40 | drums).all()
+    assert ((base[-1][:, 4:] == DRUM_PROGRAM).sum(1) < 4).any()  # not what the model does anyway
+    short = run_with(1, push_programs=fams, program_push=30.0, push_notes=2)  # the push covers 2 notes only
+    assert not ((torch.isin(short[-1][:, 4:], torch.tensor([40, 41])).sum(1) >= 4)
+                & ((short[-1][:, 4:] == DRUM_PROGRAM).sum(1) >= 4)).all()
+    g = run_with(1, style=2, cfg_scale=3.0, push_programs=fams, program_push=30.0)
+    assert (torch.isin(g[-1][:, 4:20], torch.tensor([40, 41])).sum(1) >= 4).all()
+
+
+def test_keep_first():
+    """keep_first: value 0 keeps its probability, the others follow logits - pen and share the rest; -inf stays."""
+    g = torch.Generator().manual_seed(0)
+    logits, pen = torch.randn(3, 9, generator=g) * 3, torch.rand(3, 9, generator=g) * 10
+    logits[1, 4] = -float('Inf')
+    out = keep_first(logits, pen)
+    p, q = logits.softmax(-1), out.softmax(-1)
+    assert torch.allclose(q[:, 0], p[:, 0], atol=1e-6) and torch.allclose(q.sum(-1), torch.ones(3))
+    want = (logits[:, 1:] - pen[:, 1:]).softmax(-1) * (1 - p[:, :1])
+    assert torch.allclose(q[:, 1:], want, atol=1e-6) and q[1, 4] == 0
+    assert torch.equal(keep_first(logits, torch.zeros_like(pen)).softmax(-1).argmax(-1), logits.argmax(-1))
+
+
+def test_tempo_beat():
+    """tempo_beat: a strong beat weight puts every new onset of the locked span on a beat (125 bpm: 24 bins)."""
+    m = tiny()
+    streams, _, _ = batch(B=4, T=4)
+    dt = STREAM_ORDER.index('delta_time')
+    torch.manual_seed(1)
+    out = generate(m, *streams, max_new_tokens=40, temperature=1.0, tempo_bpm=125.0, tempo_lock=50.0,
+                   tempo_beat=50.0, tempo_notes=30, **KW)
+    assert (out[dt][:, 5:34].cumsum(1) % 24 == 0).all()
+    torch.manual_seed(1)
+    no_beat = generate(m, *streams, max_new_tokens=40, temperature=1.0, tempo_bpm=125.0, tempo_lock=50.0,
+                       tempo_notes=30, **KW)
+    assert not (no_beat[dt][:, 5:34].cumsum(1) % 24 == 0).all()
+
+
+def test_push_from():
+    """push_from: the notes before it are the unpushed run's (same seed), the push starts there."""
+    m = tiny(n_programs=129)
+    streams, program, _ = batch(B=4, T=4, n_programs=129)
+
+    def run_with(**kw):
+        torch.manual_seed(1)
+        return generate(m, *streams, max_new_tokens=40, program=None, programs=program, return_programs=True,
+                        temperature=1.0, **KW, **kw)
+    base = run_with()
+    late = run_with(push_programs=[{DRUM_PROGRAM}], program_push=30.0, push_from=8)
+    assert all(torch.equal(a[:, :4 + 8], b[:, :4 + 8]) for a, b in zip(base, late))
+    assert ((late[-1][:, 4:4 + 20] == DRUM_PROGRAM).sum(1) >= 4).all()  # counted from the first new note
+    assert (late[-1][:, 4 + 8] == DRUM_PROGRAM).all()  # pushed from note 8 on

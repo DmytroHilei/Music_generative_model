@@ -1,11 +1,13 @@
 """Sampling from a GPT: batched generation with a KV cache and a CUDA-graph one-note step."""
 
+import re
+
 import torch
 from torch.nn import functional as F
 
 from musicar.data.loader import BOS_PITCH, DRUM_PROGRAM, EOS_PITCH, progress_level, remain_level, window_conditions
 from musicar.generation.repetition import RepeatPenalty
-from musicar.model.gpt import KVCache, STREAM_ORDER
+from musicar.model.gpt import CASCADE_ORDER_PROGRAMS, KVCache, STREAM_ORDER
 
 # one side stream per device for the CUDA-graph warm-up and capture: cuBLAS keeps a workspace for every
 # stream it has run on (~32 MB each, never freed), so a new stream per call grew the memory of every evaluation
@@ -49,6 +51,14 @@ def guidance_scale(i, cfg_scale, cfg_notes=0, cfg_end=1.0, cfg_linear=False):
     return cfg_scale if i < cfg_notes else cfg_end
 
 
+def keep_first(logits, pen):
+    """(B, V) logits minus pen on values 1.. only, renormalized so value 0 keeps its probability (log-probabilities
+    out): the tempo lock reshapes when the next onset comes without changing the odds of a chord note (shift 0)."""
+    logp0 = F.log_softmax(logits, dim=-1)[:, :1]
+    rest = F.log_softmax(logits[:, 1:] - pen[:, 1:], dim=-1) + torch.log(-torch.expm1(logp0))
+    return torch.cat([logp0, torch.nan_to_num(rest, nan=-float('inf'), neginf=-float('inf'))], dim=-1)
+
+
 def min_p_filter(logits, min_p):
     """min-p truncation (Nguyen et al. 2024): values whose probability is below min_p x the largest one are dropped
     (-inf), on tempered logits before the softmax."""
@@ -66,7 +76,9 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
              cfg_boost=0.0, cfg_boost_notes=32, length_seconds=None, eos_ramp=0.0, length_stop=0.0, eos_floor=0.0,
              dry_multiplier=0.0, dry_base=1.15, dry_allowed=16, dry_key='notes', cfg_notes=0, cfg_end=1.0,
              cfg_linear=False, min_p=None, on_notes=None, notes_every=16, hold=None, hold_at=None,
-             stop_at_end=False):
+             stop_at_end=False, top_p_heads=None, runaway_nps=None, tempo_bpm=None, tempo_lock=0.0, tempo_notes=64,
+             tempo_div=4, tempo_beat=0.0, push_programs=None, program_push=0.0, push_notes=128, push_until=4,
+             push_from=0):
     """
     Batched sampling (B rows, same prompt length) with a preallocated KV cache: each new note costs one position
     through the model, not a full re-run. On CUDA the one-note transformer step is captured once as a CUDA graph
@@ -99,6 +111,28 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
     program_temperature: temperature of the instrument head only (default: temperature). Lower = fewer switches to
       new instruments; at 0.9 the instrument choice drifted to dozens of rare instruments.
     top_p: nucleus sampling, keep the smallest set of values whose probability reaches top_p (after top_k).
+    top_p_heads: the heads top_p applies to (names from CASCADE_ORDER_PROGRAMS: delta_time, program, pitch, duration,
+      velocity); None = all. Cutting the time-shift tail drops the rare long gaps (denser pieces), cutting the
+      instrument tail drops rarely chosen instruments, named ones included. A string is split at ',' or '+'; an
+      entry 'head=value' gives that head its own top_p (e.g. 'program,pitch,delta_time=0.98').
+    runaway_nps: a runaway guard (works with guidance): from the 32nd new note on, a row whose last 64 new notes run
+      faster than this many notes per second gets a growing delta_time bias toward longer gaps (the target_nps
+      controller, one-sided: never below dt_bias), which decays once it is back under. None = off. 40 = caption_match's
+      runaway line; real songs rarely pass it, so ordinary and fast pieces are left alone.
+    tempo_bpm / tempo_lock: a tempo lock. For new notes 2..tempo_notes (0 = all), every time-shift value whose onset
+      would land off the grid of tempo_div steps per beat at tempo_bpm (a float, or one per row; counted from the
+      first new note's onset) loses up to tempo_lock in logits: tempo_lock * (2 * distance to the grid / step)^2, 0 on
+      the grid and tempo_lock halfway. Time shift 0 (a chord note) keeps the model's own probability: the lock moves
+      mass only among the shifts > 0, so it picks when the next onset comes, not whether the note joins the chord
+      (penalizing the others alone made shift 0 the way out: chords of hundreds of notes). tempo_beat: grid points
+      off the beat lose this much more (the 8th offbeat half of it), so notes group in beats of tempo_bpm rather than
+      in 3-step figures that sound 2/3 as fast. The opening sets the tempo, the model keeps it from its own context.
+      tempo_lock 0 or tempo_bpm None = off.
+    push_programs / program_push: an instrument push. push_programs = the families a caption names (iterables of
+      program numbers, e.g. all 8 guitars, {128} = drums); while a family has fewer than push_until real notes, its
+      programs get +program_push on the instrument head, for new notes push_from..push_notes - 1 (notes are counted
+      from the first; push_from > 0 leaves the guided opening, where the key is set, to the caption). Once a family has
+      played, it is left to the model. program_push 0 = off; needs a multi-instrument model.
     text: models with text_dim: caption vectors (text_dim,) or (B, text_dim) from musicar.text.encoder.TextEncoder; text_prefix
       models: token states (L, text_dim) or (B, L, text_dim) (encode(..., tokens=True)), whose prefix occupies the
       first text_prefix cache slots and is rebuilt with every refill.
@@ -184,6 +218,17 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         target = torch.as_tensor(target_nps, dtype=torch.float32, device=device).reshape(-1, 1).expand(B, 1)
 
     specials = model.config.pitch_size > BOS_PITCH
+    if isinstance(top_p_heads, str):
+        top_p_heads = [h for h in re.split(r'[,+\s]+', top_p_heads) if h]
+    if top_p_heads is not None:  # head -> its own top_p, or None = top_p
+        heads = {}
+        for h in top_p_heads:
+            head, _, value = str(h).partition('=')
+            heads[head.strip()] = float(value) if value.strip() else None
+        unknown = set(heads) - set(CASCADE_ORDER_PROGRAMS)
+        assert not unknown, f"top_p_heads: unknown heads {sorted(unknown)} (heads: {', '.join(CASCADE_ORDER_PROGRAMS)})"
+        top_p_heads = heads
+    guard = None if not runaway_nps else float(runaway_nps)
     eos_hot = {}  # vocab size -> one-hot of EOS, built once (torch.tensor(..., device=...) per note waits for the GPU)
 
     def eos_onehot(size):
@@ -278,6 +323,24 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         prog_mask = torch.full((n_prog,), -float('Inf'), device=device)
         prog_mask[torch.as_tensor(list(allowed_programs), device=device)] = 0.0
 
+    lock_bpm = None
+    if tempo_lock and tempo_bpm is not None:
+        lock_bpm = torch.as_tensor(tempo_bpm, dtype=torch.float32, device=device).reshape(-1, 1).expand(Bo, 1)
+        lock_grid = 60.0 / lock_bpm.clamp(min=1.0) / tempo_div  # seconds between grid points, (Bo, 1)
+        lock_dt = torch.arange(model.config.delta_time_size, dtype=torch.float32, device=device) * dt_seconds
+        lock_t = torch.zeros(Bo, 1, device=device)  # seconds since the first new note's onset
+        lock_metric = torch.ones(tempo_div, device=device)  # extra cost by grid position within the beat
+        lock_metric[0] = 0.0
+        if tempo_div % 2 == 0:
+            lock_metric[tempo_div // 2] = 0.5
+    push_groups = None
+    if program_push and push_programs and sample_programs:
+        families = [sorted({int(q) for q in f}) for f in push_programs if f]
+        push_groups = torch.zeros(len(families), n_prog, dtype=torch.bool, device=device)
+        for g, f in enumerate(families):
+            push_groups[g, torch.as_tensor(f, device=device)] = True
+        push_count = torch.zeros(Bo, len(families), dtype=torch.long, device=device)
+
     hold_at = hold_at or S
     assert hold is None or hold_at, 'hold needs hold_at (or a section_len model)'
 
@@ -328,6 +391,9 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             logits = logits[Bo:] + scale[0] * (logits[:Bo] - logits[Bo:])
         if name == 'program' and prog_mask is not None:  # after the guidance mix: -inf - -inf there would be NaN
             logits = logits + prog_mask
+        if name == 'program' and push_groups is not None and push_from <= step_i[0] < push_notes:
+            short = (push_count < push_until).float()  # (Bo, families) not played enough yet
+            logits = logits + program_push * (short @ push_groups.float()).clamp(max=1.0)
         if name == 'pitch' and rep is not None:
             logits = rep.penalize(logits)
         if name == 'pitch' and specials and eos_ramp and length is not None:  # running over: EOS ever more likely
@@ -345,17 +411,27 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             logits[:, BOS_PITCH] = -float('Inf')
             if step_i[0] < min_new:
                 logits[:, EOS_PITCH] = -float('Inf')
-        if name == 'delta_time' and (dt_bias != 0.0 or target is not None):
+        if name == 'delta_time' and (dt_bias != 0.0 or target is not None or guard is not None):
             logits = logits + bias * dt_shape
+        if name == 'delta_time' and lock_bpm is not None and step_i[0] >= 1 and (
+                not tempo_notes or step_i[0] < tempo_notes):
+            phase = (lock_t + lock_dt) / lock_grid  # (Bo, values) in grid steps
+            near = phase.round()
+            pen = tempo_lock * ((phase - near).abs() * 2).square()
+            if tempo_beat:
+                pen = pen + tempo_beat * lock_metric[near.remainder(tempo_div).long()]
+            logits = keep_first(logits, pen)
         if top_k is not None:
             v, _ = torch.topk(logits, min(top_k, logits.size(-1)))
             logits[logits < v[:, [-1]]] = -float('Inf')
         if min_p:
             logits = min_p_filter(logits, min_p)
         probs = F.softmax(logits, dim=-1)
-        if top_p is not None:
+        head_p = top_p if top_p_heads is None else (
+            None if name not in top_p_heads else top_p if top_p_heads[name] is None else top_p_heads[name])
+        if head_p is not None:
             sorted_p, order = torch.sort(probs, dim=-1, descending=True)
-            drop = sorted_p.cumsum(-1) - sorted_p > top_p  # mass before this value already reaches top_p
+            drop = sorted_p.cumsum(-1) - sorted_p > head_p  # mass before this value already reaches head_p
             probs = probs.scatter(-1, order, sorted_p.masked_fill(drop, 0.0))
         if p_eos is not None:
             probs[:, EOS_PITCH] = 0.0
@@ -484,6 +560,11 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             prog_out[:, n:n + 1] = nxt['program'] if 'program' in nxt else fixed_program
         if rep is not None:
             rep.push(new[0][:Bo, 0], new[3][:Bo, 0], prog_out[:Bo, n] if prog_out is not None else rep.prog)
+        if lock_bpm is not None:  # the first new note is the grid's origin
+            lock_t.zero_() if i == 0 else lock_t.add_(new[3][:Bo].float() * dt_seconds)
+        if push_groups is not None and i < push_notes:
+            real = new[0][:Bo, 0] < BOS_PITCH if specials else torch.ones(Bo, dtype=torch.bool, device=device)
+            push_count += (push_groups[:, prog_out[:Bo, n]].T & real[:, None]).long()
         n += 1
         if hold is not None and n == hold_at:  # before section hold_at's caption arrives (below)
             sec_vecs, prog_mask = held(n)
@@ -493,6 +574,12 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             secs = out[3][:, n - w:n].sum(dim=1, keepdim=True).float() * dt_seconds
             nps = torch.where(secs > 0, w / secs.clamp(min=1e-6), torch.full_like(secs, 1e3))
             bias.add_(0.05 * torch.log(nps.clamp(min=1e-3) / target)).clamp_(-2.0, 6.0)
+        if guard is not None and n - n0 >= 32:
+            # runaway guard: the same controller on the asked rows' last 64 new notes, never below dt_bias
+            w = min(n - n0, 64)
+            secs = out[3][:Bo, n - w:n].sum(dim=1, keepdim=True).float() * dt_seconds
+            nps = torch.where(secs > 0, w / secs.clamp(min=1e-6), torch.full_like(secs, 1e3))
+            bias.add_(0.05 * torch.log(nps.clamp(min=1e-3) / guard)).clamp_(float(dt_bias), 6.0)
         step_i[0] = i + 1
         if progress is not None:
             progress(i + 1)

@@ -177,3 +177,21 @@ def test_file_attributes():
 
 if __name__ == '__main__':
     run(globals())
+
+
+def test_caption_bpm():
+    from musicar.generation.caption_match import caption_bpm
+    assert caption_bpm('a moderate tempo of 96 bpm, Allegro') == 96.0  # an explicit bpm first
+    assert caption_bpm('Presto, fast') == 180.0  # an Italian marking before a pace word
+    assert caption_bpm('a fast, busy piece') == 140.0 and caption_bpm('a slow-paced song') == 72.0
+    assert caption_bpm('швидка енергійна музика') == 140.0 and caption_bpm('повільно') == 72.0
+    assert caption_bpm('музика 120 уд/хв') == 120.0
+    for text in ('', None, 'solo piano', 'a fastidious tune', 'played at 999 bpm'):
+        assert caption_bpm(text) is None, text
+
+
+def test_caption_families():
+    from musicar.generation.caption_match import DRUMS, caption_families
+    fam = caption_families(parse_caption('a rock song with electric guitar, bass and drums'))
+    assert fam == [{26, 27, 28, 31}, set(range(32, 40)), {DRUMS}]
+    assert caption_families(None) == [] and caption_families(parse_caption('a sad slow ballad')) == []

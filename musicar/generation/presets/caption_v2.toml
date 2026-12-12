@@ -8,6 +8,10 @@
 # cfg 4 throughout (J 1.000, CK 0.78) and the opposite-caption null branch (J 0.987; needs a second caption) after
 # listening. T 0.9 with f1's guidance (the Space before 0.3.7) failed the copies gate on v2 (0.37 > 0.25).
 # The length options are f1's (eos-ramp 0.5 not measured on v2; v2 within 20% at 60 s: 56%).
+# 0.3.9 (2026-12-12, results/head2head/midicaps_spare, 300 dev captions): runaway guard 40 notes/s, instrument push 10
+# on the families the caption names (first 128 notes, until 4 notes each), tempo lock 10 on the first 64 notes on the
+# caption's tempo, beat 2. vs 0.3.8: tempo bin 0.30 -> 0.45, instrument recall 0.55 -> 0.65, runaway 0.12 -> 0.02,
+# nps 21.6 -> 16.0 (real 15.0), match 0.738 -> 0.758, exact key 0.663 -> 0.637 (minor captions 0.656 -> 0.584).
 # Usage: generate.py --config caption_v2 --text "..." --length-seconds 60 --output x.mid
 checkpoint = "checkpoints/caption_v2"
 block-size = 2048
@@ -27,3 +31,8 @@ eos-ramp = 0.5
 length-stop = 1.2
 eos-floor = 0.85
 max-new-tokens = 2048
+runaway-nps = 40
+program-push = 10
+tempo-lock = 10
+tempo-notes = 64
+tempo-beat = 2

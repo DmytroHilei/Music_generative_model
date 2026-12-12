@@ -29,7 +29,8 @@ opening_store = "gigamidi_replay_train"
 opening_strict = ["genre", "mood"]
 
 # The page's three-step control: decoding options on top of `base` (generate.py names); a request's overrides apply
-# after these. balanced = caption_v2 (the v2 search's winner b04: guidance 4 on the first 32 notes, DRY allowed 8); faithful = cfg4
+# after these. balanced = caption_v2 (the v2 search's winner b04: guidance 4 on the first 32 notes, DRY allowed 8; 0.3.9:
+# runaway guard, instrument push, tempo lock); faithful = cfg4
 # of the same search (guidance 4 throughout: best key and CLaMP 3 scores, caption held less late); wild is not measured.
 # The page (web/lib/app.tsx PRESETS) sends the same values as overrides on top of the default.
 [presets.faithful]
