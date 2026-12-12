@@ -160,9 +160,10 @@ def run_model(name, n_notes, text, temperature, seed, instruments, prompt, promp
 
     options = dict(n_notes=n_notes, temperature=temperature, seed=seed, instruments=instruments, prompt=prompt,
                    prompt_notes=prompt_notes, keep_prompt=keep_prompt, no_cuda_graph=not CUDA_GRAPH, progress=report)
-    if MODELS[name]["text"]:  # the caption_v2 preset (musicar 0.3.7): guidance 4 on the first 32 notes, T 1.1,
-        # top-p 0.9, DRY on pitch-class chords, the length input; the v2 decoding-settings search's winner (2026-12-11;
-        # f1's guidance at T 0.9, used here before, failed its copies gate on v2).
+    if MODELS[name]["text"]:  # the caption_v2 preset (musicar 0.3.9): guidance 4 on the first 32 notes, T 1.1,
+        # top-p 0.9, DRY on pitch-class chords, the length input (the v2 decoding-settings search's winner, 2026-12-11);
+        # since 0.3.9 also a runaway guard, a push toward the instruments the caption names and a tempo lock on the
+        # tempo it states (f1's guidance at T 0.9, used here before, failed its copies gate on v2).
         # The length counts from the prompt's start when the prompt is kept, else from its end
         options.update(text=text, preset="caption_v2", length_seconds=length, length_after_prompt=not keep_prompt)
         if instruments == "piano":  # the explicit choice over a caption's own mask ("solo violin", "without drums")
