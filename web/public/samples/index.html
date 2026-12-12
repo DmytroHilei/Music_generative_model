@@ -51,13 +51,15 @@ GS soundfont, so the sound is plain; the notes are the model's.</p>
   <a href="https://huggingface.co/Dimitri-206265">Weights</a>
   <a href="https://github.com/DmytroHilei/Music_generative_model">Code</a>
 </div>
-<p class="note">How these were picked: 12 prompts show the top-scoring of 4 candidates by a scoring model (CLaMP 3), not
-by listening. The 5 marked "first try" show the first candidate, chosen before anything was generated. For an unpicked
-random draw next to other models, see the <a href="/compare">side-by-side page</a>.</p>
+<p class="note">How these were picked: 9 prompts show the top-scoring of 4 candidates by a scoring model (CLaMP 3), not
+by listening. The 4 marked "first try" show the first candidate, chosen before anything was generated. The 4 marked
+"picked by ear" were made in the <a href="https://huggingface.co/spaces/Dimitri-206265/musicar">Space</a> and chosen by
+listening. For an unpicked random draw next to other models, see the <a href="/compare">side-by-side page</a>.</p>
 
 <h2>From a text prompt</h2>
 <p class="muted small">Music from the prompt alone, no opening, with the released settings (musicar 0.3.9,
-December 2026). About a minute each.</p>
+December 2026), about 35 to 75 s each. As in the Space for now, an opening silence is cut and silences over 3 s are
+shortened to 1.5 s: this version sometimes leaves long pauses.</p>
 <div id="captions"></div>
 <p class="note">Prompts like three that failed on the November version of this page work now: the orchestral piece
 got its brass and timpani in 4 of 4 tries, the folk tune its accordion in 4 of 4, and the slow Ukrainian piano melody
@@ -74,17 +76,17 @@ excerpt removed, open an issue in the <a href="https://github.com/DmytroHilei/Mu
 </main>
 <script>
 const CAPTIONS = [
-  ["v039_piano_ballad", "Piano ballad", "English", "A slow, sad piano ballad in A minor, soft and expressive", "", "bright acoustic piano", "best of 4"],
-  ["v039_romantic_piano", "Romantic piano", "English", "A dramatic, restless solo piano piece in C# minor, fast and busy, in a high register", "", "acoustic grand piano", "best of 4"],
+  ["v039_user_high_piano", "High piano", "English", "a gentle high piano melody, no drums", "", "acoustic grand piano", "picked by ear"],
+  ["v039_user_guitar_strings", "Guitar and strings", "English", "a fast, loud, happy piece for guitar and strings", "", "string ensemble", "picked by ear"],
   ["v039_rock", "Rock", "English", "An energetic rock song with distorted electric guitar, bass and drums in E minor, loud and fast", "", "electric bass (pick), drums, distortion guitar", "first try"],
   ["v039_jazz_trio", "Jazz trio", "English", "A relaxed jazz tune with piano, acoustic bass and drums at a moderate tempo", "", "acoustic grand piano, drums, acoustic bass", "best of 4"],
   ["v039_strings", "Strings", "English", "A calm, lyrical piece for string ensemble in D major, slow and warm", "", "string ensemble, flute", "best of 4"],
   ["v039_cinematic", "Cinematic", "English", "An epic cinematic piece with strings, brass and timpani in C minor, dark and powerful", "", "timpani, string ensemble, french horn, trumpet", "first try"],
   ["v039_electronic", "Electronic", "English", "An upbeat electronic dance track with synth bass, lead synth and drums at 128 bpm", "", "drums, synth bass, lead (sawtooth), lead (square)", "best of 4"],
   ["v039_folk", "Folk", "English", "A cheerful folk tune with acoustic guitar, accordion and flute in G major", "", "tango accordion, accordion, acoustic guitar (steel), flute", "best of 4"],
-  ["v039_bossa", "Bossa nova", "English", "A gentle bossa nova with nylon guitar, flute and soft percussion", "", "steel drums, drums, acoustic guitar (nylon), acoustic bass", "first try"],
+  ["v039_user_song4", "Indie pop", "English", "Uplifting indie pop song with bright strummed acoustic guitars, tambourine, and a catchy, cheerful lead melody.", "", "acoustic guitar (steel), lead (calliope)", "picked by ear"],
   ["v039_pop", "Pop", "English", "A happy pop song with piano, electric bass, drums and strings in Bb major at a moderate tempo", "", "drums, electric bass (finger), bright acoustic piano, string ensemble", "best of 4"],
-  ["v039_ambient", "Ambient", "English", "A slow ambient piece with synth pad and soft piano, quiet and spacious", "", "acoustic grand piano, pad (warm)", "best of 4"],
+  ["v039_user_symphony", "Symphony orchestra", "English", "A full symphony orchestra building from a quiet woodwind motif into a triumphant brass and string fanfare", "", "string ensemble, brass section, drums", "picked by ear"],
   ["v039_funk", "Funk", "English", "A funky groove with slap bass, electric guitar, brass section and drums at 105 bpm", "", "drums, electric guitar (clean), brass section", "first try"],
   ["v039_baroque", "Baroque", "English", "A fast, lively baroque piece for harpsichord in D major", "", "harpsichord", "best of 4"],
   ["v039_uk_piano", "Piano melody", "Ukrainian", "Сумна повільна мелодія для фортепіано в мінорі", "a sad, slow piano melody in a minor key", "acoustic grand piano", "best of 4"],
