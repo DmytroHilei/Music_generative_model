@@ -41,26 +41,28 @@ audio { width: 100%; height: 40px; }
 <main>
 <a class="brand" href="/">musicar</a>
 <h1>What musicar sounds like</h1>
-<p>musicar is an open model that writes music as MIDI. It composes from a short text prompt (English or Ukrainian) or
-continues a piece you give it, for any mix of 129 instruments. The 464M-parameter model was trained from scratch on
-one rented RTX 5090. Audio is rendered with a standard General MIDI soundfont, so the sound is plain; the notes are the
-model's.</p>
+<p>musicar is an open model that writes music as MIDI. It composes from a text prompt (English or Ukrainian) or
+continues a piece you give it, for any mix of 129 instruments. The 464M-parameter base model was trained from scratch
+on one rented RTX 5090; the text model, musicar-L-caption, is fine-tuned from it. Audio is rendered with the GeneralUser
+GS soundfont, so the sound is plain; the notes are the model's.</p>
 <div class="links small">
   <a href="/compare">Side by side with other models</a>
   <a href="/compare/index.html?test">Blind listening test</a>
   <a href="https://huggingface.co/Dimitri-206265">Weights</a>
   <a href="https://github.com/DmytroHilei/Music_generative_model">Code</a>
 </div>
-<p class="note">How these were picked: by a scoring model (CLaMP 3), not by listening. For each style the clip is the
-top-scoring of 8 candidates (32 for the string piece), so these are the model's best cases per style. For an unpicked
+<p class="note">How these were picked: 12 prompts show the top-scoring of 4 candidates by a scoring model (CLaMP 3), not
+by listening. The 5 marked "first try" show the first candidate, chosen before anything was generated. For an unpicked
 random draw next to other models, see the <a href="/compare">side-by-side page</a>.</p>
 
 <h2>From a text prompt</h2>
-<p class="muted small">Music from the prompt alone, no opening, released settings. First 45 s of each.</p>
+<p class="muted small">Music from the prompt alone, no opening, with the released settings (musicar 0.3.9,
+December 2026). About a minute each.</p>
 <div id="captions"></div>
-<p class="note">Prompts that did not work: an epic orchestral film score (strings, but no brass or timpani), a
-Ukrainian folk song with accordion (the model never produced an accordion), and a slow, sad Ukrainian piano melody
-(drums and bass crept in). Long, detailed prompts with key and tempo are its weak spot.</p>
+<p class="note">Prompts like three that failed on the November version of this page work now: the orchestral piece
+got its brass and timpani in 4 of 4 tries, the folk tune its accordion in 4 of 4, and the slow Ukrainian piano melody
+stayed solo piano in 2 of 4. Weak spots that remain: on long, detailed prompts the asked key comes out about half the
+time and the asked tempo range about 40% of the time (real songs: 61% and 60% on the same measures).</p>
 
 <h2>Continuing a real piece</h2>
 <p class="muted small">The first seconds are a real opening, the rest (30 s) is musicar. Rank = where the scoring model
@@ -72,13 +74,23 @@ excerpt removed, open an issue in the <a href="https://github.com/DmytroHilei/Mu
 </main>
 <script>
 const CAPTIONS = [
-  ['piano_en', 'Solo piano', 'English', 'a gentle romantic solo piano piece', 'piano'],
-  ['acoustic_guitar_en', 'Acoustic guitar', 'English', 'a calm acoustic guitar piece without drums', 'steel-string guitar, flute, bass'],
-  ['jazz_en', 'Jazz trio', 'English', 'a lively jazz piece with piano, double bass and drums', 'piano, double bass, drums'],
-  ['jazz_uk', 'Jazz trio', 'Ukrainian', 'спокійний джаз для фортепіано, контрабаса і барабанів', 'piano, drums, double bass, guitar'],
-  ['electronic_en', 'Electronic', 'English', 'an upbeat electronic dance track with synthesizers and drums', 'synth pads, square lead, drums'],
-  ['rock_en', 'Rock', 'English', 'a fast, energetic rock song with drums, electric guitar and bass', 'overdriven guitar, drums, electric bass'],
-  ['strings_en', 'Strings', 'English', 'a slow, sad string quartet', 'string ensemble, flute, synth brass'],
+  ["v039_piano_ballad", "Piano ballad", "English", "A slow, sad piano ballad in A minor, soft and expressive", "", "bright acoustic piano", "best of 4"],
+  ["v039_romantic_piano", "Romantic piano", "English", "A dramatic, restless solo piano piece in C# minor, fast and busy, in a high register", "", "acoustic grand piano", "best of 4"],
+  ["v039_rock", "Rock", "English", "An energetic rock song with distorted electric guitar, bass and drums in E minor, loud and fast", "", "electric bass (pick), drums, distortion guitar", "first try"],
+  ["v039_jazz_trio", "Jazz trio", "English", "A relaxed jazz tune with piano, acoustic bass and drums at a moderate tempo", "", "acoustic grand piano, drums, acoustic bass", "best of 4"],
+  ["v039_strings", "Strings", "English", "A calm, lyrical piece for string ensemble in D major, slow and warm", "", "string ensemble, flute", "best of 4"],
+  ["v039_cinematic", "Cinematic", "English", "An epic cinematic piece with strings, brass and timpani in C minor, dark and powerful", "", "timpani, string ensemble, french horn, trumpet", "first try"],
+  ["v039_electronic", "Electronic", "English", "An upbeat electronic dance track with synth bass, lead synth and drums at 128 bpm", "", "drums, synth bass, lead (sawtooth), lead (square)", "best of 4"],
+  ["v039_folk", "Folk", "English", "A cheerful folk tune with acoustic guitar, accordion and flute in G major", "", "tango accordion, accordion, acoustic guitar (steel), flute", "best of 4"],
+  ["v039_bossa", "Bossa nova", "English", "A gentle bossa nova with nylon guitar, flute and soft percussion", "", "steel drums, drums, acoustic guitar (nylon), acoustic bass", "first try"],
+  ["v039_pop", "Pop", "English", "A happy pop song with piano, electric bass, drums and strings in Bb major at a moderate tempo", "", "drums, electric bass (finger), bright acoustic piano, string ensemble", "best of 4"],
+  ["v039_ambient", "Ambient", "English", "A slow ambient piece with synth pad and soft piano, quiet and spacious", "", "acoustic grand piano, pad (warm)", "best of 4"],
+  ["v039_funk", "Funk", "English", "A funky groove with slap bass, electric guitar, brass section and drums at 105 bpm", "", "drums, electric guitar (clean), brass section", "first try"],
+  ["v039_baroque", "Baroque", "English", "A fast, lively baroque piece for harpsichord in D major", "", "harpsichord", "best of 4"],
+  ["v039_uk_piano", "Piano melody", "Ukrainian", "Сумна повільна мелодія для фортепіано в мінорі", "a sad, slow piano melody in a minor key", "acoustic grand piano", "best of 4"],
+  ["v039_uk_band", "Guitar band", "Ukrainian", "Весела швидка музика з гітарою, басом і барабанами", "cheerful fast music with guitar, bass and drums", "drums, distortion guitar, electric bass (finger), electric bass (pick)", "first try"],
+  ["v039_uk_strings", "Strings", "Ukrainian", "Спокійна п'єса для струнного ансамблю в мажорі", "a calm piece for string ensemble in a major key", "acoustic grand piano, string ensemble, acoustic bass", "best of 4"],
+  ["v039_uk_violin", "Violin waltz", "Ukrainian", "Ліричний вальс для скрипки та фортепіано", "a lyrical waltz for violin and piano", "acoustic grand piano, violin", "best of 4"]
 ];
 const CONT = [
   ['rock_cont96_p64', 'Rock', 'organ, overdriven and distortion guitar, bass, strings', '3 s', 1],
@@ -91,9 +103,10 @@ const CONT = [
 ];
 const esc = s => s.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const audio = f => `<audio controls preload="none" src="clips/${f}.mp3"></audio>`;
-document.getElementById('captions').innerHTML = CAPTIONS.map(([f, name, lang, prompt, ins]) => `
-  <div class="card"><div class="head"><b>${name}</b><span class="tag">${lang}</span></div>
-  <p class="prompt">“${esc(prompt)}”</p><p class="meta">The model chose: ${esc(ins)}</p>${audio(f)}</div>`).join('');
+document.getElementById('captions').innerHTML = CAPTIONS.map(([f, name, lang, prompt, gloss, ins, pick]) => `
+  <div class="card"><div class="head"><b>${name}</b><span class="tag">${lang} · ${pick}</span></div>
+  <p class="prompt">“${esc(prompt)}”</p>${gloss ? `<p class="meta">(${esc(gloss)})</p>` : ''}
+  <p class="meta">The model chose: ${esc(ins)}</p>${audio(f)}</div>`).join('');
 document.getElementById('continuation').innerHTML = CONT.map(([f, name, ins, open, rank]) => `
   <div class="card"><div class="head"><b>${name}</b><span class="tag">rank ${rank} of 96</span></div>
   <p class="meta">Opening: ${esc(ins)} · real for the first ${open}, then musicar</p>${audio(f)}</div>`).join('');
