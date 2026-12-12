@@ -113,7 +113,9 @@ Kept in [`musicar/model/rejected.py`](../musicar/rejected.py) with their results
   run during training and in seeded comparisons; multiple sampling seeds, held-out songs for final choices (a winner
   on 10 songs dropped from 0.23 to 1.3–2.1 on 60), and listening tests for the final pick.
 - **Sampling:** temperature 0.9 halved the distance to real songs vs 1.0 (melody repetition 9% → 42%, real 37%);
-  top-p 0.9 was in every good multi-instrument setting; per-style settings found by a successive-halving search.
+  top-p 0.9 was in every good multi-instrument setting of that search (Ukrainian song continuations), but with
+  temperature 0.85 it made musicar-L copy half or more of its prompt in 14 of 84 continuations of 12 other files
+  (none in a second pass at 0.9 without top-p); per-style settings found by a successive-halving search.
 - **Inference speed:** KV cache with a CUDA-graph one-note step: 630 notes/s at batch 1 (1.22× over eager), 9,700
   notes/s at batch 128 on the laptop GPU.
 
