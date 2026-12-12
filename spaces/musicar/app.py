@@ -174,9 +174,41 @@ def run_model(name, n_notes, text, temperature, seed, instruments, prompt, promp
     except ValueError as e:  # GenerationError: an option this model or this MIDI can't follow
         return None, str(e), 0.0
     took = time.time() - t0
+    midi = trim_silence(midi, trim_lead=not (prompt and keep_prompt))
     buf = io.BytesIO()
     midi.write(buf)
     return buf.getvalue(), None, took
+
+
+def trim_silence(midi, trim_lead=True, max_gap=3.0, keep_gap=1.5):
+    """Temporary patch (musicar 0.3.9): from the start token the model can open with ~10 s of silence, and the
+    caption_v2 runaway guard can leave silences of up to 10 s inside a piece. Cuts the opening silence (not when a kept
+    prompt starts the piece) and shortens every stretch with no sounding note longer than max_gap to keep_gap."""
+    notes = sorted((n.start, n.end) for i in midi.instruments for n in i.notes)
+    if not notes:
+        return midi
+    cuts = []  # (time, seconds removed from there on)
+    if trim_lead and notes[0][0] > 0.05:
+        cuts.append((notes[0][0], notes[0][0]))
+    reach = notes[0][1]  # the latest end so far: nothing sounds between reach and the next start
+    for start, end in notes[1:]:
+        if start - reach > max_gap:
+            cuts.append((start, start - reach - keep_gap))
+        reach = max(reach, end)
+    if not cuts:
+        return midi
+    at = np.array([t for t, _ in cuts])
+    removed = np.cumsum([s for _, s in cuts])
+
+    def move(t):
+        k = int(np.searchsorted(at, t, side="right"))
+        return t - (float(removed[k - 1]) if k else 0.0)
+    for inst in midi.instruments:
+        for n in inst.notes:
+            n.start, n.end = move(n.start), move(n.end)
+        for ev in (*inst.control_changes, *inst.pitch_bends):
+            ev.time = move(ev.time)
+    return midi
 
 
 def render(midi_path, seconds):
