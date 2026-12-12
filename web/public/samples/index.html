@@ -52,7 +52,7 @@ GS soundfont, so the sound is plain; the notes are the model's.</p>
   <a href="https://github.com/DmytroHilei/Music_generative_model">Code</a>
 </div>
 <p class="note">How these were picked: 9 prompts show the top-scoring of 4 candidates by a scoring model (CLaMP 3), not
-by listening. The 4 marked "first try" show the first candidate, chosen before anything was generated. The 4 marked
+by listening. The 4 marked "first try" show the first candidate, chosen before anything was generated. The 6 marked
 "picked by ear" were made in the <a href="https://huggingface.co/spaces/Dimitri-206265/musicar">Space</a> and chosen by
 listening. For an unpicked random draw next to other models, see the <a href="/compare">side-by-side page</a>.</p>
 
@@ -92,7 +92,9 @@ const CAPTIONS = [
   ["v039_uk_piano", "Piano melody", "Ukrainian", "Сумна повільна мелодія для фортепіано в мінорі", "a sad, slow piano melody in a minor key", "acoustic grand piano", "best of 4"],
   ["v039_uk_band", "Guitar band", "Ukrainian", "Весела швидка музика з гітарою, басом і барабанами", "cheerful fast music with guitar, bass and drums", "drums, distortion guitar, electric bass (finger), electric bass (pick)", "first try"],
   ["v039_uk_strings", "Strings", "Ukrainian", "Спокійна п'єса для струнного ансамблю в мажорі", "a calm piece for string ensemble in a major key", "acoustic grand piano, string ensemble, acoustic bass", "best of 4"],
-  ["v039_uk_violin", "Violin waltz", "Ukrainian", "Ліричний вальс для скрипки та фортепіано", "a lyrical waltz for violin and piano", "acoustic grand piano, violin", "best of 4"]
+  ["v039_uk_violin", "Violin waltz", "Ukrainian", "Ліричний вальс для скрипки та фортепіано", "a lyrical waltz for violin and piano", "acoustic grand piano, violin", "best of 4"],
+  ["v039_user_audio1", "Tender piece", "", "", "A slow, tender instrumental piece in F♯ major: soft and warm, no drums, with a calm film-score feel.", "", "picked by ear"],
+  ["v039_user_audio2", "Guitar tune", "", "", "An upbeat, bright guitar tune in B♭ major, between rock and country, with bass and a driving rhythm.", "", "picked by ear"]
 ];
 const CONT = [
   ['rock_cont96_p64', 'Rock', 'organ, overdriven and distortion guitar, bass, strings', '3 s', 1],
@@ -106,9 +108,9 @@ const CONT = [
 const esc = s => s.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const audio = f => `<audio controls preload="none" src="clips/${f}.mp3"></audio>`;
 document.getElementById('captions').innerHTML = CAPTIONS.map(([f, name, lang, prompt, gloss, ins, pick]) => `
-  <div class="card"><div class="head"><b>${name}</b><span class="tag">${lang} · ${pick}</span></div>
-  <p class="prompt">“${esc(prompt)}”</p>${gloss ? `<p class="meta">(${esc(gloss)})</p>` : ''}
-  <p class="meta">The model chose: ${esc(ins)}</p>${audio(f)}</div>`).join('');
+  <div class="card"><div class="head"><b>${name}</b><span class="tag">${lang ? `${lang} · ` : ''}${pick}</span></div>
+  ${prompt ? `<p class="prompt">“${esc(prompt)}”</p>` : ''}${gloss ? `<p class="meta">${prompt ? `(${esc(gloss)})` : esc(gloss)}</p>` : ''}
+  ${ins ? `<p class="meta">The model chose: ${esc(ins)}</p>` : ''}${audio(f)}</div>`).join('');
 document.getElementById('continuation').innerHTML = CONT.map(([f, name, ins, open, rank]) => `
   <div class="card"><div class="head"><b>${name}</b><span class="tag">rank ${rank} of 96</span></div>
   <p class="meta">Opening: ${esc(ins)} · real for the first ${open}, then musicar</p>${audio(f)}</div>`).join('');
