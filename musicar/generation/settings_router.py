@@ -1,6 +1,6 @@
 """
 Generation settings chosen from the seed song: features of the prompt -> soft clusters (Gaussian mixture, EM) ->
-the settings of the most likely cluster. Fitted and its settings table chosen by eval/settings/cluster_search.py; numpy only,
+the settings of the most likely cluster. Fitted and its settings table chosen offline by a settings search; numpy only,
 so it runs on the demo's CPU.
 
     router = load('results/multi_router/router.json')

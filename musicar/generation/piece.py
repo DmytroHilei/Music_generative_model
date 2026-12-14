@@ -140,7 +140,7 @@ def build_parser():
                              "of the context once generation runs past the model's context window")
     parser.add_argument("--style", type=str, default=None,
                         help="models trained with styles: a name from data/styles.json (genre or artist, e.g. pop, "
-                             "Скрябін) or 'none' (default: none = unconditional)")
+                             "jazz) or 'none' (default: none = unconditional)")
     parser.add_argument("--text", type=str, default=None,
                         help="models trained with text (text_dim): a prompt in English or Ukrainian, e.g. "
                              "'a sad slow piano ballad' (default: none = unconditional)")

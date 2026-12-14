@@ -60,8 +60,8 @@ def f1_run():
 
 
 H2H_CONT = ('real', 'long_450m', 'f1', 'amt', 'skytnt_medium', 'skytnt_large', 'moonbeam', 'moonbeam_t06')
-H2H_TEXT = ('f1', 'f1_retrieve', 's50', 'caption', 'midi_llm', 'text2midi')
-H2H_PIANO = ('real', 'ua_2048_v2', 'long_450m', 'aria', 'piano')
+H2H_TEXT = ('f1', 'f1_retrieve', 's50', 'midi_llm', 'text2midi')
+H2H_PIANO = ('real', 'long_450m', 'aria')
 
 
 def head2head():

@@ -9,15 +9,11 @@ wandb/
 wandb_logs/
 checkpoints*/
 data/*/
-# tracked inside data/: the artist lists, MAESTRO's metadata (not its MIDI folders), the Skryabin CSV
-!data/artists/
-!data/skryabin/
+# tracked inside data/: MAESTRO's metadata (not its MIDI folders)
 !data/maestro-v3.0.0/
 data/maestro-v3.0.0/*/
 data/*.zip
 giant_midis/
-data/skryabin/*.mp3
-data/skryabin/midi/
 *.mid
 *.midi
 *.mp3
@@ -52,3 +48,16 @@ results/
 !web/public/samples/**
 # outreach drafts for the compute request stay local
 docs/compute_request/outreach.md
+
+# local only
+data_prep/songs/*
+!data_prep/songs/audio_to_piano.py
+config/finetune/
+eval/compare/seed_compare.py
+eval/settings/cluster_search.py
+musicar/generation/presets/piano.toml
+tools/sweeps/finetune_sweep.py
+tools/sweeps/adamw_sweep.py
+tools/sweeps/gentle_sweep.py
+tools/sweeps/multi_sweep.py
+tools/sweeps/quant_check.py

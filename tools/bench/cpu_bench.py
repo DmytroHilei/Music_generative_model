@@ -5,8 +5,8 @@ one-note step attends over 2,048 slots). Per model and thread count: time to the
 prompt + one step) and decode notes/s over --notes notes after a short warm-up. Also measures the memory bandwidth
 (tensor copy), since one-note decoding at batch 1 reads every weight once per note and is mostly bandwidth-bound.
 
-    .venv/bin/python tools/bench/cpu_bench.py                                  # 108M + 450M, 1 and 4 threads
-    .venv/bin/python tools/bench/cpu_bench.py --checkpoints checkpoints/ua_2048_v2 --threads 4 8
+    .venv/bin/python tools/bench/cpu_bench.py                                  # 450M, 1 and 4 threads
+    .venv/bin/python tools/bench/cpu_bench.py --checkpoints checkpoints/a checkpoints/b --threads 4 8
 """
 
 import argparse
@@ -81,7 +81,7 @@ def run(model, tokens, threads, notes, warmup=8, window=2048):
 
 def main():
     ap = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    ap.add_argument('--checkpoints', nargs='+', default=['checkpoints/ua_2048_v2', 'checkpoints/long_450m_final'])
+    ap.add_argument('--checkpoints', nargs='+', default=['checkpoints/long_450m_final'])
     ap.add_argument('--threads', type=int, nargs='+', default=[1, 4])
     ap.add_argument('--notes', type=int, default=48, help='decoded notes timed after the warm-up')
     args = ap.parse_args()

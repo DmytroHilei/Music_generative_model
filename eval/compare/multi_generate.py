@@ -1,11 +1,11 @@
 """
 Multi-instrument samples for listening, each scored against its own song's real continuation: a multi-instrument
 checkpoint continues real band songs, either GigaMIDI songs of style_eval's five styles (every style with its own
-best settings from the settings sweep) or the validation songs of a multi-track CSV (e.g. the Ukrainian set).
+best settings from the settings sweep) or the validation songs of a multi-track CSV.
 
     python eval/compare/multi_generate.py --checkpoint checkpoints/long_450m_final --out-dir samples/multi_450m
-    python eval/compare/multi_generate.py --checkpoint checkpoints/ua_450_multi --csv data/finetune/ukrainian_multi_v1.csv \\
-        --songs 12 --out-dir samples/multi_ua
+    python eval/compare/multi_generate.py --checkpoint checkpoints/long_450m_final --csv my_multitrack.csv \\
+        --songs 12 --out-dir samples/multi_csv
 
 Songs: --per-style per style from style_eval.style_set on --store, default the held-out 10 % of the clean GigaMIDI
 test split (data_prep/datasets/split_store.py; the other 90 % is fine-tune replay, and the val store is not on the laptop). With

@@ -2,7 +2,7 @@
 Training script for pretraining and fine-tuning (nanoGPT style).
 
     python train.py config/pretrain/pretrain.py
-    python train.py config/finetune/finetune_skryabin.py
+    python train.py config/pretrain/long_450m.py
     python train.py config/pretrain/pretrain.py config/smoke.py       # quick sanity run
     python train.py config/pretrain/pretrain.py --dropout=0.1 --n_embd=512
 

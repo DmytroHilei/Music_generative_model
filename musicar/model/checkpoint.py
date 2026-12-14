@@ -204,8 +204,7 @@ def strip_compile_prefix(state_dict):
 
 def bf16_cpu_state(model):
     """The weights as bf16 on the CPU. A bf16 copy on the GPU (~0.9 GB for the 450M) kept alive by the training
-    script's checkpoint dict caused an OOM in every step after the first best-checkpoint save on the 8 GB laptop
-    (ua_450_multi)."""
+    script's checkpoint dict caused an OOM in every step after the first best-checkpoint save on the 8 GB laptop."""
     return {k: v.to('cpu', torch.bfloat16) if v.is_floating_point() else v.cpu() for k, v in model.state_dict().items()}
 
 

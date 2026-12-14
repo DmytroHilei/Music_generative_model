@@ -3,10 +3,10 @@ Weight interpolation between a pretrained base and a fine-tune of it (WiSE-FT, W
 theta = (1 - alpha) * theta_base + alpha * theta_finetune, one bf16 checkpoint per alpha. alpha 0 = the base, 1 = the
 fine-tune. Tensors the base lacks or has in another shape (the fine-tune's grown style table) are taken from the
 fine-tune unscaled, so a learned style label keeps its full strength. The output loads like any checkpoint
-(generate.py, eval/compare/seed_compare.py); model_args and config come from the fine-tune.
+(generate.py); model_args and config come from the fine-tune.
 
-    python tools/checkpoints/interpolate.py --base checkpoints/long_450m_final --finetune checkpoints/ua_450_s1 \\
-        --alphas 0.25 0.5 0.75 --out-dir checkpoints/wise_450_s1
+    python tools/checkpoints/interpolate.py --base checkpoints/long_450m_final --finetune checkpoints/my_finetune \\
+        --alphas 0.25 0.5 0.75 --out-dir checkpoints/wise
 """
 
 import argparse

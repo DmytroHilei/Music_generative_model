@@ -113,11 +113,11 @@ SYSTEMS = {
     'long_450m': dict(presets=[], all=dict(checkpoint='checkpoints/long_450m_final', temperature=0.9,
                                            sample_instruments=True)),  # musicar-L at sample_eval's temperature
     's50': dict(presets=['s50']),  # the 107M caption pilot
-    'piano': dict(presets=['piano']),  # the piano-cover fine-tune of the 450M (overfit_adamw8_1e-4 it349)
-    'ua_2048_v2': dict(presets=[], all=dict(checkpoint='checkpoints/ua_2048_v2', temperature=0.9)),  # 108M piano
+    'piano': dict(presets=['piano']),  # not released
+    'ua_2048_v2': dict(presets=[], all=dict(checkpoint='checkpoints/ua_2048_v2', temperature=0.9)),  # not released
     # text only, own rows: they start from a real 128-note opening picked by the caption (not written to the file)
     'f1_retrieve': dict(presets=['f1'], text=dict(length_seconds=60, retrieve='gigamidi_replay_train')),
-    'caption': dict(presets=['caption']),  # multi_control: no text input, the caption picks the opening and ranks
+    'caption': dict(presets=['caption']),  # no text input, the caption picks the opening and ranks
 }
 
 

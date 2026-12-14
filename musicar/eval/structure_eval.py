@@ -1,8 +1,8 @@
 """
 Song-structure metrics for whole generated pieces, next to the same metrics on real songs (the reference).
 
-    python -m musicar.eval.structure_eval --checkpoints checkpoints/ua_2048_covers checkpoints/ua_2048_mix --style cover \\
-        --real data/finetune/ukrainian_covers.csv --samples 8 --device cpu --out-dir samples/structure
+    python -m musicar.eval.structure_eval --checkpoints checkpoints/a checkpoints/b \\
+        --real data/combined.csv --samples 8 --device cpu --out-dir samples/structure
 
 Each checkpoint samples --samples pieces from BOS (+ --style), EOS allowed after --min-notes, up to --max-new notes
 (one window at 2048, so no sliding). Real reference = the validation songs of the --real CSVs, cropped to the same
@@ -11,9 +11,8 @@ Each checkpoint samples --samples pieces from BOS (+ --style), EOS allowed after
   ends                     the sample emitted EOS itself (real songs: always)
   key stab                 share of 15 s segments whose Krumhansl-Schmuckler key is the piece's global key
   mel rep                  share of 4-note melody patterns (top note per onset) seen earlier in the piece: hooks,
-                           choruses. First 400 notes: real covers 25.6%, real reductions 2.0% (transcription noise
-                           breaks every repeat), samples of a reduction model 0.9%
-  pit rep                  the same over all pitches in order (chords included): covers 18.4, reductions 2.2
+                           choruses (transcription noise breaks every repeat, so transcribed audio scores low)
+  pit rep                  the same over all pitches in order (chords included)
   recur                    per 2 s window, cosine (pitch histogram) to its best match 8-60 s earlier, averaged
   dens drift, reg drift    |log| density ratio and |mean pitch| difference between the first and last third
 A model that wanders scores low on the repeat columns, recur and key stab; one that loops a single bar scores
@@ -23,7 +22,7 @@ Note level, pooled over all pieces of a set (eval_samples.py features, from toke
                            velocity, duration, onset gap, polyphony, melodic interval (1 = identical)
   dist                     distance to the reference, lower = closer: mean of (1 - OA), |d key|/50, |d melRep|/25,
                            |d pitRep|/20, |d recur|/0.15, |log nps ratio|/0.5, |d chord|/40, |d ends|/100
---style is a preference list ('cover,reduction'): each model gets the first one its style table has, else none.
+--style is a preference list ('pop,rock'): each model gets the first one its style table has, else none.
 Compare with the real row, not with 1. Optional --out-dir writes the samples as MIDI for listening.
 """
 
@@ -201,9 +200,9 @@ def summarize(name, ms, pieces, ref=None):
 def main():
     ap = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     ap.add_argument('--checkpoints', nargs='*', default=[], help='files or run dirs')
-    ap.add_argument('--real', nargs='*', default=['data/finetune/ukrainian_covers.csv'],
+    ap.add_argument('--real', nargs='*', default=['data/combined.csv'],
                     help='CSVs whose validation songs are the reference')
-    ap.add_argument('--style', default='cover,reduction',
+    ap.add_argument('--style', default='',
                     help="style preference list: each model gets the first one in its table (else none)")
     ap.add_argument('--samples', type=int, default=8)
     ap.add_argument('--max-new', type=int, default=1600)

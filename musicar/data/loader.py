@@ -257,7 +257,7 @@ class NoteWindowDataset(Dataset):
                      source_weights), e.g. [0.25, 1] = a quarter of the first store, all of the second
         pad_short:   keep files shorter than the window (>= min_notes notes) as one whole-file window, zero-padded at
                      the end with masked (-1) targets; a short file is sampled as often per note as a long one. Without
-                     it they are dropped (at block_size 2048: 99% of the Ukrainian songs, 57% of Aria's notes)
+                     it they are dropped (at block_size 2048: 57% of Aria's notes)
         pack_short:  training only (pretraining): keep short files too, but fill their window with further random
                      short files of the same store, each read whole as [BOS] + notes + [EOS], until block_size + 1 rows
                      (the last one is cut). No padding, so no wasted compute (GigaMIDI's median file is 160 notes).

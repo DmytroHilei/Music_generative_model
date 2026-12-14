@@ -1,5 +1,5 @@
 """
-Live dashboard of everything running in this project: training runs, song download, piano reduction, GPU, disk.
+Live dashboard of everything running in this project: training runs, data jobs, GPU, disk.
 
     .venv/bin/python tools/status.py            # refreshes every 5 s, Ctrl+C to quit
     .venv/bin/python tools/status.py --once     # print once
@@ -10,14 +10,12 @@ Live dashboard of everything running in this project: training runs, song downlo
     tools/dashboard_service.sh install          # the same, always on: systemd user service on 127.0.0.1, fixed token,
                                                 # https://<machine>.<tailnet>.ts.net through tailscale serve
 
-Everything is read from files (logs/*.log, data/audio, data/finetune) and nvidia-smi, so it never touches
+Everything is read from files (logs/*.log, data/) and nvidia-smi, so it never touches
 the running jobs. Long section runs (tools/sweeps/section_long.py, train.py in chunks) get their own table: the chunk
 in progress and when it ends, the last evaluation, the probes after each chunk and the early stop.
 """
 
 import argparse
-import ast
-import csv
 import json
 import os
 import re
@@ -25,7 +23,6 @@ import shutil
 import subprocess
 import sys
 import time
-from collections import Counter
 from pathlib import Path
 
 from rich.console import Group
@@ -64,40 +61,9 @@ RUNS = [
     ('iso-M-muon', 'iso_M_muon.log', '20M 400Mt'),
     ('iso-L-muon', 'iso_L_muon.log', '42M 194Mt'),
     ('big-107M', 'big_107M.log', '107M 2.33Bt'),
-    ('ua-A lr1e-4', 'ua_A_lr1e-4.log', 'FT 107M'),
-    ('ua-A lr3e-4', 'ua_A_lr3e-4.log', 'FT 107M'),
-    ('ua-A lr1e-3', 'ua_A_lr1e-3.log', 'FT 107M'),
-    ('poprock-B1', 'poprock_B1.log', '107M 203Mt'),
-    ('ua-A2 (fixed split)', 'ua_A2.log', 'FT 107M'),
-    ('ua-B2', 'ua_B2.log', 'FT from B1'),
-    ('ua-B3 style x10', 'ua_B3_x10.log', 'FT from B1'),
-    ('ua-B3 style x30', 'ua_B3_x30.log', 'FT from B1'),
-    ('ua-C tempo aug', 'ua_C_tempo.log', 'FT from B1'),
-    ('ua-C tempo+vel aug', 'ua_C_tempovel.log', 'FT from B1'),
-    ('ua-C seed 2 (noise)', 'ua_C_seed2.log', 'FT from B1'),
-    ('ua-C tempo aug, UA only', 'ua_C_tempo_ft.log', 'FT from B1'),
-    ('ua-C tempo ±20%, UA only', 'ua_C_tempo20_ft.log', 'FT from B1'),
-    ('ua-C winner, 1200 steps', 'ua_C_long1200.log', 'FT from B1'),
-    ('ua-D full Ukrainian set, tempo ±10%', 'ua_D_big.log', 'FT from B1'),
     ('pilot-mi grown (RoPE 2048, 129 prog)', 'pilot_mi_grown.log', '108M 197Mt'),
     ('pilot-mi scratch (RoPE 2048, 129 prog)', 'pilot_mi_scratch.log', '108M 197Mt'),
     ('pilot-mi grown (stretched wpe 2048, 129 prog)', 'pilot_mi_wpe.log', '108M 197Mt'),
-    ('ua-2048 covers + reductions (whole songs)', 'ua_2048.log', 'FT from pilot grown'),
-    ('ua-2048 covers only (whole songs)', 'ua_2048_covers.log', 'FT from pilot grown'),
-    ('mix grid s2 (0.5/0.3/0.2 seed 2)', 'mix_s2.log', 'FT from pilot grown'),
-    ('mix grid c6r2 (0.6/0.2/0.2)', 'mix_c6r2.log', 'FT from pilot grown'),
-    ('mix grid c4r4 (0.4/0.4/0.2)', 'mix_c4r4.log', 'FT from pilot grown'),
-    ('mix grid c3r5 (0.3/0.5/0.2)', 'mix_c3r5.log', 'FT from pilot grown'),
-    ('mix grid c5r4a1 (0.5/0.4/0.1)', 'mix_c5r4a1.log', 'FT from pilot grown'),
-    ('mix grid c6r3a1 (0.6/0.3/0.1)', 'mix_c6r3a1.log', 'FT from pilot grown'),
-    ('mix grid p12 (0.5/0.3/0.2, 12 passes)', 'mix_p12.log', 'FT from pilot grown'),
-    ('ua-2048 v2 (bigger cover set)', 'ua_2048_v2.log', 'FT from pilot grown'),
-    ('future heads 0.0 seed 1337 (ua-D recipe, 400 it)', 'fut_w0.0_s1337.log', 'FT from B1'),
-    ('future heads 0.2 seed 1337 (ua-D recipe, 400 it)', 'fut_w0.2_s1337.log', 'FT from B1'),
-    ('future heads 0.0 seed 2 (ua-D recipe, 400 it)', 'fut_w0.0_s2.log', 'FT from B1'),
-    ('future heads 0.2 seed 2 (ua-D recipe, 400 it)', 'fut_w0.2_s2.log', 'FT from B1'),
-    ('future heads 1.0 seed 1337 (ua-D recipe, 400 it)', 'fut_w1.0_s1337.log', 'FT from B1'),
-    ('future heads 1.0 seed 2 (ua-D recipe, 400 it)', 'fut_w1.0_s2.log', 'FT from B1'),
     ('abl base (L, LayerNorm+GELU, lr 1e-3)', 'abl_base.log', '42M 98Mt'),
     ('abl newblock (RMSNorm+SwiGLU+QK-norm)', 'abl_newblock.log', '42M 98Mt'),
     ('abl newblock lr 2e-3', 'abl_newblock_lr2e-3.log', '42M 98Mt'),
@@ -119,7 +85,6 @@ RUNS = [
     ('AdamW newblock seed 3', 'abl_adamw_nb_s3.log', '42M 98Mt'),
     ('abl iso-S, new block (C=3.2e16)', 'abl_iso_S_nb.log', '6Lx256 681Mt'),
     ('conditioning A/B: newblock + instruments + density', 'abl_cond.log', '42M 98Mt'),
-    ('ua-450 stage 1 (round 1+2 data, 450M)', 'ua_450_s1.log', 'FT 450M'),
 ]
 
 TQDM = re.compile(r'Training:\s+(\d+)%\|[^|]*\|\s*(\d+)/(\d+) \[([\d:]+)<([\d:?]+),\s*([\d.?]+)(it/s|s/it)')
@@ -355,338 +320,14 @@ def hf_upload_row(t):
               f'{len(done)}/{len(sizes)} stores, {gb_done:.1f}/{gb_total:.1f} GB', detail)
 
 
-def query_templates():
-    """fetch_songs.QUERY_TEMPLATES, read from the source (status.py's venv has no yt_dlp to import it with)."""
-    tree = ast.parse((ROOT / 'data_prep/songs/fetch_songs.py').read_text(encoding='utf-8'))
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') == 'QUERY_TEMPLATES':
-            return ast.literal_eval(node.value)
-    return {}
-
-
-_artist_states = {}  # log path -> (bytes read, states, last skipped artist)
-
-
-def artist_states(path):
-    """Latest state per artist over all runs in a fetch log: 'done' or 'skipped' (search kept failing). Reads the
-    whole log (tens of MB of download progress, more than tail_text keeps), only the new part on each refresh."""
-    offset, states, last_skipped = _artist_states.get(path, (0, {}, None))
-    if path.stat().st_size < offset:
-        offset, states, last_skipped = 0, {}, None
-    with open(path, 'rb') as f:
-        f.seek(offset)
-        data = f.read()
-    data = data[:data.rfind(b'\n') + 1]  # whole lines only: the rest is read next time
-    for line in data.decode('utf-8', 'ignore').replace('\r', '\n').splitlines():
-        m = re.match(r'\s+SKIPPED (.+): search kept failing$', line)
-        if m:
-            last_skipped = m.group(1)
-            continue
-        m = re.match(r'^(.+): \d+ songs$', line)
-        if m:
-            states[m.group(1)] = 'skipped' if m.group(1) == last_skipped else 'done'
-            last_skipped = None
-    _artist_states[path] = (offset + len(data), states, last_skipped)
-    return states
-
-
-def fetch_info(output_dir, log_path):
-    """A round-2 fetch_songs.py run writing to output_dir: its settings (from the command line), the current run's
-    progress (the log part after the last '=====' line), the songs downloaded so far (songs.csv) and an ETA."""
-    log = (tail_text(log_path, 30_000_000) or '')
-    procs = [l.split(None, 1) for l in subprocess.run(['pgrep', '-af', 'data_prep/songs/fetch_songs.py'], capture_output=True,
-                                                      text=True).stdout.splitlines()
-             if f'--output {output_dir}' in l and 'pgrep' not in l]
-    info = {'running': bool(procs), 'pid': procs[0][0] if procs else None, 'paused': False, 'log': log}
-    sep = list(re.finditer(r'^===== (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)[^\n]*$', log, re.M))
-    run = log[sep[-1].end():] if sep else log
-    run_start = time.mktime(time.strptime(sep[-1].group(1), '%Y-%m-%d %H:%M:%S')) if sep else None
-    args = {}
-    if procs:
-        pid, cmd = procs[0]
-        args = dict(re.findall(r'--([\w-]+)(?:\s+(?!--)(\S+))?', cmd))
-        info['paused'] = subprocess.run(['ps', '-o', 'stat=', '-p', pid], capture_output=True,
-                                        text=True).stdout.strip().startswith('T')
-        # a run started without a separator line (older fetch_songs.py) begins at its process start
-        proc_start = time.time() - int(subprocess.run(['ps', '-o', 'etimes=', '-p', pid], capture_output=True,
-                                                      text=True).stdout or 0)
-        run_start = max(run_start or 0, proc_start)
-    source, mode = args.get('source') or 'youtube', args.get('mode') or 'songs'
-    info.update(source=source, mode=mode, cookies='cookies-from-browser' in args,
-                search_size=args.get('search-size') or '80', sleep=float(args.get('sleep') or 3),
-                search_sleep=float(args.get('search-sleep') or 0), templates=query_templates().get((source, mode), ()))
-    names = []
-    if args.get('artists') and (ROOT / args['artists']).exists():
-        names = [l for l in (ROOT / args['artists']).read_text(encoding='utf-8').splitlines()
-                 if l.strip() and not l.startswith('#')]
-    info['aliases'] = sum(len(l.split('|')) for l in names) / len(names) if names else 0
-    if names:  # a previous run without a separator line: this run begins where its list's first artist last started
-        first = list(re.finditer(rf'^{re.escape(names[0].split("|")[0].strip())}: \d+ songs$', run, re.M))
-        run = run[first[-1].start():] if first else run
-    started = re.findall(r'^(.+): \d+ songs$', run, re.M)
-    info['current'] = started[-1] if procs and started else None
-    done = max(0, len(started) - (1 if procs else 0))
-    info.update(run_total=len(names), run_done=done, run_left=max(0, len(names) - done),
-                n403=run.count('HTTP Error 403'), skipped=run.count('SKIPPED'), aborted='ABORTED' in run,
-        failed=run.count('    FAILED'))
-    info['eta'] = None
-    if procs and run_start and done:
-        per_artist = (time.time() - run_start) / done
-        info.update(per_artist=per_artist, eta=info['run_left'] * per_artist)
-    csv_path = Path(output_dir) / 'songs.csv'
-    # unique songs: overlapping runs once wrote rows twice
-    info['downloaded'] = len({r['id'] for r in csv.DictReader(open(csv_path, encoding='utf-8'))}) \
-        if csv_path.exists() else 0
-    run_rows = run.count('[get ]') - run.count('FAILED')  # '[get ]' can follow yt-dlp's progress on a line
-    info['per_artist_songs'] = run_rows / done if done else None
-    return info
-
-
-def eta_text(secs):
-    return f'~{secs / 3600:.1f} h left (≈ {time.strftime("%a %H:%M", time.localtime(time.time() + secs))})'
-
-
-def fetch_lines(info):
-    """Two detail lines for a round-2 download: where it is and what it searches."""
-    src = info['source'] + (' + browser cookies' if info['cookies'] else '')
-    if info['running']:
-        now = 'PAUSED (reduction catching up)' if info['paused'] else f"now: {info['current'] or 'searching'}"
-        line1 = f"{src} · {now} · this run {info['run_done']}/{info['run_total']} artists, {info['run_left']} left"
-        if info['eta'] is not None:
-            line1 += f" · {info['per_artist'] / 60:.1f} min/artist, {eta_text(info['eta'])}"
-    else:
-        line1 = f'{src} · not running' + (' · last run ABORTED (blocked or network down?)' if info['aborted'] else '')
-    queries = ', '.join(f'"{t.format("<artist>")}"' for t in info['templates'])
-    line2 = (f"queries ×{info['aliases']:.1f} names/artist: {queries} · {info['search_size']} results each, "
-             f"{info['search_sleep']:g} s between searches, {info['sleep']:g} s between downloads") \
-        if info['running'] else ''
-    return line1, line2
-
-
-def round2_artists():
-    return [l for l in (ROOT / 'data/artists/covers_next.txt').read_text(encoding='utf-8').splitlines()
-            if l.strip() and not l.startswith('#')]
-
-
-def run_state(info, busy, pending):
-    if info['running'] or busy:
-        return running_text(info['pid'])
-    if pending or info['run_left'] or info['aborted']:
-        return Text('stopped', style='red')
-    return Text('done', style='green')
-
-
-def covers_round2_row(t):
-    """Piano covers of data/artists/covers_next.txt: download (fetch_covers2.log, appended re-runs), transcribed by
-    logs/run_gpu_worker_round2.sh."""
-    if not (LOGS / 'fetch_covers2.log').exists():
-        return
-    out = Path('/data/covers_round2')
-    info = fetch_info(str(out), LOGS / 'fetch_covers2.log')
-    states = artist_states(LOGS / 'fetch_covers2.log')
-    total = len(round2_artists())
-    handled = sum(1 for v in states.values() if v == 'done') - (1 if info['running'] else 0)
-    redo = sum(1 for v in states.values() if v == 'skipped')
-    midis = len(list(out.glob('*/midi/*.mid')))
-    pending = len(list(out.glob('*/*.mp3')))
-    line1, line2 = fetch_lines(info)
-    line3 = (f"{info['downloaded']} covers downloaded, {midis} transcribed, {pending} mp3 waiting · this run: "
-             f"{info['n403']} × 403, {info['skipped']} artists skipped" + (f' · {redo} skipped to redo' if redo else ''))
-    t.add_row('piano covers round 2', run_state(info, False, pending), ProgressBar(total=total, completed=handled),
-              f'{handled}/{total} artists', '\n'.join(l for l in (line1, line2, line3) if l))
-
-
-def songs_round2_rows(t):
-    """Original songs of data/artists/covers_next.txt: download (fetch_songs2.log, appended re-runs) and piano
-    reduction by logs/run_gpu_worker_round2.sh."""
-    if not (LOGS / 'fetch_songs2.log').exists():
-        return
-    songs, red = Path('/data/songs_round2'), Path('/data/finetune_round2')
-    info = fetch_info(str(songs), LOGS / 'fetch_songs2.log')
-    states = artist_states(LOGS / 'fetch_songs2.log')
-    total = len(round2_artists())
-    handled = sum(1 for v in states.values() if v == 'done') - (1 if info['running'] else 0)
-    redo = sum(1 for v in states.values() if v == 'skipped')
-    waiting = len(unreduced_mp3s(songs, red))  # the worker may keep the mp3s (DELETE=0), so not every mp3 is waiting
-    line1, line2 = fetch_lines(info)
-    line3 = (f"{info['downloaded']} songs downloaded" +
-             (f", {info['per_artist_songs']:.0f}/artist this run" if info['per_artist_songs'] else '') +
-             f" · this run: {info['failed']} downloads failed, {info['n403']} × 403, {info['skipped']} artists skipped" +
-             (f' · {redo} skipped to redo' if redo else ''))
-    t.add_row('songs round 2: download', run_state(info, False, 0), ProgressBar(total=total, completed=handled),
-              f'{handled}/{total} artists', '\n'.join(l for l in (line1, line2, line3) if l))
-
-    # by song id: a duet is downloaded under both artists and reduced in both folders, but is one song of songs.csv
-    reduced = {p.stem.rsplit('[', 1)[-1].rstrip(']'): p.stat().st_mtime for p in red.glob('*/midi/*.mid')}
-    # failed.txt also lists broken partial downloads (.m4a, never in songs.csv): only failed mp3s are songs
-    failed = len({line.rsplit('[', 1)[-1] for f in red.glob('*/failed.txt')
-                  for line in f.read_text(encoding='utf-8').splitlines() if line.endswith('].mp3')}
-                 - {k + '].mp3' for k in reduced})
-    worker = running('run_gpu_worker_round2.sh')
-    recent = [m for m in reduced.values() if time.time() - m < 3600]
-    detail = f'{waiting} mp3 waiting' + (f' · {failed} failed' if failed else '')
-    if worker and len(recent) >= 2:
-        per_song = (max(recent) - min(recent)) / (len(recent) - 1)
-        detail = f'{3600 / per_song:.0f} songs/h over the last hour · ' + detail
-        # still to come: the songs waiting + the remaining artists at this run's songs per artist
-        to_come = waiting + (info['run_left'] * info['per_artist_songs'] if info['per_artist_songs'] else 0)
-        eta = max(info['eta'] or 0, to_come * per_song)
-        detail += f' · ~{to_come:.0f} songs still to reduce, {eta_text(eta)}'
-    state = running_text(worker) if worker else \
-        Text('done', style='green') if not waiting and not info['running'] else Text('stopped', style='red')
-    t.add_row('songs round 2: piano reduction', state,
-              ProgressBar(total=max(1, info['downloaded']), completed=len(reduced)),
-              f'{len(reduced)}/{info["downloaded"]} songs', detail)
-
-
-def unreduced_mp3s(songs, red):
-    """mp3s under songs/<artist>/ that red/<artist>/ has neither reduced (songs.csv) nor failed on (failed.txt)."""
-    out = []
-    for d in songs.glob('*/'):
-        done = set()
-        if (red / d.name / 'songs.csv').exists():
-            done = {r['source_audio'] for r in csv.DictReader(open(red / d.name / 'songs.csv', encoding='utf-8'))}
-        if (red / d.name / 'failed.txt').exists():
-            done |= set((red / d.name / 'failed.txt').read_text(encoding='utf-8').splitlines())
-        out += [p for p in d.glob('*.mp3') if str(p) not in done]
-    return out
-
-
-def redownload_rows(t):
-    """data_prep/songs/redownload.py streams (lost mp3s fetched again by URL): one row per log, its run after the last
-    '=====' line."""
-    for name, log_name in (('SoundCloud', 'redownload_sc.log'), ('YouTube', 'redownload_yt.log')):
-        log = tail_text(LOGS / log_name, 30_000_000)
-        sep = list(re.finditer(r'^===== (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d): re-download of (\S+) \((\w+)\) =====$',
-                               log or '', re.M))
-        if not sep:
-            continue
-        run = log[sep[-1].end():]
-        start = time.mktime(time.strptime(sep[-1].group(1), '%Y-%m-%d %H:%M:%S'))
-        which = 'round 1' if sep[-1].group(2).startswith('data/audio') else 'round 2'
-        m = re.search(r'^(\d+) to download', run, re.M)
-        total = int(m.group(1)) if m else 0
-        steps = re.findall(r'^\[(\d+)/\d+\] ', run, re.M)
-        at = int(steps[-1]) if steps else 0
-        failed = run.count('    FAILED')
-        finished = 'RE-DOWNLOAD DONE' in run
-        alive = running(f'data_prep/songs/redownload.py .*--source {sep[-1].group(3)}')
-        completed = max(0, at - failed - (1 if alive and not finished else 0))
-        detail = f'{name} · {which} · {failed} failed'
-        if alive:
-            if run.rstrip().endswith('waiting 5 min'):
-                detail += ' · WAITING: disk below the free-space floor'
-            elif at > 1:
-                per_song = (time.time() - start) / (at - 1)
-                detail += f' · {per_song:.0f} s/song, {eta_text((total - at + 1) * per_song)}'
-            if which == 'round 2' and sep[-1].group(3) == 'youtube' and \
-                    running('data_prep/songs/redownload.py --songs-csv data/audio/songs.csv'):  # the YouTube chain's 2nd run
-                detail += ' · then round 1 (queued)'
-        elif 'ABORTED' in run:
-            detail += ' · ABORTED (downloads blocked?)'
-        state = running_text(alive) if alive else \
-            Text('done', style='green') if finished else Text('stopped', style='red')
-        t.add_row(f're-download: {name}', state, ProgressBar(total=max(1, total), completed=completed),
-                  f'{completed}/{total} songs', detail)
-
-
-def multi_pass_rows(t):
-    """Multi-track pass (logs/run_multi_pass.sh): one row per round, songs in multi.csv / failed.txt vs mp3s kept."""
-    worker = running('run_multi_pass.sh')
-    for name, songs, out, log in (('round 1', Path('/data/songs_round1'), ROOT / 'data/finetune', 'multi_round1.log'),
-                                  ('round 2', Path('/data/songs_round2'), Path('/data/finetune_round2'),
-                                   'multi_round2.log')):
-        if not (LOGS / log).exists():
-            continue
-        total = len(list(songs.glob('*/*.mp3')))
-        done = failed = 0
-        for d in out.iterdir() if out.exists() else []:
-            if (d / 'multi.csv').exists():
-                with open(d / 'multi.csv', newline='', encoding='utf-8') as f:
-                    done += sum(1 for r in csv.DictReader(f) if r['source_audio'].startswith(str(songs)))
-            if (d / 'failed.txt').exists():
-                failed += sum(1 for l in (d / 'failed.txt').read_text(encoding='utf-8').splitlines() if l.strip())
-        alive = running(f'audio_to_piano.py --input-root {songs} ')
-        recent = sorted(p.stat().st_mtime for p in out.glob('*/multi/*.mid') if time.time() - p.stat().st_mtime < 900)
-        detail = f'{failed} failed (all passes)' if failed else ''
-        if alive and len(recent) >= 2:
-            per_song = (recent[-1] - recent[0]) / (len(recent) - 1)
-            detail = '; '.join(x for x in (f'{per_song:.0f} s/song, {eta_text((total - done) * per_song)}', detail) if x)
-        state = running_text(alive) if alive else running_text(worker, 'queued') if worker and done < total else \
-            Text('done', style='green') if done >= total else Text('stopped', style='red')
-        t.add_row(f'multi-track: {name}', state, ProgressBar(total=max(1, total), completed=done),
-                  f'{done}/{total} songs', detail)
-
-
 def pipeline_table():
     t = Table(title='Data pipeline', expand=True, title_justify='left')
     for col in ('stage', 'state', 'progress', 'count', 'detail'):
         t.add_column(col, width=24 if col == 'progress' else None, ratio=1 if col == 'detail' else None)
 
-    # download
-    songs_csv = ROOT / 'data/audio/songs.csv'
-    per_artist = Counter()
-    if songs_csv.exists():
-        with open(songs_csv, newline='', encoding='utf-8') as f:
-            per_artist = Counter(row['artist'] for row in csv.DictReader(f))
-    artists = [line.split('|')[0].strip() for line in open(ROOT / 'data/artists/songs.txt', encoding='utf-8')
-               if line.strip() and not line.startswith('#')]
-    # round 1 only (data/audio): the round-2 downloads write to /data/... and have their own rows
-    round1 = [l.split(None, 1) for l in subprocess.run(['pgrep', '-af', 'data_prep/songs/fetch_songs.py'],
-                                                         capture_output=True, text=True).stdout.splitlines()
-              if '--output /data/' not in l and 'pgrep' not in l]
-    fetch_running = bool(round1)
-    # the fetch log prints "<artist>: N songs" when it starts an artist, so the artists before the last one are done
-    fetch_log = next((LOGS / n for n in ('fetch2.log', 'fetch.log') if (LOGS / n).exists()), None)
-    log_text = (tail_text(fetch_log, 10_000_000) or '') if fetch_log else ''
-    started = re.findall(r'^(.+): (\d+) songs$', log_text, re.M)
-    started = [a for a, _ in started]
-    if fetch_running:
-        done_artists = max(0, len(started) - 1)
-        current = started[-1] if started else 'searching'
-        detail = f"{done_artists}/{len(artists)} artists; now: {current}"
-        pid = [round1[0][0]] if round1 else []
-        etime = subprocess.run(['ps', '-o', 'etimes=', '-p', pid[0]], capture_output=True, text=True).stdout if pid else ''
-        if etime.strip() and done_artists:
-            per_artist_s = int(etime) / done_artists
-            detail += f"; {per_artist_s / 60:.0f} min/artist, ~{(len(artists) - done_artists) * per_artist_s / 3600:.1f} h left"
-    else:
-        done_artists = sum(1 for a in artists if per_artist.get(a, 0) > 0)
-        missing = [a for a in artists if not per_artist.get(a, 0)]
-        detail = f"{done_artists}/{len(artists)} artists of data/artists/songs.txt (YouTube)" + \
-            (f"; none for: {', '.join(missing[:4])}" if missing else '')
-    dl_state = running_text(round1[0][0]) if fetch_running else Text('done', style='green')
-    # this run's new downloads: "[get ]" lines in its log minus the failed ones
-    new = log_text.count('[get ]') - log_text.count('FAILED')
-    t.add_row('songs round 1: download', dl_state, ProgressBar(total=len(artists), completed=done_artists),
-              f'{sum(per_artist.values())} songs ({new} in the last run)', detail)
-
-    # reduction: pending = audio without its MIDI yet (with --delete-audio, reduced songs' mp3s are gone)
-    audio = [(p, ROOT / 'data/finetune' / p.parent.name / 'midi' / f'{p.stem}.mid')
-             for p in (ROOT / 'data/audio').glob('*/*.mp3') if p.parent.name != 'skryabin_test']
-    audio += [(p, ROOT / 'data/finetune/skryabin_local/midi' / f'{p.stem}.mid') for p in (ROOT / 'Skryabin').glob('*.mp3')]
-    pending = sum(1 for _, midi in audio if not midi.exists())
-    reduced = [p for p in (ROOT / 'data/finetune').glob('*/midi/*.mid') if p.parts[-3] != 'skryabin_test']
-    red_running = running('run_reduce.sh') or running('run_fetch_reduce2.sh')
-    red_state = running_text(red_running) if red_running else Text('done', style='green')
-    rate = ''
-    recent = [p.stat().st_mtime for p in reduced if time.time() - p.stat().st_mtime < 900]
-    if len(recent) >= 2:
-        per_song = (max(recent) - min(recent)) / (len(recent) - 1)
-        rate = f'{per_song:.0f} s/song, ~{pending * per_song / 60:.0f} min left for {pending} downloaded songs'
-    elif pending:
-        rate = f'{pending} downloaded songs waiting'
-    # reduce2.log also receives the round-2 reductions (appended): count round 1 only, from the start to its DONE line
-    failed = sum(head_until(LOGS / n, 'REDUCTION DONE').count('FAILED') for n in ('reduce.log', 'reduce2.log'))
-    t.add_row('songs round 1: piano reduction', red_state, ProgressBar(total=max(1, len(reduced) + pending), completed=len(reduced)),
-              f'{len(reduced)}/{len(reduced) + pending}', '; '.join(x for x in (rate, f'{failed} failed' if failed else '') if x))
     gigamidi_row(t)
     discover_row(t)
     hf_upload_row(t)
-    covers_round2_row(t)
-    songs_round2_rows(t)
-    redownload_rows(t)
-    multi_pass_rows(t)
     t.caption = ('kill <pid> stops a stage; a runner script (.sh) with its children: kill -- -<pid>')
     return t
 

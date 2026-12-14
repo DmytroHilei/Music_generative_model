@@ -7,8 +7,7 @@
 % repo); caption phase from results/f1_post/ (steps.log, opening_gain.txt, text_eval/summary.md,
 % length_follow/summary.md); decoding search from results/gen_search/f1/summary.md; style hold from
 % config/generate/f1.toml; section recipe from config/pilots/section_*.py + logs/sections/forget.md; GQA from
-% logs/sections/ + context/claude/caption_450m_2026-10-25.md; base run from config/pretrain/long_450m.py; fine-tune from
-% config/finetune/finetune_ua450{,_multi}.py; song counts from data/finetune/ukrainian_{multi_v1,reduction_v4}.csv;
+% logs/sections/ + context/claude/caption_450m_2026-10-25.md; base run from config/pretrain/long_450m.py;
 % audio pipeline from data_prep/songs/audio_to_piano.py; curves from curves/*.dat (python docs/figures/curves_data.py).
 % Build: pdflatex findings.tex  (TinyTeX: export PATH=$HOME/.local/bin:$PATH; needs colortbl, mathastext, pgfplots)
 % SVG / PNG: pdftocairo -svg findings.pdf findings.svg ; pdftocairo -png -r 200 -singlefile findings.pdf findings
@@ -132,24 +131,19 @@ Moonbeam, $T$ 0.6 & 85.9 & 5.25 & 0.018 & 0.533 & 0.125 & 0.063 & 0.456 & 0 & 1.
 
 \newsavebox{\curveHHp}%
 \sbox{\curveHHp}{\begin{tikzpicture}
-\begin{axis}[dots, width=4.3cm, height=3.6cm, ymax=4.6, xmin=0, xmax=0.2, xtick={0,0.05,0.1,0.15,0.2}, ytick={0,...,4},
+\begin{axis}[dots, width=4.3cm, height=2.8cm, ymax=2.6, xmin=0, xmax=0.12, xtick={0,0.05,0.1}, ytick={0,...,2},
     xlabel={D: distance to the real continuations (lower = closer)},
-    yticklabels={{real continuation}, {108M piano covers (ua\_2048\_v2)}, {musicar-L (464M)}, {Aria medium (659M)},
-                 {450M piano-cover fine-tune}}]
-  \draw[black!25, line width=1.2pt] (axis cs:0, 1) -- (axis cs:0.018, 1);
-  \node[anchor=west, font=\scriptsize, text=black!80, inner sep=4pt] at (axis cs:0.018, 1) {0.018};
-  \draw[black!25, line width=1.2pt] (axis cs:0, 2) -- (axis cs:0.040, 2);
-  \node[anchor=west, font=\scriptsize, text=black!80, inner sep=4pt] at (axis cs:0.040, 2) {0.040};
-  \draw[black!25, line width=1.2pt] (axis cs:0, 3) -- (axis cs:0.096, 3);
-  \node[anchor=west, font=\scriptsize, text=black!80, inner sep=4pt] at (axis cs:0.096, 3) {0.096};
-  \draw[black!25, line width=1.2pt] (axis cs:0, 4) -- (axis cs:0.177, 4);
-  \node[anchor=west, font=\scriptsize, text=black!80, inner sep=4pt] at (axis cs:0.177, 4) {0.177};
+    yticklabels={{real continuation}, {musicar-L (464M)}, {Aria medium (659M)}}]
+  \draw[black!25, line width=1.2pt] (axis cs:0, 1) -- (axis cs:0.040, 1);
+  \node[anchor=west, font=\scriptsize, text=black!80, inner sep=4pt] at (axis cs:0.040, 1) {0.040};
+  \draw[black!25, line width=1.2pt] (axis cs:0, 2) -- (axis cs:0.096, 2);
+  \node[anchor=west, font=\scriptsize, text=black!80, inner sep=4pt] at (axis cs:0.096, 2) {0.096};
   \node[anchor=west, font=\scriptsize, text=black!80, inner sep=4pt] at (axis cs:0, 0) {0 (the reference)};
-  \addplot[black, only marks, mark=*, mark size=2.4pt] table[x=D, y expr=\coordindex, skip coords between index={1}{5}] {curves/h2h_piano.dat};
-  \addplot[tealT, only marks, mark=*, mark size=2.8pt] table[x=D, y expr=\coordindex, skip coords between index={0}{1}, skip coords between index={3}{4}] {curves/h2h_piano.dat};
-  \addplot[altG, only marks, mark=*, mark size=2.4pt] table[x=D, y expr=\coordindex, skip coords between index={0}{3}, skip coords between index={4}{5}] {curves/h2h_piano.dat};
-  \addplot[tealT, only marks, mark=o, mark size=2.8pt, line width=1pt, fill=white] table[x=D200, y expr=\coordindex, skip coords between index={0}{1}, skip coords between index={3}{4}] {curves/h2h_piano.dat};
-  \addplot[altG, only marks, mark=o, mark size=2.4pt, line width=1pt, fill=white] table[x=D200, y expr=\coordindex, skip coords between index={0}{3}, skip coords between index={4}{5}] {curves/h2h_piano.dat};
+  \addplot[black, only marks, mark=*, mark size=2.4pt] table[x=D, y expr=\coordindex, skip coords between index={1}{3}] {curves/h2h_piano.dat};
+  \addplot[tealT, only marks, mark=*, mark size=2.8pt] table[x=D, y expr=\coordindex, skip coords between index={0}{1}, skip coords between index={2}{3}] {curves/h2h_piano.dat};
+  \addplot[altG, only marks, mark=*, mark size=2.4pt] table[x=D, y expr=\coordindex, skip coords between index={0}{2}] {curves/h2h_piano.dat};
+  \addplot[tealT, only marks, mark=o, mark size=2.8pt, line width=1pt, fill=white] table[x=D200, y expr=\coordindex, skip coords between index={0}{1}, skip coords between index={2}{3}] {curves/h2h_piano.dat};
+  \addplot[altG, only marks, mark=o, mark size=2.4pt, line width=1pt, fill=white] table[x=D200, y expr=\coordindex, skip coords between index={0}{2}] {curves/h2h_piano.dat};
 \end{axis}
 \end{tikzpicture}}%
 
@@ -158,10 +152,8 @@ Moonbeam, $T$ 0.6 & 85.9 & 5.25 & 0.018 & 0.533 & 0.125 & 0.063 & 0.456 & 0 & 1.
 \begin{tabular}{@{}lrrrrrrrr@{}}
 system & notes / s & runaway & ended & copies & prompt check & D & D, 200 & params\\\hline
 real continuation & 7.95 & 0 & 0 & 0.001 & 1 & 0 & 0 & \\
-\us{108M piano covers} (ua\_2048\_v2, not released) & 8.39 & 0 & 0.34 & 0.001 & 1 & \textbf{0.018} & \textbf{0.006} & 108M\\
 \us{musicar-L} & 8.95 & 0 & 0.41 & 0.003 & 1 & \textbf{0.040} & \textbf{0.019} & 464M\\
 Aria medium, continuation \rcite{20} & 9.99 & 0.031 & 0.31 & 0.007 & 1 & 0.096 & 0.067 & 659M\\
-\us{450M piano-cover fine-tune} (not released) & 3.53 & 0 & 1.00 & 0 & 1 & 0.177 & 0.078 & 464M\\
 \end{tabular}}%
 
 \newsavebox{\curveHHn}%
@@ -208,10 +200,8 @@ all 96, first 200 notes & \textbf{0.084} & 0.205 & 0.099 & 0.161 & 0.219\\
 \begin{tabular}{@{}lrrrrrr@{}}
 piano, 96 prompts & notes / s & runaway & ended & D & D, 200 & closer than Aria\\\hline
 real continuation & 8.31 & 0 & 0 & 0 & 0 & \\
-\us{108M piano covers} (ua\_2048\_v2, not released) & 8.61 & 0 & 0.29 & \textbf{0.012} & \textbf{0.003} & 98\%\\
 \us{musicar-L} & 9.19 & 0 & 0.48 & \textbf{0.035} & \textbf{0.016} & 93\%\\
 Aria medium, continuation \rcite{20} & 9.93 & 0.021 & 0.20 & 0.074 & 0.044 & \\
-\us{450M piano-cover fine-tune} (not released) & 3.75 & 0 & 0.91 & 0.182 & 0.081 & 0.1\%\\
 \end{tabular}}%
 
 % CLaMP 3 contrast of the 96-prompt continuations (rows of curves/h2h_clamp3_cont96.dat: shuffled, prompt only, ours x 2,
@@ -250,10 +240,8 @@ Music-Llama & 0.583 & 0.200 & 0.537 & 0.235 & 0.697\\
 the prompt itself & 0.645 & 0.258 & 0.669 & 0.292 & 0.891\\
 another prompt's real continuation & 0.385 & $-$0.014 & 0.043 & $-$0.010 & 0.042\\[3pt]
 piano, 96 prompts & & & & & \\\hline
-\us{108M piano covers} (ua\_2048\_v2, not released) & 0.649 & 0.152 & 0.424 & 0.154 & 0.482\\
 \us{musicar-L} & \textbf{0.689} & 0.211 & 0.547 & 0.181 & 0.545\\
 Aria medium, continuation \rcite{20} & 0.658 & \textbf{0.216} & \textbf{0.578} & \textbf{0.208} & 0.682\\
-\us{450M piano-cover fine-tune} (not released) & 0.604 & 0.154 & 0.428 & 0.170 & 0.500\\
 the prompt itself & 0.576 & 0.165 & 0.519 & 0.206 & \textbf{0.694}\\
 another prompt's real continuation & 0.492 & 0.009 & 0.052 & 0.003 & 0.047\\
 \end{tabular}}%
@@ -273,20 +261,19 @@ shuffled (floor) & 0.23 & 0.06 & 0.17 & 0.388 & 0.042 & \\
 
 \newsavebox{\curveHHt}%
 \sbox{\curveHHt}{\begin{tikzpicture}
-\begin{axis}[dots, width=4.6cm, height=4.1cm, ymax=5.6, xmin=0, xmax=1.3, xtick={0,0.25,0.5,0.75,1,1.25}, ytick={0,...,5},
+\begin{axis}[dots, width=4.6cm, height=3.6cm, ymax=4.6, xmin=0, xmax=1.3, xtick={0,0.25,0.5,0.75,1,1.25}, ytick={0,...,4},
     xlabel={F: caption following (higher = follows)},
     yticklabels={{musicar-L-caption (477M)}, {musicar-L-caption,\\with \texttt{-{}-retrieve}}, {107M caption pilot s50\\(best of 4)},
-                 {band fine-tune, caption\\picks + ranks (best of 4)}, {MIDI-LLM (1.72B)}, {Text2midi (250M)}}]
+                 {MIDI-LLM (1.72B)}, {Text2midi (250M)}}]
   \draw[black!25, line width=1.2pt] (axis cs:0.951, 0) -- (axis cs:1.073, 0);
   \draw[black!25, line width=1.2pt] (axis cs:1.08, 1) -- (axis cs:1.146, 1);
   \draw[black!25, line width=1.2pt] (axis cs:1.158, 2) -- (axis cs:1.164, 2);
-  \draw[black!25, line width=1.2pt] (axis cs:1.123, 3) -- (axis cs:1.218, 3);
-  \draw[black!25, line width=1.2pt] (axis cs:0.092, 4) -- (axis cs:0.604, 4);
-  \draw[black!25, line width=1.2pt] (axis cs:0.06, 5) -- (axis cs:0.541, 5);
-  \addplot[tealT, only marks, mark=*, mark size=2.8pt] table[x=F_en, y expr=\coordindex, skip coords between index={4}{6}] {curves/h2h_text.dat};
-  \addplot[tealT, only marks, mark=o, mark size=2.8pt, line width=1pt, fill=white] table[x=F_uk, y expr=\coordindex, skip coords between index={4}{6}] {curves/h2h_text.dat};
-  \addplot[altG, only marks, mark=*, mark size=2.4pt] table[x=F_en, y expr=\coordindex, skip coords between index={0}{4}] {curves/h2h_text.dat};
-  \addplot[altG, only marks, mark=o, mark size=2.4pt, line width=1pt, fill=white] table[x=F_uk, y expr=\coordindex, skip coords between index={0}{4}] {curves/h2h_text.dat};
+  \draw[black!25, line width=1.2pt] (axis cs:0.092, 3) -- (axis cs:0.604, 3);
+  \draw[black!25, line width=1.2pt] (axis cs:0.06, 4) -- (axis cs:0.541, 4);
+  \addplot[tealT, only marks, mark=*, mark size=2.8pt] table[x=F_en, y expr=\coordindex, skip coords between index={3}{5}] {curves/h2h_text.dat};
+  \addplot[tealT, only marks, mark=o, mark size=2.8pt, line width=1pt, fill=white] table[x=F_uk, y expr=\coordindex, skip coords between index={3}{5}] {curves/h2h_text.dat};
+  \addplot[altG, only marks, mark=*, mark size=2.4pt] table[x=F_en, y expr=\coordindex, skip coords between index={0}{3}] {curves/h2h_text.dat};
+  \addplot[altG, only marks, mark=o, mark size=2.4pt, line width=1pt, fill=white] table[x=F_uk, y expr=\coordindex, skip coords between index={0}{3}] {curves/h2h_text.dat};
 \end{axis}
 \end{tikzpicture}}%
 
@@ -297,7 +284,6 @@ system & F, EN & F, UK & caption match & runaway & copies & notes / s & instr. &
 \us{musicar-L-caption} (app preset, 60 s) & 1.07 & 0.95 & 0.857 & 0.021 & 0.031 & 8.8 & 9.5 & 63.5 & 477M\\
 \us{musicar-L-caption} with \texttt{-{}-retrieve} (60 s) & \textbf{1.08} & \textbf{1.15} & \textbf{0.871} & 0.024 & 0.005 & 12.1 & 4.7 & 49.2 & 477M\\
 \us{107M caption pilot s50} (best of 4) & 1.16 & 1.16 & 0.972 & 0.009 & 0.081 & 12.2 & 3.5 & 88.5 & 119M\\
-\us{band fine-tune}, no text input (best of 4) & 1.12 & 1.22 & 0.981 & 0.011 & 0.068 & 15.1 & 3.4 & 61.0 & 464M\\
 MIDI-LLM \rcite{18} & 0.60 & 0.09 & 0.553 & 0.141 & 0.021 & 24.6 & 3.0 & 35.0 & 1.72B\\
 Text2midi \rcite{19} & 0.54 & 0.06 & 0.554 & 0.090 & 0.016 & 23.3 & 11.4 & 25.2 & 250M\\
 \end{tabular}}%
@@ -473,33 +459,30 @@ nothing: median end & 142 s & 66 s & 68 s\\
 
 \newsavebox{\setupBox}%
 \sbox{\setupBox}{\footnotesize\renewcommand{\arraystretch}{1.25}%
-\begin{tabularx}{\panelW}{@{\hspace{7pt}}>{\raggedright}p{2.2cm}>{\raggedright}X>{\raggedright}X>{\raggedright\arraybackslash}X@{\hspace{7pt}}}
+\begin{tabularx}{\panelW}{@{\hspace{7pt}}>{\raggedright}p{2.2cm}>{\raggedright}X>{\raggedright\arraybackslash}X@{\hspace{7pt}}}
 \rowcolor{tealF}\textcolor{tealT}{\textbf{Setting}} & \textcolor{tealT}{\textbf{Base pretraining (done: musicar-L)}} &
-  \textcolor{tealT}{\textbf{Caption training: F1 + caption phase (done: musicar-L-caption)}} & \textcolor{tealT}{\textbf{Fine-tune on Ukrainian songs}}\\
+  \textcolor{tealT}{\textbf{Caption training: F1 + caption phase (done: musicar-L-caption)}}\\
 Start & from scratch & f1\_plain512\_long: the base + 1,500 steps of file captions at 512 notes, half the windows at a
-  piece start; the caption phase starts from F1's last weights (GQA was tested and dropped: section 4) & the base (done, no
-  captions); the captioned model (F2, planned)\\
+  piece start; the caption phase starts from F1's last weights (GQA was tested and dropped: section 4)\\
 \rowcolor{rowG}Data & GigaMIDI \rcite{1} 0.4, Aria-MIDI \rcite{2} 0.3, Discover MIDI \rcite{3} 0.3; 8.3B notes (1.8 epochs on average; Aria $\approx$4.5) &
   captioned MIDI in 3 tiers: GigaMIDI with MidiCaps \rcite{4} / XMIDI \rcite{5} / GigaMIDI metadata / artist captions 0.55,
-  Aria-MIDI with genre / composer 0.15, GigaMIDI unlabeled with feature captions 0.30; 2.04B notes &
-  5,358 songs transcribed from audio (section 6; 4,811 train, 547 val) 0.75 + GigaMIDI replay 0.25 against forgetting\\
+  Aria-MIDI with genre / composer 0.15, GigaMIDI unlabeled with feature captions 0.30; 2.04B notes\\
 Captions & none: only the instrument-set and density conditions &
   templates filled from metadata (genre, mood, artist, composer) and from features computed from the notes (tempo, loudness,
   register, instruments, length), 30\% in Ukrainian; MidiCaps' LLM-written captions; section captions from each section's own
-  notes; windows with a caption get no instrument-set / density condition &
-  none in the done run; F2 adds them\\
+  notes; windows with a caption get no instrument-set / density condition\\
 \rowcolor{rowG}Window & 2,048 notes ($\approx$1--4 min) & 2,048 notes + 16 file vectors + 4 per section caption arrival: 2,212
   positions; half the windows at a piece start, a quarter at its end (EOS, length); caption phase: 512 notes, no spliced
-  windows & 2,048 notes\\
+  windows\\
 Batch & 65,536 notes per step (32 windows) & 65,536 notes per step: 32 windows of 2,048 in the long run, 128 of
-  512 in the caption phase & 24,576 notes per step (12 windows)\\
+  512 in the caption phase\\
 \rowcolor{rowG}Optimizer, LR & Muon \rcite{6} for weight matrices, AdamW for the rest; one LR $10^{-3}$ (Muon updates scaled to AdamW's size) &
-  8-bit AdamW, LR $10^{-4}$; caption adapters and length tables $10\times$ & 8-bit AdamW, LR $2\cdot10^{-4}$\\
+  8-bit AdamW, LR $10^{-4}$; caption adapters and length tables $10\times$\\
 Schedule & WSD \rcite{7}: warmup, stable (constant LR), $1-\sqrt{\cdot}$ decay over the last 20\% & same; the caption phase:
-  100 warmup steps, decay over its last 30\% & same\\
+  100 warmup steps, decay over its last 30\%\\
 \rowcolor{rowG}Steps & 126,582 ($\approx$41 h on one RTX 5090) & 31,098 ($\approx$14 h on one rented RTX 5090) + 600 at 512 notes
-  ($\approx$20 min) & 2,000 (multi-track: the step-1,999 weights, multi\_control)\\
-Precision & bf16 with fp8 matmuls, torch.compile & same & same\\
+  ($\approx$20 min)\\
+Precision & bf16 with fp8 matmuls, torch.compile & same\\
 \end{tabularx}}%
 
 \newsavebox{\audioBox}%
@@ -516,11 +499,11 @@ Precision & bf16 with fp8 matmuls, torch.compile & same & same\\
   }
   \node[box, minimum height=29mm, text width=24mm] (mid) at (14.45, 0) {Multi-track MIDI\\[-1pt] {\scriptsize one instrument per stem; or a piano reduction}};
   \foreach \i in {1,...,4} { \draw[arr] (tr\i.east) -- (mid.west |- tr\i.east); }
-  \node[box, minimum height=10mm, text width=27mm] (tk) at (18.0, 0) {Note tokens\\[-1pt] {\scriptsize 5,358 songs multi-track, 5,890 as piano}};
+  \node[box, minimum height=10mm, text width=27mm] (tk) at (18.0, 0) {Note tokens\\[-1pt] {\scriptsize one note per position}};
   \draw[arr] (mid) -- (tk);
   \node[font=\scriptsize, text=black!85, align=left, anchor=west, text width=5.3cm, font=\footnotesize] at (19.7, 0.1) {Every step adds errors: stem bleed, missed or
     extra notes, octave and timing errors, drum classes mixed up, loudness guessed from activations; stems quieter than
-    $-30$ dB vs the mix are dropped. The model learns these errors as if they were music.};
+    $-30$ dB vs the mix are dropped. A model trained on the result learns these errors as if they were music.};
   \node[box, dashed, draw=black!60, text=black!80, font=\scriptsize, text width=13.0cm, align=left] (plan) at (9.3, -2.35)
     {\textbf{Planned:} a pretrained audio tokenizer (neural codec such as EnCodec \rcite{14}) turns the recording itself
      into tokens, so songs are learned without the transcription noise.};
@@ -622,10 +605,9 @@ guidance \rcite{9} & classifier-free guidance: logits pushed away from the capti
 \node[cell, text width=16.4cm] (h4) at (h3.north east) {%
   {\footnotesize\bfseries The row metrics behind D (mean over the 32 rows)}\\[5pt]
   \usebox{\hhPiano}\\[6pt]
-  Aria runs with its authors' CUDA sampler at the README's settings ($T$ 0.98, min-p 0.035), ours at $T$ 0.9. Both
-  continuation models of ours are closer to the real note rate than Aria: it plays faster (10.0 vs 8.0 notes per second)
-  and runs away in 1 row of 32. The 450M piano-cover fine-tune is the one model of ours behind Aria: trained to
-  write covers that end, it plays 3.5 notes per second and ends every row inside the 1,000 notes.};
+  Aria runs with its authors' CUDA sampler at the README's settings ($T$ 0.98, min-p 0.035), ours at $T$ 0.9.
+  musicar-L is closer to the real note rate than Aria, which plays faster (10.0 vs 8.0 notes per second) and runs away
+  in 1 row of 32.};
 \path let \p1 = (h3.south), \p2 = (h4.south), \n1 = {min(\y1, \y2)} in coordinate (A3n) at (0, \n1);
 \node[cell, text width=8.6cm] (h3n) at (A3n) {%
   {\footnotesize\bfseries Continuation and piano on 96 prompts (2026-10-31)}\\[3pt]
@@ -668,8 +650,7 @@ guidance \rcite{9} & classifier-free guidance: logits pushed away from the capti
   every draw, over 200 in 92\%. Copying does not explain the lead (copies: musicar-L 14\%, real 12\%, SkyTNT medium 15\%).
   Fr\'echet to the 96 real continuations puts the same three on top (110, 130, 140), but 96 files in 768 dimensions make
   it a side number. Piano: over 1,000 notes musicar-L and Aria are level on contrast (musicar-L ahead in 33\% of the
-  draws, on closeness in 99\%), over the first 200 Aria leads (99\%); the 108M piano covers, closest in note rate, are
-  behind both.};
+  draws, on closeness in 99\%), over the first 200 Aria leads (99\%).};
 \path let \p1 = (h3c.south), \p2 = (h4c.south), \n1 = {min(\y1, \y2)} in coordinate (A3) at (0, \n1);
 \node[cell, text width=8.6cm] (h5) at (A3) {%
   {\footnotesize\bfseries Text to MIDI: 27 captions + no caption, 16 pieces each, from the first note}\\[3pt]
@@ -678,7 +659,7 @@ guidance \rcite{9} & classifier-free guidance: logits pushed away from the capti
   every caption path of ours follows the captions better than both other open text-to-MIDI models, in both languages; on
   MidiCaps' long captions it is the other way round (below).};
 \node[cell, text width=16.4cm] (h6) at (h5.north east) {%
-  {\footnotesize\bfseries The scores behind F (mean over the 448 pieces of each system; 447 for MIDI-LLM and the band fine-tune: one file did not decode)}\\[5pt]
+  {\footnotesize\bfseries The scores behind F (mean over the 448 pieces of each system; 447 for MIDI-LLM: one file did not decode)}\\[5pt]
   \usebox{\textTable}\\[6pt]
   F over 9 English and 8 Ukrainian contrasts: \capt{fast} / \capt{slow}, \capt{minor} / \capt{major},
   \capt{loud} / \capt{soft}, \capt{high} / \capt{low} as caption pairs; \capt{solo piano}, \capt{a drum beat},
@@ -686,8 +667,8 @@ guidance \rcite{9} & classifier-free guidance: logits pushed away from the capti
   Ukrainian). Caption match: see the glossary. Each model at its authors' sampling (MIDI-LLM $T$ 1.0, top-p 0.98;
   Text2midi $T$ 1.0); musicar-L-caption with the app's f1 preset and a 60-s length; with \texttt{-{}-retrieve} the caption also
   picks a real 128-note GigaMIDI opening that it continues (not in the file, hence 49 s; for the empty prompt a random
-  opening of the same files). s50 and the band fine-tune of musicar-L (multi\_control: no text input, the caption
-  picks the opening) keep the best of 4 candidates by caption match, so their rows are not single-sample scores. The 471M LaBSE encoder (frozen) is not counted in our
+  opening of the same files). s50 keeps the best of 4 candidates by caption match, so its row is not a single-sample
+  score. The 471M LaBSE encoder (frozen) is not counted in our
   parameters, Text2midi's FLAN-T5 encoder is.\\[4pt]
   \textbf{Ukrainian.} MIDI-LLM and Text2midi hardly move for Ukrainian captions (F 0.09 and 0.06): both learned text to
   MIDI from MidiCaps' English captions (MIDI-LLM: one Llama 3.2 1B with MIDI tokens added; Text2midi: FLAN-T5 +
@@ -893,7 +874,7 @@ captions 20\%, so generation can use classifier-free guidance \rcite{9}.};
 \begin{scope}[on background layer]
   \draw[panel] (audio.south west) rectangle (audio.north east -| R);
 \end{scope}
-\node[ptitle] at (audio.north west) {\sect{6}{Audio $\to$ MIDI: how songs become training notes (fine-tune data)}};
+\node[ptitle] at (audio.north west) {\sect{6}{Audio $\to$ MIDI: how a recording becomes notes}};
 
 %% ================= 7: glossary, 8: references (same height) =================
 \node[anchor=north west, inner sep=10pt] (gloss) at ($(audio.south west)+(0, -1.1)$) {\usebox{\glossBox}};

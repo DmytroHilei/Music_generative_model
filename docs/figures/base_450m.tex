@@ -139,7 +139,7 @@ $+\,E_i(a_i)$ & $T\times1152$, the true values & $1\times1152$, the sampled valu
 \sbox{\trainBox}{\footnotesize\renewcommand{\arraystretch}{1.22}%
 \begin{tabularx}{14.55cm}{@{\hspace{7pt}}>{\raggedright}p{2.3cm}>{\raggedright\arraybackslash}X@{\hspace{7pt}}}
 \rowcolor{tealF}\textcolor{tealT}{\textbf{Setting}} & \textcolor{tealT}{\textbf{Base pretraining (done)}}\\
-\rowcolor{white}Data & GigaMIDI 0.4, Aria-MIDI 0.3, Discover MIDI 0.3 (sampling weights); no audio-derived songs\\
+\rowcolor{white}Data & GigaMIDI 0.4, Aria-MIDI 0.3, Discover MIDI 0.3 (sampling weights)\\
 Notes seen & 8.3B ($\approx$1.8 epochs on average; Aria-MIDI $\approx$4.5)\\
 \rowcolor{white}Steps, batch & 126,582 steps $\times$ 65,536 notes (32 windows of 2,048 notes)\\
 Optimizer & Muon (Moonlight scaling) for the weight matrices of the blocks, AdamW for the rest; one LR $10^{-3}$, weight decay 0.1\\

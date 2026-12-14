@@ -53,8 +53,8 @@ C_FLOOR = {'density_var': 0.1, 'density_drift': 0.15, 'velocity_var': 0.5, 'mix_
            'dominance_drift': 0.05}
 # the fixed tracking setting (the best of the 60-song stage of the 2026-10-04 search: top-p 0.9 was in every good one)
 TRACK = dict(temperature=0.9, top_p=0.9, dt_bias=0.1)
-# the Ukrainian multi-track fine-tune (2026-10-13 grid on ua_450_multi, c8; the user's pick after listening): the
-# instrument set of the prompt, denser than TRACK (dt 0.1 made the fine-tune ~0.6x the real notes/s), no early end
+# the band setting (2026-10-13 grid, c8, picked by listening): the instrument set of the prompt, denser than TRACK
+# (dt 0.1 gave ~0.6x the real notes/s), no early end
 UA_MULTI = dict(temperature=1.0, top_p=0.9, dt_bias=-0.1, cond='band', min_new=1000)
 SETTINGS = {'track': TRACK, 'ua_multi': UA_MULTI}
 

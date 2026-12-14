@@ -47,9 +47,6 @@ cooldown forecasts landed in range.
 | **fp8 training + torch.compile** | +0.02 CE (+0.27%) for −14% wall-clock; +20% throughput, −25% memory in the benchmark |
 | New block, Muon vs AdamW at the same LR 1e-3 (3 seeds each) | Muon −1.38 (AdamW not LR-tuned for this block) |
 
-**Fine-tuning is different:** for the 450M model on a few hundred piano covers, Muon overfit; 8-bit AdamW at LR 2e-4,
-dropout 0, ~2 passes gave the best generations (Section 7).
-
 ## 4. Architecture changes
 
 | Change | Setting | Result |
@@ -58,7 +55,6 @@ dropout 0, ~2 passes gave the best generations (Section 7).
 | **Growing a trained model** vs training from scratch | 108M, 197M notes; the 107M piano model grown to 129 instruments and RoPE, new parts zero-initialised (BOS/EOS came later, in the caption pilots) | GigaMIDI 2.232 vs 2.597, Aria 5.819 vs 6.931: **≈ 2.5–4× step efficiency**. Adding the instrument attribute alone is function-preserving (identical loss at step 0) |
 | RoPE vs the learned position table stretched 512 → 2048 | same pilot | stretched table −0.02 at the end (−0.39 early); RoPE kept for longer context and rolling KV-cache decoding |
 | Window conditioning (instrument set + notes/s level, condition dropout) | 42M | no CE cost (3.125 vs 3.137 ± 0.013); off-band instruments in generation 50% → 25% |
-| Domain / artist style label (fine-tune) | 107M | artist labels no measurable effect; a single "reduction" domain label steers generation density and polyphony to the target style |
 
 ## 5. Tested and rejected
 
@@ -70,7 +66,6 @@ Kept in [`musicar/model/rejected.py`](../musicar/rejected.py) with their results
 | Bigger pitch head (2 blocks × 2 width) | +0.04, pitch itself worse | pitch gains come from trunk capacity, not the head |
 | Future-prediction auxiliary heads (pitch classes / density / register 0–8 s ahead) | −0.002 at λ 0.2 (¼ of the seed spread), +0.01 at λ 1.0; no structure metric moved | the heads learned the key, not foresight |
 | Velocity augmentation (±2 bins) | 10.497 vs 10.479 (tempo-only), forgetting 6.07 → 6.27 | hurts; tempo augmentation kept |
-| Separate pop/rock pretraining stage before the fine-tune | no gain on the target (10.499 vs 10.471) | the general model already covers it |
 
 ## 6. Data
 
@@ -83,15 +78,6 @@ Kept in [`musicar/model/rejected.py`](../musicar/rejected.py) with their results
   duplicates of GigaMIDI files).
 - **Packing** short files into full windows (BOS/EOS-separated) raised the usable notes at context 2048 from 1.81B to
   2.50B.
-- **Ukrainian target data** built from audio: about 5,900 songs transcribed to piano reductions and 5,400 (310
-  artists) to multi-track MIDI (Demucs source separation → per-stem transcription), plus ~700 transcribed real piano
-  covers. Song-level split by title hash, so no validation song appears in any training set.
-- **Data quality mattered more than mixing:** reductions carry almost no repetition (2% melody 4-gram repeats vs 28% in
-  real covers: transcription noise makes every chorus different), so models trained on them could not learn song
-  structure. Adding real covers made the samples closer to real songs than the reductions themselves are (distance
-  0.47 vs 0.68). Mixing proportions within 0.3–0.6 made no difference beyond seed noise.
-- **More data beat every trick:** 2.9× the songs gave −0.24 CE (≈ 24× seed noise); domain labels, an extra stage and
-  augmentation each gave ≤ 0.03. Tempo augmentation (±10%) stopped overfitting on a small set.
 
 ## 7. Main runs
 
@@ -99,21 +85,18 @@ Kept in [`musicar/model/rejected.py`](../musicar/rejected.py) with their results
 |---|---|---|---|
 | 107M piano (14 layers × 768) | 2.33B tokens, MAESTRO + GiantMIDI + Aria | 12.5 h, laptop, Muon, WSD schedule, fp8 | Aria 5.706 (predicted 5.47–5.72); the 20% cooldown gave −0.27 |
 | **450M multi-instrument** (new block, RoPE 2048, 129 instruments, conditioning) | 8.3B notes, GigaMIDI + Aria + Discover | ~41 h, rented RTX 5090, resumable with Hub sync | clean GigaMIDI 1.679, Aria 5.091; −0.56 vs the 108M pilot for ≈ 180× compute |
-| Piano fine-tune of the 450M | Ukrainian piano covers + reductions + 20% Aria pop/rock replay | 350 steps, 8-bit AdamW | distance to the real continuations of 27 held-out covers 0.12–0.13 (4 seeds) vs 0.24 for the earlier best model and for the base; clearly preferred in a 5-song listening comparison |
-| Multi-track fine-tune of the 450M | ~4,800 Ukrainian multi-track songs + 25% GigaMIDI replay | 1,500 steps | target CE 9.30 → 8.53; distance to the real continuation 0.69 vs 1.14 for the base (12 songs, one seed), no density runaways (base: 3 of 12) |
 | F1: caption fine-tune of the 450M (file caption, section captions, length input; Section 10) | 2.04B notes: labeled GigaMIDI 0.55 + labeled Aria 0.15 + GigaMIDI with feature captions 0.30; 30% Ukrainian captions | 31,098 steps, ~14 h, rented RTX 5090, 8-bit AdamW 1e-4, WSD | captioned GigaMIDI 1.882, clean GigaMIDI 1.750 (450M base 1.679); text follow F 0.82 at guidance 2 |
 | Caption phase (f1_cap), released as musicar-L-caption | the F1 mix at 512 notes, half the windows at piece starts, no spliced windows | 600 steps, ~20 min, same GPU | captioned 1.898, clean 1.763; text follow F 1.03 at guidance 2 (EN 1.07, UK 0.97) |
 
 ## 8. Generation and evaluation
 
-- **Validation CE alone misled:** the base 450M had lower CE on piano covers than the fine-tuned 107M (5.45 vs 5.64)
-  but generated worse whole songs (too dense, less repetition). Model choices were made on generation metrics.
-- **Generation metrics:** distance of each sample to its own song's real continuation (density, chord rate, key
+- **Generation metrics:** distance of each sample to its own prompt's real continuation (density, chord rate, key
   similarity, melody repetition, recurrence, register drift, instrument set, takeover, consistency over 4 s windows),
-  run during training and in seeded comparisons; multiple sampling seeds, held-out songs for final choices (a winner
-  on 10 songs dropped from 0.23 to 1.3–2.1 on 60), and listening tests for the final pick.
-- **Sampling:** temperature 0.9 halved the distance to real songs vs 1.0 (melody repetition 9% → 42%, real 37%);
-  top-p 0.9 was in every good multi-instrument setting of that search (Ukrainian song continuations), but with
+  run during training and in seeded comparisons; multiple sampling seeds, held-out prompts for final choices (a winner
+  on 10 prompts dropped from 0.23 to 1.3–2.1 on 60), and listening tests for the final pick. Validation CE alone
+  misled: lower CE did not mean better whole pieces.
+- **Sampling:** temperature 0.9 halved the distance to the real continuations vs 1.0 (melody repetition 9% → 42%,
+  real 37%); top-p 0.9 was in every good multi-instrument setting of that search, but with
   temperature 0.85 it made musicar-L copy half or more of its prompt in 14 of 84 continuations of 12 other files
   (none in a second pass at 0.9 without top-p); per-style settings found by a successive-halving search.
 - **Inference speed:** KV cache with a CUDA-graph one-note step: 630 notes/s at batch 1 (1.22× over eager), 9,700
@@ -214,8 +197,8 @@ notes with half the windows at piece starts (f1_cap). Text follow F from text_ev
   0.097 is below both its subsets (0.289, 0.224) because D is a gap between means and its errors cancel. Over the first
   200 notes: musicar-L 0.084, AMT 0.099, SkyTNT medium 0.161, musicar-L-caption 0.205, Music-Llama 0.219. Paired bootstrap:
   musicar-L closer than AMT in 26% of the draws (59% at 200), closer than SkyTNT medium and Music-Llama in 100%.
-- **Piano on 96 prompts:** ua_2048_v2 0.012, musicar-L 0.035, Aria 0.074, 450M piano-cover fine-tune 0.182; the order of the
-  32 prompts holds (closer than Aria in 98%, 93% and 0.1% of the draws).
+- **Piano on 96 prompts:** musicar-L 0.035, Aria 0.074; the order of the 32 prompts holds (musicar-L closer than Aria
+  in 93% of the draws).
 - **Text on MidiCaps test captions** (495 long English captions unseen by F1, first 40 s, tempo and key estimated from the
   notes; musicar-L-caption / MIDI-LLM / Text2midi / real / shuffled): tempo bin 0.244 / 0.400 / 0.345 / 0.608 / 0.248,
   exact key 0.042 / 0.317 / 0.309 / 0.586 / 0.051, instrument recall 0.425 / 0.664 / 0.426 / 0.809 / 0.167, CLaMP 3 MRR
@@ -232,5 +215,5 @@ notes with half the windows at piece starts (f1_cap). Text follow F from text_ev
 - **CLaMP 3 on the 96-prompt continuations** (each file's new notes against the real continuation of its prompt;
   contrast = cosine minus the mean cosine to the other prompts' real continuations): musicar-L 0.317, SkyTNT medium 0.260,
   AMT 0.247, musicar-L-caption 0.213, Music-Llama 0.200, the prompt alone 0.258 over 1,000 notes; musicar-L ahead of AMT
-  and SkyTNT medium in all 10,000 draws at 1,000 and 200 notes. Piano: Aria 0.216, musicar-L 0.211, 450M fine-tune 0.154,
-  ua_2048_v2 0.152 (Aria ahead over 200 notes, 0.208 vs 0.181), so D's piano order does not carry over.
+  and SkyTNT medium in all 10,000 draws at 1,000 and 200 notes. Piano: Aria 0.216, musicar-L 0.211
+  (Aria ahead over 200 notes, 0.208 vs 0.181), so D's piano order does not carry over.
