@@ -160,10 +160,11 @@ def run_model(name, n_notes, text, temperature, seed, instruments, prompt, promp
 
     options = dict(n_notes=n_notes, temperature=temperature, seed=seed, instruments=instruments, prompt=prompt,
                    prompt_notes=prompt_notes, keep_prompt=keep_prompt, no_cuda_graph=not CUDA_GRAPH, progress=report)
-    if MODELS[name]["text"]:  # the caption_v2 preset (musicar 0.3.9): guidance 4 on the first 32 notes, T 1.1,
+    if MODELS[name]["text"]:  # the caption_v2 preset (musicar 0.3.10): guidance 4 on the first 32 notes, T 1.1,
         # top-p 0.9, DRY on pitch-class chords, the length input (the v2 decoding-settings search's winner, 2026-12-11);
         # since 0.3.9 also a runaway guard, a push toward the instruments the caption names and a tempo lock on the
-        # tempo it states (f1's guidance at T 0.9, used here before, failed its copies gate on v2).
+        # tempo it states; since 0.3.10 the first note within 1 s and no gap over 4 s (f1's guidance at T 0.9, used
+        # here before, failed its copies gate on v2).
         # The length counts from the prompt's start when the prompt is kept, else from its end
         options.update(text=text, preset="caption_v2", length_seconds=length, length_after_prompt=not keep_prompt)
         if instruments == "piano":  # the explicit choice over a caption's own mask ("solo violin", "without drums")
@@ -174,41 +175,9 @@ def run_model(name, n_notes, text, temperature, seed, instruments, prompt, promp
     except ValueError as e:  # GenerationError: an option this model or this MIDI can't follow
         return None, str(e), 0.0
     took = time.time() - t0
-    midi = trim_silence(midi, trim_lead=not (prompt and keep_prompt))
     buf = io.BytesIO()
     midi.write(buf)
     return buf.getvalue(), None, took
-
-
-def trim_silence(midi, trim_lead=True, max_gap=3.0, keep_gap=1.5):
-    """Temporary patch (musicar 0.3.9): from the start token the model can open with ~10 s of silence, and the
-    caption_v2 runaway guard can leave silences of up to 10 s inside a piece. Cuts the opening silence (not when a kept
-    prompt starts the piece) and shortens every stretch with no sounding note longer than max_gap to keep_gap."""
-    notes = sorted((n.start, n.end) for i in midi.instruments for n in i.notes)
-    if not notes:
-        return midi
-    cuts = []  # (time, seconds removed from there on)
-    if trim_lead and notes[0][0] > 0.05:
-        cuts.append((notes[0][0], notes[0][0]))
-    reach = notes[0][1]  # the latest end so far: nothing sounds between reach and the next start
-    for start, end in notes[1:]:
-        if start - reach > max_gap:
-            cuts.append((start, start - reach - keep_gap))
-        reach = max(reach, end)
-    if not cuts:
-        return midi
-    at = np.array([t for t, _ in cuts])
-    removed = np.cumsum([s for _, s in cuts])
-
-    def move(t):
-        k = int(np.searchsorted(at, t, side="right"))
-        return t - (float(removed[k - 1]) if k else 0.0)
-    for inst in midi.instruments:
-        for n in inst.notes:
-            n.start, n.end = move(n.start), move(n.end)
-        for ev in (*inst.control_changes, *inst.pitch_bends):
-            ev.time = move(ev.time)
-    return midi
 
 
 def render(midi_path, seconds):
