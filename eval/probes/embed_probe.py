@@ -103,17 +103,63 @@ def pool(model, tok, prog, lens, bos, args, layers, captured):
             for name in layers}
 
 
+class Stack(torch.nn.Module):
+    """The first blocks of the trunk as one module; also returns the states after the blocks listed in taps."""
+
+    def __init__(self, blocks, taps):
+        super().__init__()
+        self.blocks, self.taps = torch.nn.ModuleList(blocks), tuple(taps)
+
+    def forward(self, x, rope):
+        outs = []
+        for j, block in enumerate(self.blocks):
+            x = block(x, None, j, rope)
+            if j in self.taps:
+                outs.append(x)
+        return x, outs
+
+
+class Tapped(torch.nn.Module):
+    """Stands in for transformer.h during embed(): one 'block' that runs a Stack and keeps its tapped states."""
+
+    def __init__(self, stack, names, store):
+        super().__init__()
+        self.stack, self.names, self.store = stack, names, store
+
+    def forward(self, x, cache, i, rope):
+        x, outs = self.stack(x, rope)
+        self.store.update(zip(self.names, outs))
+        return x
+
+
+def short_trunk(model, layers, captured, compiled):
+    """transformer.h replaced by the blocks up to the deepest layer read (the ones after it change nothing that is
+    read), optionally torch.compile'd as one graph; the Stack is kept on the model, so it is built once."""
+    taps = sorted(int(n) for n in layers)
+    key = (tuple(taps), bool(compiled))
+    cache = model.__dict__.setdefault('_probe_stacks', {})
+    if key not in cache:
+        stack = Stack(list(model.transformer.h[:taps[-1] + 1]), taps)
+        cache[key] = torch.compile(stack, dynamic=True) if compiled else stack
+    return torch.nn.ModuleList([Tapped(cache[key], [str(t) for t in taps], captured)])
+
+
 @torch.no_grad()
 def embed(model, store, rows, args, layers, job=None, done=0):
     """Per file: the pooled vector of each layer averaged over --windows windows of --notes notes (the first one
     starts at the piece with BOS, the others in the middle / at the end without BOS), and the note statistics
-    averaged over the same windows."""
+    averaged over the same windows. Without 'final' among the layers the trunk stops after the deepest one read;
+    args.compile compiles those blocks, args.stats = False leaves the note statistics at zero."""
     offsets, tokens, programs = read_store(store)
     hooks, captured = [], {}
-    for name in layers:
-        if name != 'final':
-            hooks.append(model.transformer.h[int(name)].register_forward_hook(
-                lambda m, i, o, name=name: captured.__setitem__(name, o)))
+    full, want_stats = model.transformer.h, getattr(args, 'stats', True)
+    if 'final' not in layers:
+        model.transformer.h = short_trunk(model, layers, captured, getattr(args, 'compile', False))
+    else:
+        for name in layers:
+            if name != 'final':
+                hooks.append(full[int(name)].register_forward_hook(
+                    lambda m, i, o, name=name: captured.__setitem__(name, o)))
     out = {name: [] for name in layers}
     stats = []
     for s in tqdm(range(0, len(rows), args.batch_size), desc=Path(store).name):
@@ -136,7 +182,8 @@ def embed(model, store, rows, args, layers, job=None, done=0):
                 for j, i in enumerate(idx):
                     a, b, _ = wins[i]
                     tok[j, :b - a], prog[j, :b - a] = tokens[a:b], programs[a:b]
-                    st[i] += note_stats(tok[j, :b - a], prog[j, :b - a]) / args.windows
+                    if want_stats:
+                        st[i] += note_stats(tok[j, :b - a], prog[j, :b - a]) / args.windows
                 pooled = pool(model, tok, prog, lens, bos, args, layers, captured)
                 for name in layers:
                     acc[name][idx] += pooled[name] / args.windows
@@ -147,6 +194,7 @@ def embed(model, store, rows, args, layers, job=None, done=0):
             job.update(done + s + len(batch), detail=f'{Path(store).name}, {args.windows} window(s)')
     for hk in hooks:
         hk.remove()
+    model.transformer.h = full
     return {k: np.concatenate(v) for k, v in out.items()}, np.concatenate(stats)
 
 

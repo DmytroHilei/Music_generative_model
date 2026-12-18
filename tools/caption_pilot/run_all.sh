@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Haiku over several caption folders, one after another. A finished folder is skipped; a folder whose facts are still
+# being written (no 'exit' line in its prepare.log) is taken as far as it goes and visited again after the next one.
+# Usage: tools/caption_pilot/run_all.sh [DIR ...]        default: every results/caption_census* folder, in name order
+#   STOP_AT   no new requests after this local time: 'HH:MM' (the next one) or 'YYYY-MM-DD HH:MM'; default: none
+#   PARALLEL  requests at once, default 10
+# A folder another Haiku run is working on is left to that run and picked up when it ends.
+# Pauses at the 5-hour / weekly cap until it resets. Resumable: rerun the same command (Ctrl-C stops it).
+# Lid closed: tools/caption_pilot/detached.sh caption-haiku tools/caption_pilot/run_all.sh
+# Logs: each folder's haiku.log; the order of the folders in results/caption_all.log
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+trap 'echo; echo "stopped (rerun the same command to resume)"; exit 130' INT TERM
+DIRS=("$@")
+[ ${#DIRS[@]} -eq 0 ] && DIRS=(results/caption_census*/)
+LOG=results/caption_all.log
+STOP_TS=""
+if [ -n "${STOP_AT:-}" ]; then
+    STOP_TS=$(date -d "$STOP_AT" +%s) || exit 2
+    [ "$STOP_TS" -le "$(date +%s)" ] && STOP_TS=$(date -d "tomorrow $STOP_AT" +%s)
+    echo "no new requests after $(date -d @"$STOP_TS" '+%a %F %H:%M')" | tee -a $LOG
+fi
+status() {      # "<fact rows> <captioned> <1 if the facts are complete>"
+    .venv/bin/python - "$1" <<'PY'
+import json, sys
+from pathlib import Path
+d = Path(sys.argv[1])
+def ids(p):
+    out = set()
+    if p.exists():
+        for line in p.read_text().splitlines():
+            try:
+                out.add(json.loads(line)['id'])
+            except Exception:
+                pass
+    return out
+facts = ids(d / 'facts.jsonl')
+log = d / 'prepare.log'
+fin = not log.exists() or any(l.startswith('exit') for l in log.read_text().splitlines())
+print(len(facts), len(facts & ids(d / 'haiku.jsonl')), int(fin))
+PY
+}
+declare -A STUCK SAID
+while :; do
+    ran=0; growing=0
+    for d in "${DIRS[@]}"; do
+        d=${d%/}
+        [ -f "$d/facts.jsonl" ] || continue
+        read -r facts done fin < <(status "$d")
+        [ "$fin" = 0 ] && growing=1
+        { [ "$done" -ge "$facts" ] || [ -n "${STUCK[$d]:-}" ]; } && continue
+        if ps -eo args | grep -F "caption.py haiku --dir $d --" | grep -qv grep; then
+            [ -z "${SAID[$d]:-}" ] && echo "$(date '+%T') $d: another Haiku run is on this folder, waiting for it" | tee -a $LOG
+            SAID[$d]=1; growing=1; continue
+        fi
+        echo "=== $(date '+%F %T') $d: $done / $facts captioned, running" | tee -a $LOG
+        args=(haiku --dir "$d" --limit 1000000 --batch 10 --parallel "${PARALLEL:-10}" --wait-on-limit)
+        [ -n "$STOP_TS" ] && args+=(--stop-at "$(date -d @"$STOP_TS" '+%F %H:%M')")
+        .venv/bin/python tools/caption_pilot/caption.py "${args[@]}" 2>&1 | tee -a "$d/haiku.log"
+        read -r facts2 done2 fin2 < <(status "$d")
+        echo "=== $(date '+%F %T') $d: $done2 / $facts2 captioned" | tee -a $LOG
+        if [ -n "$STOP_TS" ] && [ "$(date +%s)" -ge "$STOP_TS" ]; then echo "stop time reached" | tee -a $LOG; exit 0; fi
+        [ "$done2" -le "$done" ] && STUCK[$d]=1          # nothing gained (only failing files left): not retried
+        ran=1
+        break                                            # back to the first folder: one that was growing may have rows
+    done
+    [ $ran = 1 ] && continue
+    [ $growing = 0 ] && break
+    sleep 300                                            # only folders still being written are left: look again
+done
+echo "=== $(date '+%F %T') all folders done" | tee -a $LOG
+for d in "${DIRS[@]}"; do d=${d%/}; [ -f "$d/facts.jsonl" ] && echo "  $d: $(status "$d" | awk '{print $2" / "$1" captioned"}')" | tee -a $LOG; done
