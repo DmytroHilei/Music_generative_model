@@ -453,3 +453,36 @@ def test_push_from():
     assert all(torch.equal(a[:, :4 + 8], b[:, :4 + 8]) for a, b in zip(base, late))
     assert ((late[-1][:, 4:4 + 20] == DRUM_PROGRAM).sum(1) >= 4).all()  # counted from the first new note
     assert (late[-1][:, 4 + 8] == DRUM_PROGRAM).all()  # pushed from note 8 on
+
+
+def test_first_gap_and_max_gap():
+    """first_gap caps the first new note's time shift in rows whose prompt ends with BOS only; max_gap caps every new
+    time shift; both off by default. dt_bias +6 makes the tiny model prefer the longest gaps."""
+    m = tiny(pitch_size=130)
+    streams, _, _ = batch(B=4, T=4)
+    dt = STREAM_ORDER.index('delta_time')
+    bos = [s.clone() for s in streams]
+    bos[0][:2, -1] = BOS_PITCH  # rows 0 and 1 end with the start token
+
+    def run_with(s, **kw):
+        torch.manual_seed(2)
+        return generate(m, *s, max_new_tokens=40, temperature=1.0, dt_bias=6.0, **KW, **kw)
+    free = run_with(bos)
+    assert (free[dt][:, 4] > 50).any()  # without a cap the first gap runs long
+    capped = run_with(bos, first_gap=1.0)  # 1 s = 50 bins
+    assert (capped[dt][:2, 4] <= 50).all()
+    assert torch.equal(capped[dt][2:, 4], free[dt][2:, 4])  # rows without BOS: untouched
+    every = run_with(bos, max_gap=2.0)  # 100 bins
+    assert (every[dt][:, 4:] <= 100).all() and (free[dt][:, 4:] > 100).any()
+
+
+def test_guard_gap_tent():
+    """The runaway guard's push peaks at guard_gap: forced dense rows thin out without long silences."""
+    m = tiny(n_styles=4)
+    streams, _, _ = batch(B=4, T=4)
+    dt = STREAM_ORDER.index('delta_time')
+    torch.manual_seed(3)
+    g = generate(m, *streams, max_new_tokens=200, temperature=1.0, dt_bias=-6.0, runaway_nps=5.0, **KW)
+    late = g[dt][:, 4 + 64:].float() * 0.02
+    assert late.mean() > 0.1  # thinned: far above the forced near-zero gaps
+    assert (late > 4.0).float().mean() < 0.02, (late > 4.0).float().mean()  # no long silences

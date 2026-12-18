@@ -117,6 +117,9 @@ class Setting:
     top_p: float = 0.9          # nan = off
     top_p_heads: str = ''       # heads top_p applies to, '+'-separated, head=value for its own top_p ('' = all)
     runaway: float = 0.0        # runaway guard threshold, notes/s (0 = off)
+    guard_gap: float = 1.0      # the gap (s) the runaway guard pushes toward
+    first_gap: float = 0.0      # longest first gap (s) from the start token (0 = any)
+    max_gap: float = 0.0        # longest gap (s) between new notes (0 = any)
     tempo_lock: float = 0.0     # tempo lock strength on the caption's bpm (caption_match.caption_bpm; 0 = off)
     tempo_notes: int = 64       # new notes the tempo lock covers (0 = all)
     tempo_beat: float = 0.0     # tempo lock: extra cost off the beat (0 = every 16th alike)
@@ -318,7 +321,8 @@ def run_setting(model, st, prompts, vectors, neutral_vec, rows, notes, batch, op
             res = generate(model, *streams, max_new_tokens=notes, temperature=st.temperature,
                            top_p=None if math.isnan(st.top_p) else st.top_p, top_k=st.top_k or None,
                            top_p_heads=tuple(st.top_p_heads.split('+')) if st.top_p_heads else None,
-                           runaway_nps=st.runaway or None,
+                           runaway_nps=st.runaway or None, guard_gap=st.guard_gap,
+                           first_gap=st.first_gap or None, max_gap=st.max_gap or None,
                            tempo_bpm=bpm, tempo_lock=st.tempo_lock if bpm else 0.0, tempo_notes=st.tempo_notes,
                            tempo_beat=st.tempo_beat,
                            push_programs=families, program_push=st.push, push_notes=st.push_notes,

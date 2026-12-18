@@ -158,6 +158,13 @@ def build_parser():
                         help="with --text and --cfg-scale > 1: the negative is --text with the attributes it states "
                              "flipped (minor <-> major, fast <-> slow, loud <-> quiet, high <-> low, happy <-> sad, "
                              "without -> with; musicar.generation.negative); nothing to flip = no caption")
+    parser.add_argument("--first-gap", type=float, default=None,
+                        help="the longest gap (seconds) before the first new note when starting from the start token "
+                             "(e.g. 1; default: any; the model often opens with ~10 s of silence)")
+    parser.add_argument("--max-gap", type=float, default=None,
+                        help="the longest gap (seconds) between new notes (e.g. 4; default: any)")
+    parser.add_argument("--guard-gap", type=float, default=1.0,
+                        help="with --runaway-nps: the gap (seconds) the guard pushes toward; longer gaps get less push")
     parser.add_argument("--tempo-lock", type=float, default=0.0,
                         help="tempo lock strength (e.g. 2-3; 0 = off): over the first --tempo-notes notes, time shifts "
                              "landing off the 16th-note grid of the caption's tempo lose up to this much in logits")
@@ -714,6 +721,9 @@ def generate_batch(model, config, args, pieces, seed, n_rows, device, progress=N
             top_p=args.top_p,
             top_p_heads=args.top_p_heads,
             runaway_nps=args.runaway_nps,
+            first_gap=getattr(args, 'first_gap', None),
+            max_gap=getattr(args, 'max_gap', None),
+            guard_gap=getattr(args, 'guard_gap', 1.0),
             anchor=args.anchor,
             slide=args.slide,
             progress=step,

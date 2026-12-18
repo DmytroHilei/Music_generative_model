@@ -12,6 +12,10 @@
 # on the families the caption names (first 128 notes, until 4 notes each), tempo lock 10 on the first 64 notes on the
 # caption's tempo, beat 2. vs 0.3.8: tempo bin 0.30 -> 0.45, instrument recall 0.55 -> 0.65, runaway 0.12 -> 0.02,
 # nps 21.6 -> 16.0 (real 15.0), match 0.738 -> 0.758, exact key 0.663 -> 0.637 (minor captions 0.656 -> 0.584).
+# 0.3.10 (2026-12-18; results/head2head/midicaps_spare v2_dry8_GPTf, first 100): the first note within 1 s of the start token,
+# no gap over 4 s, the guard's push peaking at a 1-s gap (code default). vs 0.3.9: opening silence > 3 s 0.53 -> 0
+# (real files 0.14), inside gaps > 4 s 0.14 -> 0 (real 0.01); tempo bin 0.41 -> 0.34, exact key 0.60 -> 0.65,
+# recall 0.689 -> 0.674, match 0.748 -> 0.755, CLaMP 3 and text_eval F within noise.
 # Usage: generate.py --config caption_v2 --text "..." --length-seconds 60 --output x.mid
 checkpoint = "checkpoints/caption_v2"
 block-size = 2048
@@ -36,3 +40,5 @@ program-push = 10
 tempo-lock = 10
 tempo-notes = 64
 tempo-beat = 2
+first-gap = 1
+max-gap = 4

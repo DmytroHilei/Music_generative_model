@@ -78,7 +78,7 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
              cfg_linear=False, min_p=None, on_notes=None, notes_every=16, hold=None, hold_at=None,
              stop_at_end=False, top_p_heads=None, runaway_nps=None, tempo_bpm=None, tempo_lock=0.0, tempo_notes=64,
              tempo_div=4, tempo_beat=0.0, push_programs=None, program_push=0.0, push_notes=128, push_until=4,
-             push_from=0):
+             push_from=0, first_gap=None, max_gap=None, guard_gap=1.0):
     """
     Batched sampling (B rows, same prompt length) with a preallocated KV cache: each new note costs one position
     through the model, not a full re-run. On CUDA the one-note transformer step is captured once as a CUDA graph
@@ -118,7 +118,12 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
     runaway_nps: a runaway guard (works with guidance): from the 32nd new note on, a row whose last 64 new notes run
       faster than this many notes per second gets a growing delta_time bias toward longer gaps (the target_nps
       controller, one-sided: never below dt_bias), which decays once it is back under. None = off. 40 = caption_match's
-      runaway line; real songs rarely pass it, so ordinary and fast pieces are left alone.
+      runaway line; real songs rarely pass it, so ordinary and fast pieces are left alone. The guard's bias favours gaps
+      up to guard_gap seconds and disfavours longer ones (a tent in log(bin) peaking at guard_gap): with the plain
+      log(bin) shape it grew all the way to 10 s and left silences of up to 10 s in 14% of pieces (musicar 0.3.9).
+    first_gap: the longest time shift (seconds) of the first new note in rows whose prompt ends with BOS (None = any):
+      from the start token the model often opens with a near-maximal rest (~10 s; training files that start late).
+    max_gap: the longest time shift (seconds) of any new note (None = any): a ceiling on silences between notes.
     tempo_bpm / tempo_lock: a tempo lock. For new notes 2..tempo_notes (0 = all), every time-shift value whose onset
       would land off the grid of tempo_div steps per beat at tempo_bpm (a float, or one per row; counted from the
       first new note's onset) loses up to tempo_lock in logits: tempo_lock * (2 * distance to the grid / step)^2, 0 on
@@ -229,6 +234,14 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         assert not unknown, f"top_p_heads: unknown heads {sorted(unknown)} (heads: {', '.join(CASCADE_ORDER_PROGRAMS)})"
         top_p_heads = heads
     guard = None if not runaway_nps else float(runaway_nps)
+    if guard is not None:  # a tent in log(bin): rises to guard_gap, falls after it (bins 0 and 1 stay unbiased)
+        peak = float(torch.log(torch.tensor(max(guard_gap / dt_seconds, 1.0))))
+        guard_shape = torch.minimum(dt_shape, (2 * peak - dt_shape).clamp(min=0.0))
+    dt_bins = torch.arange(model.config.delta_time_size, device=device)
+    first_cap = None if first_gap is None else int(round(first_gap / dt_seconds))
+    gap_cap = None if max_gap is None else int(round(max_gap / dt_seconds))
+    if first_cap is not None:  # rows starting from the start token (or a bare one-note prompt without special tokens)
+        bos_rows = (out[0][:Bo, n0 - 1] == BOS_PITCH) if specials else torch.full((Bo,), n0 == 1, device=device)
     eos_hot = {}  # vocab size -> one-hot of EOS, built once (torch.tensor(..., device=...) per note waits for the GPU)
 
     def eos_onehot(size):
@@ -412,7 +425,10 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             if step_i[0] < min_new:
                 logits[:, EOS_PITCH] = -float('Inf')
         if name == 'delta_time' and (dt_bias != 0.0 or target is not None or guard is not None):
-            logits = logits + bias * dt_shape
+            if guard is not None and target is None:  # dt_bias on log(bin), the guard's own push (>= 0) on the tent
+                logits = logits + dt_bias * dt_shape + (bias - dt_bias) * guard_shape
+            else:
+                logits = logits + bias * dt_shape
         if name == 'delta_time' and lock_bpm is not None and step_i[0] >= 1 and (
                 not tempo_notes or step_i[0] < tempo_notes):
             phase = (lock_t + lock_dt) / lock_grid  # (Bo, values) in grid steps
@@ -421,6 +437,10 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             if tempo_beat:
                 pen = pen + tempo_beat * lock_metric[near.remainder(tempo_div).long()]
             logits = keep_first(logits, pen)
+        if name == 'delta_time' and gap_cap is not None:
+            logits = logits.masked_fill(dt_bins > gap_cap, -float('Inf'))
+        if name == 'delta_time' and first_cap is not None and step_i[0] == 0:
+            logits = logits.masked_fill((dt_bins > first_cap) & bos_rows[:, None], -float('Inf'))
         if top_k is not None:
             v, _ = torch.topk(logits, min(top_k, logits.size(-1)))
             logits[logits < v[:, [-1]]] = -float('Inf')
