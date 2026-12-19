@@ -6,7 +6,8 @@
 #   DIR=results/caption_census2 tools/caption_pilot/detached.sh caption-haiku tools/caption_pilot/run_night.sh
 #   OUT=results/caption_census3 tools/caption_pilot/detached.sh caption-prep tools/caption_pilot/prepare_night.sh
 #   tools/caption_pilot/detached.sh stay-awake sleep 12h              # only keeps the laptop awake (Remote Control)
-# Passed on to the command: the caller's PATH (claude lives in the nvm folder) and DIR STOP_AT PARALLEL OUT N CENSUS.
+# Passed on to the command: the caller's PATH (claude lives in the nvm folder) and DIR STOP_AT PARALLEL REVERSE OUT N
+# CENSUS QWEN_PARALLEL QWEN_PORT QWEN_CTX QWEN_CPU_MOE QWEN_GGUF.
 # A second start under a NAME that is still running is refused.
 #   state   systemctl --user status NAME          output  journalctl --user -u NAME -f   (+ the run's own log file)
 #   stop    systemctl --user stop NAME            (the run scripts resume on the next start)
@@ -17,7 +18,7 @@ fi
 cd "$(dirname "$0")/../.."
 NAME="$1"; shift
 ENV=(-E "PATH=$PATH")
-for v in DIR STOP_AT PARALLEL OUT N CENSUS; do
+for v in DIR STOP_AT PARALLEL REVERSE OUT N CENSUS QWEN_PARALLEL QWEN_PORT QWEN_CTX QWEN_CPU_MOE QWEN_GGUF; do
     if [ -n "${!v-}" ]; then ENV+=(-E "$v=${!v}"); fi
 done
 systemd-run --user --unit="$NAME" --collect -p ManagedOOMPreference=avoid --working-directory="$PWD" "${ENV[@]}" \

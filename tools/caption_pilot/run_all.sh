@@ -4,7 +4,10 @@
 # Usage: tools/caption_pilot/run_all.sh [DIR ...]        default: every results/caption_census* folder, in name order
 #   STOP_AT   no new requests after this local time: 'HH:MM' (the next one) or 'YYYY-MM-DD HH:MM'; default: none
 #   PARALLEL  requests at once, default 10
+#   REVERSE   1 = last files of a folder first
 # A folder another Haiku run is working on is left to that run and picked up when it ends.
+# Shared with the local Qwen (run_qwen_all.sh): its files count as done, also the ones it writes during the run, and
+# a folder Qwen is on is taken from the back, so the two meet in the middle.
 # Pauses at the 5-hour / weekly cap until it resets. Resumable: rerun the same command (Ctrl-C stops it).
 # Lid closed: tools/caption_pilot/detached.sh caption-haiku tools/caption_pilot/run_all.sh
 # Logs: each folder's haiku.log; the order of the folders in results/caption_all.log
@@ -20,25 +23,8 @@ if [ -n "${STOP_AT:-}" ]; then
     [ "$STOP_TS" -le "$(date +%s)" ] && STOP_TS=$(date -d "tomorrow $STOP_AT" +%s)
     echo "no new requests after $(date -d @"$STOP_TS" '+%a %F %H:%M')" | tee -a $LOG
 fi
-status() {      # "<fact rows> <captioned> <1 if the facts are complete>"
-    .venv/bin/python - "$1" <<'PY'
-import json, sys
-from pathlib import Path
-d = Path(sys.argv[1])
-def ids(p):
-    out = set()
-    if p.exists():
-        for line in p.read_text().splitlines():
-            try:
-                out.add(json.loads(line)['id'])
-            except Exception:
-                pass
-    return out
-facts = ids(d / 'facts.jsonl')
-log = d / 'prepare.log'
-fin = not log.exists() or any(l.startswith('exit') for l in log.read_text().splitlines())
-print(len(facts), len(facts & ids(d / 'haiku.jsonl')), int(fin))
-PY
+status() {      # "<fact rows> <captioned, by Haiku or Qwen> <1 if the facts are complete>"
+    .venv/bin/python tools/caption_pilot/caption.py haiku --dir "$1" --limit 1000000 --also-done qwen --status
 }
 declare -A STUCK SAID
 while :; do
@@ -54,7 +40,10 @@ while :; do
             SAID[$d]=1; growing=1; continue
         fi
         echo "=== $(date '+%F %T') $d: $done / $facts captioned, running" | tee -a $LOG
-        args=(haiku --dir "$d" --limit 1000000 --batch 10 --parallel "${PARALLEL:-10}" --wait-on-limit)
+        args=(haiku --dir "$d" --limit 1000000 --batch 10 --parallel "${PARALLEL:-10}" --wait-on-limit --also-done qwen)
+        if [ -n "${REVERSE:-}" ] || ps -eo args | grep -F "caption.py qwen --dir $d --" | grep -qv grep; then
+            args+=(--reverse)                            # Qwen works on this folder from the front
+        fi
         [ -n "$STOP_TS" ] && args+=(--stop-at "$(date -d @"$STOP_TS" '+%F %H:%M')")
         .venv/bin/python tools/caption_pilot/caption.py "${args[@]}" 2>&1 | tee -a "$d/haiku.log"
         read -r facts2 done2 fin2 < <(status "$d")

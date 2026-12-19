@@ -15,7 +15,7 @@ tools/caption_pilot/run_haiku.sh 1000                  # 3 batches at a time; ~5
 tools/caption_pilot/run_haiku.sh 1000 --parallel 1     # one at a time; ~2.4 h
 
 # 2b. Qwen4-35B-A3B from ~/models/qwen4: start the captioning server in one terminal (thinking off, no tools,
-#     2 slots; stop your chat server first, only one fits in 8 GB) ...
+#     4 slots; stop your chat server first, only one fits in 8 GB) ...
 tools/caption_pilot/serve_qwen.sh
 #     ... and run in another; 2 requests at a time, ~1.9 h for 1,000 files
 tools/caption_pilot/run_qwen.sh 1000
@@ -69,6 +69,31 @@ tools/caption_pilot/run_all.sh                                   # everything th
 tools/caption_pilot/detached.sh caption-haiku tools/caption_pilot/run_all.sh     # the same with the lid closed
 ```
 
+## Haiku and Qwen on the same folders
+
+`run_qwen_all.sh` is the Qwen twin of `run_all.sh`: it starts the Qwen server itself (and stops it at the end),
+goes through the folders in name order and writes `qwen.jsonl` / `qwen.log` next to Haiku's files. The two runs can
+work at the same time or in turns. There is no lock: a batch that is being written is invisible to the other run, so
+where the two meet in a folder the batches in flight at that moment (at most 4 of Qwen's, 10 of Haiku's) can be
+captioned by both; everything else is captioned once:
+
+- each run counts the other's rows as done, at the start and again before every batch (`caption.py --also-done`);
+- Qwen takes a folder from the front; Haiku takes a folder Qwen is on from the back (`--reverse`), so they meet;
+- Qwen leaves a folder to a Haiku run that is going through it from the front.
+
+```bash
+tools/caption_pilot/detached.sh caption-qwen tools/caption_pilot/run_qwen_all.sh   # Qwen, every prepared folder
+tools/caption_pilot/detached.sh caption-all tools/caption_pilot/run_all.sh         # Haiku, whenever you want it too
+tail -f results/caption_census3/qwen.log         # progress; folder order in results/caption_qwen_all.log
+systemctl --user stop caption-qwen               # stop (also stops the server); the same start command resumes
+```
+
+A file's captions are in `haiku.jsonl` or in `qwen.jsonl` (`captioner` field); read both when joining a set.
+Qwen runs with `--uk-cyrillic`: the output grammar keeps Latin letters and the Russian-only letters out of the
+Ukrainian captions, except the chord symbols of the batch's facts and artist names that have no Ukrainian form.
+Without it 27 of the first 69 solo-piano files had Latin pieces in a Ukrainian caption ("soli фортепіано",
+"passage"); Haiku: 4 of 401, all artist names.
+
 Lid closed or terminal closed: start either command through `detached.sh` (a user service that blocks the lid
 switch and sleep until the run ends, then lets the laptop suspend), with the charger plugged in:
 
@@ -81,7 +106,9 @@ systemctl --user stop caption-haiku              # stop; the same start command 
 ## Qwen server
 
 `serve_qwen.sh` = your `~/models/qwen4/start_server.sh` split (`-ngl 99 --n-cpu-moe 34`, q8_0 KV) with
-`--reasoning-budget 0`, no `--tools`, 64K context in 2 slots of 32K (a 10-file request is ~10-13k tokens). The
+`--reasoning-budget 0`, no `--tools`, 64K context in 4 slots of 16K (a 10-file request is ~10-13k tokens; the pilot
+ran with 2 slots of 32K) and `--cache-ram 0` (the RAM prompt cache filled its 8 GB in the pilot and is never hit:
+the shared system prompt is reused from the slot itself). Log: `results/caption_qwen_server.log`. The
 script also sends `chat_template_kwargs.enable_thinking = false` and a JSON schema. Other servers: set `QWEN_URL`,
 `QWEN_MODEL`, `QWEN_BACKEND=ollama` (see run_qwen.sh). `thinking_chars` in `qwen.jsonl` should stay 0.
 
@@ -96,6 +123,17 @@ script also sends `chat_template_kwargs.enable_thinking = false` and a JSON sche
   455 tok/s, decode 47.5 tok/s; 9.9 s per file with one request, 6.7 s per file with two (QWEN_PARALLEL=2), so
   ~1.9 h per 1,000 files. Its Ukrainian had Latin pieces in ~20% of short / long captions ("solo", "poco",
   "passage", "дуet", "трio") and a Russian "с"; English looked clean. Test output: results/caption_pilot/qwen_test.jsonl.
+
+Speed test 2026-12-19 (same server, 4 slots, power profile "performance", 40 / 80 pilot files):
+
+| requests at once | s per file | files per hour | output tokens/s (all slots) |
+|---|---|---|---|
+| 2 | 7.26 | 496 | 54 |
+| 4 | 5.95 | 605 | 66 |
+
+Decoding is 94% of the time (pilot server log: 13,484 s of decoding, 907 s of prompt reading), so the speed is
+output tokens per second over ~380 output tokens per file: Ukrainian 214, English 120, JSON 44. English-only
+captions would take ~2.5 s per file. VRAM 6.3 of 8.2 GB at this split.
 
 ## Choices made in the facts (change in prepare.py)
 

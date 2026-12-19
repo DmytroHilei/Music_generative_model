@@ -10,6 +10,8 @@ medium / long). Both captioners get the same system prompt (prompt.md), the same
     .venv/bin/python tools/caption_pilot/caption.py qwen --backend ollama --url http://localhost:11434 --model <tag>
 
 Resumable: ids already in the output file are skipped, so rerun the same command after a stop or a rate limit.
+Two captioners on one folder: give each the other's name in --also-done (its rows count as done, also the ones it
+writes during the run) and start one of them with --reverse, so they work towards each other.
 Output: <dir>/<name>.jsonl, one row per file: id, en {short, medium, long}, uk {...}, batch, seconds per file, usage.
 Failed batches: <dir>/<name>.errors.jsonl (raw text kept); they are retried one file at a time at the end of the run.
 """
@@ -23,6 +25,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -101,6 +104,29 @@ def load_jsonl(path):
     return rows
 
 
+class OtherDone:
+    """Ids in other output files of the folder (another captioner's rows); refresh() reads what was appended."""
+
+    def __init__(self, paths):
+        self.paths, self.pos, self.ids = [Path(p) for p in paths], {}, set()
+
+    def refresh(self):
+        for p in self.paths:
+            if not p.exists():
+                continue
+            with open(p, 'rb') as f:
+                f.seek(self.pos.get(p, 0))
+                data = f.read()
+            end = data.rfind(b'\n') + 1                 # complete lines only
+            for line in data[:end].splitlines():
+                try:
+                    self.ids.add(json.loads(line)['id'])
+                except (json.JSONDecodeError, KeyError, TypeError):
+                    pass
+            self.pos[p] = self.pos.get(p, 0) + end
+        return self.ids
+
+
 def user_message(batch):
     return ('Write the captions for these files:\n```json\n'
             + json.dumps([{'id': r['id'], 'facts': r['facts']} for r in batch], ensure_ascii=False) + '\n```')
@@ -171,14 +197,51 @@ def call_haiku(args, system, schema, batch):
 
 def post(url, body, timeout):
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read())
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        msg = f'server {e.code}: {e.read().decode(errors="replace")[:500]}'
+        raise (Transient if e.code in (429, 502, 503, 504) else RuntimeError)(msg) from e
+    except urllib.error.URLError as e:              # refused / reset: the server is down or restarting
+        if isinstance(e.reason, TimeoutError):
+            raise
+        raise Transient(f'server unreachable: {e.reason}') from e
+    except ConnectionError as e:
+        raise Transient(f'server connection lost: {e}') from e
 
 
-def qwen_schema(schema, batch):
+# a character of a Ukrainian caption: no Latin letters, no Russian-only letters; '"', '\\' and control characters
+# would break the JSON string
+UK_CHAR = '[^A-Za-zыэъёЫЭЪЁ"\\\\\\x00-\\x1F]'
+
+
+def pattern_literal(text):
+    """text as a literal of llama.cpp's schema-pattern subset; None for a text it cannot hold."""
+    if not text or re.search(r'["\\^$\x00-\x1f]', text):
+        return None
+    return ''.join('[.]' if c == '.' else '\\' + c if c in '[](){}|*+?' else c for c in text)
+
+
+def uk_pattern(batch, n):
+    """Regex for one Ukrainian caption of up to n characters: Cyrillic text in which the only Latin pieces are the
+    ones prompt.md allows, taken from the batch's facts: chord symbols, and artist names without a Ukrainian form."""
+    allowed = set()
+    for r in batch:
+        f = r['facts']
+        allowed.update(map(str, f.get('chords') or []))
+        if f.get('composer_or_artist') and not f.get('composer_or_artist_uk'):
+            allowed.add(str(f['composer_or_artist']))
+    lits = sorted({x for x in map(pattern_literal, allowed) if x}, key=lambda x: (-len(x), x))
+    return f"^({'|'.join([UK_CHAR] + lits)}){{1,{n}}}$" if lits else f'^{UK_CHAR}{{1,{n}}}$'
+
+
+def qwen_schema(schema, batch, uk_cyrillic=False):
     """The shared schema tightened for grammar-constrained decoding: exactly one caption per file of the batch (ids
     limited to the batch) and a length cap per string. 2026-12-16 run: one batch returned 1 of 10 captions with a
-    normal stop, another looped inside a caption until the 12,000-token cap (425 s)."""
+    normal stop, another looped inside a caption until the 12,000-token cap (425 s).
+    uk_cyrillic: the Ukrainian strings also get uk_pattern. 2026-12-19, solo piano files: 27 of 69 had Latin pieces
+    in a Ukrainian caption without it ('soli фортепіано', 'passage'), 0 of 5 of those with it."""
     s = copy.deepcopy(schema)
     arr = s['properties']['captions']
     arr['minItems'] = arr['maxItems'] = len(batch)
@@ -186,14 +249,17 @@ def qwen_schema(schema, batch):
     item['id'] = {'type': 'string', 'enum': [r['id'] for r in batch]}
     for lang in ('en', 'uk'):
         for lv, n in MAX_CHARS.items():
-            item[lang]['properties'][lv]['maxLength'] = n
+            if lang == 'uk' and uk_cyrillic:
+                item[lang]['properties'][lv]['pattern'] = uk_pattern(batch, n)
+            else:
+                item[lang]['properties'][lv]['maxLength'] = n
     return s
 
 
 def call_qwen(args, system, schema, batch):
     messages = [{'role': 'system', 'content': system}, {'role': 'user', 'content': user_message(batch)}]
     extra = json.loads(args.extra_body) if args.extra_body else {}
-    schema = qwen_schema(schema, batch)
+    schema = qwen_schema(schema, batch, args.uk_cyrillic)
     if args.backend == 'ollama':
         body = dict(model=args.model, messages=messages, stream=False, think=False,
                     options=dict(temperature=args.temperature, num_ctx=args.num_ctx, num_predict=args.max_tokens))
@@ -261,6 +327,9 @@ def main():
     p.add_argument('--num-ctx', type=int, default=32768, help='qwen + ollama: context')
     p.add_argument('--no-schema', action='store_true', help='qwen: no JSON-schema constrained output')
     p.add_argument('--extra-body', default=None, help='qwen: JSON merged into the request body')
+    p.add_argument('--uk-cyrillic', action='store_true',
+                   help="qwen: the grammar keeps Latin letters out of the Ukrainian captions, except the batch's chord "
+                        "symbols and artist names without a Ukrainian form")
     p.add_argument('--wait-on-limit', action='store_true',
                    help='haiku: at the 5-hour / weekly cap pause until it resets (time from the message, else probe '
                         'every 20 min) instead of stopping')
@@ -269,6 +338,12 @@ def main():
     p.add_argument('--follow', default=None,
                    help="prepare.py's log: facts.jsonl is still growing; keep taking new rows until the log has its "
                         "'exit' line")
+    p.add_argument('--also-done', nargs='*', default=[], metavar='NAME',
+                   help="other outputs of the folder whose files count as done (e.g. 'haiku' for a qwen run), also "
+                        "rows they get during this run")
+    p.add_argument('--reverse', action='store_true', help='last batches first (the other captioner takes the front)')
+    p.add_argument('--status', action='store_true',
+                   help="print '<fact rows> <captioned, --also-done included> <1 if the facts are complete>' and stop")
     p.add_argument('--dry-run', action='store_true', help='print the first request and stop')
     args = p.parse_args()
     args.model = args.model or ('haiku' if args.captioner == 'haiku' else 'qwen')
@@ -279,9 +354,16 @@ def main():
     system = Path(args.prompt).read_text()
     schema = json.loads((HERE / 'schema.json').read_text())
     facts = load_jsonl(d / 'facts.jsonl')[:args.limit]
+    other = OtherDone([d / f'{n}.jsonl' for n in args.also_done if n != name])
+    own = OtherDone([out_path]).refresh()
+    if args.status:
+        log = d / 'prepare.log'
+        fin = not log.exists() or any(line.startswith('exit') for line in log.read_text().splitlines())
+        print(len(facts), len({r['id'] for r in facts} & (own | other.refresh())), int(fin))
+        return
     if not facts:
         sys.exit(f'no {d}/facts.jsonl: run tools/caption_pilot/prepare.sh first')
-    done = {r['id'] for r in load_jsonl(out_path)}
+    done = own | other.refresh()
     todo = [r for r in facts if r['id'] not in done]
     if args.captioner == 'haiku' and os.environ.get('ANTHROPIC_API_KEY'):
         print('note: ANTHROPIC_API_KEY is set; it is removed for the claude calls so they use the subscription')
@@ -289,12 +371,13 @@ def main():
     if args.dry_run:
         print('SYSTEM:\n' + system[:600] + '...\n\nUSER:\n' + user_message(batches[0] if batches else facts[:1]))
         return
-    print(f'{name}: {len(facts)} files, {len(done)} done, {len(todo)} to do in {len(batches)} batches of {args.batch}, '
-          f'{args.parallel} at a time -> {out_path}', flush=True)
+    by_other = f" ({len(other.ids - own)} by {' / '.join(args.also_done)})" if other.paths else ''
+    print(f'{name}: {len(facts)} files, {len(done)} done{by_other}, {len(todo)} to do in {len(batches)} batches of '
+          f'{args.batch}, {args.parallel} at a time{", last first" if args.reverse else ""} -> {out_path}', flush=True)
     call = call_haiku if args.captioner == 'haiku' else call_qwen
     lock = threading.Lock()
     stop = threading.Event()
-    stats = dict(files=0, failed=0, t0=time.time(), pause_until=0.0, paused_s=0.0)
+    stats = dict(files=0, failed=0, skipped=0, t0=time.time(), pause_until=0.0, paused_s=0.0)
     stop_at = parse_stop_at(args.stop_at)
     if stop_at:
         print(f'no new requests after {time.strftime("%a %H:%M", time.localtime(stop_at))}', flush=True)
@@ -319,6 +402,14 @@ def main():
             wait_pause()
             if stop.is_set():
                 return
+            if other.paths:                         # files the other captioner has finished in the meantime
+                with lock:
+                    taken = other.refresh()
+                    n = len(batch)
+                    batch = [r for r in batch if r['id'] not in taken]
+                    stats['skipped'] += n - len(batch)
+                if not batch:
+                    return
             t = time.time()
             try:
                 obj, usage = call(args, system, schema, batch)
@@ -371,7 +462,8 @@ def main():
                     fe.write(json.dumps(dict(batch=k, missing=missing, error=err, usage=usage)) + '\n')
             el = time.time() - stats['t0']
             work = max(el - stats['paused_s'], 1)
-            left = (len(todo) - stats['files'] - stats['failed']) * work / max(stats['files'] + stats['failed'], 1)
+            left = ((len(todo) - stats['files'] - stats['failed'] - stats['skipped']) * work
+                    / max(stats['files'] + stats['failed'], 1))
             print(f"  {time.strftime('%H:%M')} batch {k}: {len(batch) - len(missing)}/{len(batch)} ok, "
                   f"{secs:.1f} s/file | total {stats['files']} ok, {stats['failed']} failed, {el / 60:.0f} min "
                   f"({stats['paused_s'] / 60:.0f} paused), ~{left / 60:.0f} min of work left", flush=True)
@@ -385,14 +477,15 @@ def main():
     while True:
         prefix = f'{rnd}-' if rnd else ''
         with ThreadPoolExecutor(args.parallel) as ex:
-            for f in as_completed([ex.submit(run, b, f'{prefix}{k}' if rnd else k) for k, b in enumerate(batches)]):
+            order = list(enumerate(batches))[::-1 if args.reverse else 1]
+            for f in as_completed([ex.submit(run, b, f'{prefix}{k}' if rnd else k) for k, b in order]):
                 retry += f.result() or []
         if stop.is_set() or not args.follow:
             break
         # --follow: facts.jsonl is still being written by prepare.py; take the new rows, wait while there are none
         finished = prepare_finished()
         facts = load_jsonl(d / 'facts.jsonl')[:args.limit]
-        have = {r['id'] for r in load_jsonl(out_path)} | set(retry)
+        have = {r['id'] for r in load_jsonl(out_path)} | set(retry) | other.refresh()
         new = [r for r in facts if r['id'] not in have]
         if not new:
             if finished:
@@ -412,8 +505,11 @@ def main():
         by_id = {r['id']: r for r in facts}
         with ThreadPoolExecutor(args.parallel) as ex:
             list(ex.map(lambda kr: run([by_id[kr[1]]], f'r{kr[0]}'), enumerate(retry)))
-    n_done = len({r['id'] for r in load_jsonl(out_path)} & {r['id'] for r in facts})
-    print(f'{name}: {n_done}/{len(facts)} files captioned -> {out_path}')
+    ids = {r['id'] for r in facts}
+    n_done = len({r['id'] for r in load_jsonl(out_path)} & ids)
+    n_other = len(other.refresh() & ids) if other.paths else 0
+    print(f'{name}: {n_done}/{len(facts)} files captioned -> {out_path}'
+          + (f"; {n_other} more by {' / '.join(args.also_done)}" if other.paths else ''))
 
 
 if __name__ == '__main__':
