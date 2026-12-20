@@ -7,8 +7,12 @@ is "the estimator reads back the requested key". Two references:
   none     the same model with every attribute unknown (how often a requested key appears by chance)
   real     held-out pieces of the same length, their opening scored against their own file's key (the most the
            estimator can give on --notes notes)
+With --head (a caption -> table head, tools/caption_head/train.py), also caption_en / caption_uk: the same 24 keys
+requested by a sentence ('a piano piece in Bb major', "п'єса для фортепіано у сі-бемоль мажорі"), the table vector
+made from it by the head, as at generation from a caption.
 
-    .venv-cuda/bin/python tools/pilots/key_steer.py checkpoints/pilot_a4_gk --table-names genre,key
+    .venv-cuda/bin/python tools/pilots/key_steer.py checkpoints/pilot_a4_gk --table-names genre,key \
+        [--head results/caption_head/head.pt]
 
 Writes results/pilots/key_steer_<run>.json and prints one line per condition.
 """
@@ -28,6 +32,20 @@ from musicar.generation.sampling import generate, with_bos  # noqa: E402
 from musicar.model.checkpoint import load_model  # noqa: E402
 
 TIME_RESOLUTION = 0.02
+
+
+EN_TONIC = ('C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B')
+UK_TONIC = ('до', 'до-дієз', 'ре', 'мі-бемоль', 'мі', 'фа', 'фа-дієз', 'соль', 'ля-бемоль', 'ля', 'сі-бемоль', 'сі')
+
+
+def caption_en(k):
+    """A plain English request for key k (0..23), the usual flat / sharp spelling."""
+    return f'a piano piece in {EN_TONIC[k % 12]} {"minor" if k >= 12 else "major"}'
+
+
+def caption_uk(k):
+    """The same request in Ukrainian (locative: 'у мі мінорі')."""
+    return f"п'єса для фортепіано у {UK_TONIC[k % 12]} {'мінорі' if k >= 12 else 'мажорі'}"
 
 
 def relation(est, want):
@@ -92,6 +110,8 @@ def main():
     ap.add_argument('--top-p', type=float, default=0.95)
     ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu')
+    ap.add_argument('--head', default=None, help='a caption -> table head (tools/caption_head/train.py): also request '
+                    'every key by a caption (EN and UK sentences), the table vector made by the head ("caption")')
     a = ap.parse_args()
     names = [n for n in a.table_names.split(',') if n]
     z = np.load(a.tables)
@@ -108,6 +128,21 @@ def main():
     res['requested'] = score(sample(model, tab, a.notes, a.temperature, a.top_p, a.seed), keys)
     # every attribute unknown: the same pieces count scored against the same requested keys
     res['none'] = score(sample(model, torch.zeros_like(tab), a.notes, a.temperature, a.top_p, a.seed), keys)
+    conditions = ['requested', 'none']
+    if a.head:
+        from musicar.text.encoder import TextEncoder
+        from musicar.text.table_head import CaptionTableHead, table_from_captions
+        head = CaptionTableHead.load(a.head)
+        enc = TextEncoder(head.encoder_name, device='cpu')
+        for lang, prompt in (('en', caption_en), ('uk', caption_uk)):
+            caps = [prompt(int(k)) for k in keys]
+            ctab = table_from_captions(head, enc, caps, names, widths).to(a.device)
+            read = ctab[:, start:start + 24]
+            res[f'caption_{lang}_examples'] = sorted(set(caps))[:4]
+            res[f'caption_{lang}_head_read'] = float(((read.sum(1) > 0) & (read.argmax(1).cpu() == torch.as_tensor(
+                keys))).float().mean())
+            res[f'caption_{lang}'] = score(sample(model, ctab, a.notes, a.temperature, a.top_p, a.seed), keys)
+            conditions.append(f'caption_{lang}')
 
     # real openings against their file's key
     store = Path(a.val_store)
@@ -123,7 +158,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     path = out / f'key_steer_{Path(a.checkpoint).name}.json'
     path.write_text(json.dumps(res, indent=1))
-    for k in ('requested', 'none', 'real'):
+    for k in conditions + ['real']:
         print(f'{k:>9}: ' + '  '.join(f'{n} {v}' for n, v in res[k].items()))
     print('written', path)
 

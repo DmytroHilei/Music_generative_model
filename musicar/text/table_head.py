@@ -1,0 +1,193 @@
+"""Caption -> attribute tables (MusicConfig.n_tab): the table values of a model with per-file tables come from the
+caption at generation, so nobody types numbers (user rule 2026-12-20).
+
+A small head on the frozen text encoder's caption vector (TextEncoder.encode, unit vectors) predicts, per block:
+  key    present? + which of the 24 keys (features.key_estimate's order: tonic pitch class, + 12 for minor)
+  genre  present? + which of the head's genre classes
+A block the caption does not mention comes out as zeros = 'unknown', as in training (table dropout). A present key
+becomes the average key vector of real files in that key (KEY_TEMPLATES, from the training tables), so the model sees
+the kind of vector it was trained on, not a one-hot.
+
+Training targets come from the captions themselves: parse_keys / parse_genres read what a machine-written caption
+names (EN and UK), checked against the facts the captioner got (tools/caption_head/build_data.py). The head learns to
+get the same from user prompts: other wording, lower case, abbreviations, typos (noisy()).
+"""
+import random
+import re
+
+import numpy as np
+import torch
+from torch import nn
+
+PITCH = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B')
+KEY_NAMES = tuple(f'{p} major' for p in PITCH) + tuple(f'{p} minor' for p in PITCH)
+_LETTER = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
+_UK_NOTE = {'до': 0, 'ре': 2, 'мі': 4, 'фа': 5, 'соль': 7, 'ля': 9, 'сі': 11}
+
+# English: an upper-case letter, an optional sharp / flat in any common spelling, then major / minor.
+_KEY_EN = re.compile(r'(?<![\w#♯♭])([A-G])(?:\s*(#|♯|♭|b(?=[\s-])|-?sharp|-?flat|\s+sharp|\s+flat))?[\s-]+(major|minor)\b')
+# 'A minor key gives ...' at a sentence start is an article, not a key: only after in / of / the / to / from / ...
+_ARTICLE_A = re.compile(r'(?:^|[.!?;:]\s+)A (?:major|minor) (?:key|mode|tonality|feel|scale)', re.M)
+_KEY_UK = re.compile(r'(?<![\w-])(до|ре|мі|фа|соль|ля|сі)(?:[\s-]+(дієз|бемоль))?[\s-]+(мажор|мінор)', re.I)
+
+# genre classes of the Aria metadata (the piano pilot's table) and the words that name them
+ARIA_GENRES = ('ambient', 'atonal', 'blues', 'classical', 'folk', 'jazz', 'pop', 'ragtime', 'rock', 'soundtrack')
+GENRE_WORDS = {
+    'ambient': (r'ambient', r'new[ -]age', r'ембієнт\w*', r'амбієнт\w*', r'нью[ -]ейдж'),
+    'atonal': (r'atonal\w*', r'атональн\w*'),
+    'blues': (r'(?<!rhythm and )blues\w*', r'блюз\w*'),
+    'classical': (r'classical', r'baroque', r'renaissance', r'romantic[- ]era', r'neo-?classical',
+                  r'класичн\w*', r'бароко', r'ренесанс\w*', r'неокласичн\w*'),
+    'folk': (r'folk\w*', r'фолк\w*'),
+    'jazz': (r'jazz\w*', r'swing', r'bebop', r'джаз\w*', r'свінг\w*'),
+    'pop': (r'pop', r'поп(?:-\w+|\b)'),
+    'ragtime': (r'ragtime\w*', r'регтайм\w*'),
+    'rock': (r'rock', r'metal', r'punk', r'рок\b', r'рок-\w+', r'метал\w*', r'панк\w*'),
+    'soundtrack': (r'soundtracks?', r'film scores?', r'film music', r'саундтрек\w*', r'кіномузик\w*'),
+}
+_GENRE_RE = {g: re.compile(r'(?<!\w)(?:' + '|'.join(w) + r')(?!\w)', re.I) for g, w in GENRE_WORDS.items()}
+
+
+def key_index(tonic, accidental, mode):
+    """Key index 0..23 from a parsed tonic (pitch class), an accidental (+1 / -1 / 0) and 'major' / 'minor'."""
+    return (tonic + accidental) % 12 + (12 if mode.startswith(('minor', 'мінор')) else 0)
+
+
+def parse_keys(text):
+    """Key indices a caption names, in order of appearance (EN and UK spellings); [] when it names none."""
+    out = []
+    masked = _ARTICLE_A.sub(lambda m: ' ' * len(m.group(0)), text)
+    for m in _KEY_EN.finditer(masked):
+        acc = (m.group(2) or '').strip(' -').lower()
+        shift = 1 if acc in ('#', '♯', 'sharp') else -1 if acc in ('b', '♭', 'flat') else 0
+        out.append((m.start(), key_index(_LETTER[m.group(1)], shift, m.group(3).lower())))
+    for m in _KEY_UK.finditer(text):
+        acc = (m.group(2) or '').lower()
+        shift = 1 if acc == 'дієз' else -1 if acc == 'бемоль' else 0
+        out.append((m.start(), key_index(_UK_NOTE[m.group(1).lower()], shift, m.group(3).lower())))
+    return [k for _, k in sorted(out)]
+
+
+def parse_genres(text, classes=ARIA_GENRES):
+    """Genre classes a caption names (word match, EN and UK), in the order of `classes`."""
+    return [g for g in classes if g in _GENRE_RE and _GENRE_RE[g].search(text)]
+
+
+def key_name_to_index(name):
+    """'Bb major' / 'C# minor' (the caption facts' spelling) -> 0..23, or -1."""
+    ks = parse_keys(name or '')
+    return ks[0] if ks else -1
+
+
+def key_templates(key_table):
+    """(24, 24) average key vector of real files per key, from a (n_files, 24) table of key probabilities: the mean
+    shape of major and of minor files around their tonic (all 12 tonics pooled), rotated to every tonic."""
+    key = np.asarray(key_table, np.float32)
+    best = key.argmax(1)
+    ok = key.sum(1) > 0
+    out = np.zeros((24, 24), np.float32)
+    for mode in (0, 12):
+        acc, n = np.zeros(24, np.float64), 0
+        for t in range(12):
+            rows = key[ok & (best == mode + t)]
+            if len(rows):
+                back = np.concatenate([np.roll(rows[:, :12], -t, 1), np.roll(rows[:, 12:], -t, 1)], 1)
+                acc += back.sum(0)
+                n += len(rows)
+        shape = acc / max(n, 1)
+        for t in range(12):
+            out[mode + t] = np.concatenate([np.roll(shape[:12], t), np.roll(shape[12:], t)])
+    return out
+
+
+_NEIGHBOURS = 'qwertyuiopasdfghjklzxcvbnm'
+_NEIGHBOURS_UK = 'йцукенгшщзхїфівапролджєячсмитьбю'
+
+
+def noisy(text, rate=0.04, rng=None):
+    """Typos: each letter dropped, doubled, swapped with the next or replaced (same script) with probability rate."""
+    rng = rng or random
+    out, i = [], 0
+    chars = list(text)
+    while i < len(chars):
+        c = chars[i]
+        if c.isalpha() and rng.random() < rate:
+            op = rng.randrange(4)
+            if op == 0:
+                i += 1
+                continue
+            if op == 1:
+                out += [c, c]
+            elif op == 2 and i + 1 < len(chars):
+                out += [chars[i + 1], c]
+                i += 2
+                continue
+            else:
+                pool = _NEIGHBOURS_UK if 'а' <= c.lower() <= 'я' or c.lower() in 'іїєґ' else _NEIGHBOURS
+                r = rng.choice(pool)
+                out.append(r.upper() if c.isupper() else r)
+        else:
+            out.append(c)
+        i += 1
+    return ''.join(out)
+
+
+class CaptionTableHead(nn.Module):
+    """caption vector (dim) -> per block a presence logit and class logits."""
+
+    def __init__(self, dim=768, hidden=512, genres=ARIA_GENRES, encoder='clamp3', templates=None):
+        super().__init__()
+        self.encoder_name, self.genres = encoder, tuple(genres)
+        self.trunk = nn.Sequential(nn.LayerNorm(dim), nn.Linear(dim, hidden), nn.GELU(), nn.Linear(hidden, hidden),
+                                   nn.GELU())
+        self.key_present, self.key = nn.Linear(hidden, 1), nn.Linear(hidden, 24)
+        self.genre_present, self.genre = nn.Linear(hidden, 1), nn.Linear(hidden, len(self.genres))
+        self.register_buffer('templates', torch.as_tensor(templates if templates is not None else np.eye(24),
+                                                          dtype=torch.float32))
+
+    def forward(self, vec):
+        h = self.trunk(vec.float())
+        return dict(key_present=self.key_present(h)[:, 0], key=self.key(h),
+                    genre_present=self.genre_present(h)[:, 0], genre=self.genre(h))
+
+    @torch.no_grad()
+    def blocks(self, vec, threshold=0.5):
+        """{'key': (B, 24), 'genre': (B, n_genres)} table blocks; zeros where the caption names no such attribute."""
+        o = self(vec)
+        key_on = (torch.sigmoid(o['key_present']) > threshold).float()[:, None]
+        genre_on = (torch.sigmoid(o['genre_present']) > threshold).float()[:, None]
+        key = torch.softmax(o['key'], -1) @ self.templates.to(vec.device)
+        return dict(key=key * key_on, genre=torch.softmax(o['genre'], -1) * genre_on)
+
+    def table(self, vec, names, widths, threshold=0.5):
+        """(B, sum(widths)) table vectors in a model's layout (its --table_names); a block the head doesn't know
+        (e.g. 'quality') stays zero = unknown."""
+        b = self.blocks(vec, threshold)
+        parts = []
+        for name, w in zip(names, widths):
+            if name in b:
+                assert b[name].shape[1] == w, f'{name}: head gives {b[name].shape[1]} numbers, the model takes {w}'
+                parts.append(b[name])
+            else:
+                parts.append(torch.zeros(vec.shape[0], w, device=vec.device))
+        return torch.cat(parts, 1)
+
+    def config(self):
+        return dict(dim=self.trunk[1].in_features, hidden=self.trunk[1].out_features, genres=list(self.genres),
+                    encoder=self.encoder_name)
+
+    def save(self, path, **meta):
+        torch.save(dict(config=self.config(), state=self.state_dict(), **meta), path)
+
+    @classmethod
+    def load(cls, path, map_location='cpu'):
+        ck = torch.load(path, map_location=map_location, weights_only=False)
+        head = cls(**ck['config'])
+        head.load_state_dict(ck['state'])
+        return head.eval()
+
+
+def table_from_captions(head, encoder, captions, names, widths, threshold=0.5):
+    """Table vectors (B, sum(widths)) for a list of captions: the model's table input, no numbers by hand."""
+    vec = encoder.encode(list(captions))
+    return head.table(vec.to(next(head.parameters()).device), names, widths, threshold)
