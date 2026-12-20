@@ -1108,9 +1108,65 @@ def _note_tokens(notes, velocity_bins, time_resolution, max_duration_bin, max_de
     return tokens
 
 
+def rust_tokenizer():
+    """The Rust tokenizer (musicar_tok, built from musicar-train's rust/musicar-tok-py) or None when it isn't installed
+    or MUSICAR_TOK=0. Its token format v0 is bit-exact with the pretty_midi code below (_tokenize_*_python), about
+    175x faster per process; the pretty_midi code stays as the fallback for installs without it (pip, Colab, the
+    Space) and for SMPTE-timed files."""
+    if os.environ.get('MUSICAR_TOK', '1') == '0':
+        return None
+    try:
+        import musicar_tok
+    except ImportError:
+        return None
+    return musicar_tok
+
+
+def require_rust_tokenizer():
+    """Store builders (data_prep/): fail early instead of running ~175x slower on pretty_midi."""
+    if rust_tokenizer() is None:
+        raise SystemExit('the Rust tokenizer is not installed (or MUSICAR_TOK=0): uv pip install --python '
+                         '.venv/bin/python ../musicar-train/rust/musicar-tok-py')
+
+
+def _rust_v0(midi, multi, velocity_bins, time_resolution, max_duration_bin, max_delta_bin, python):
+    """Rust token format v0, or python(...) when musicar_tok is missing; SMPTE files go to python() as well."""
+    mt = rust_tokenizer()
+    if mt is None:
+        return python(midi, velocity_bins, time_resolution, max_duration_bin, max_delta_bin)
+    if isinstance(midi, (str, Path)):
+        try:
+            data = Path(midi).read_bytes()
+        except OSError:
+            return None
+    elif isinstance(midi, (bytes, bytearray, memoryview)):
+        data = bytes(midi)
+    else:
+        data = midi.read()
+    return mt.tokenize_v0(data, multi=multi, velocity_bins=velocity_bins, time_resolution=time_resolution,
+                          max_duration_bin=max_duration_bin, max_delta_bin=max_delta_bin,
+                          fallback=lambda d: python(d, velocity_bins, time_resolution, max_duration_bin,
+                                                    max_delta_bin))
+
+
 def tokenize_midi(midi, velocity_bins=32, time_resolution=0.02, max_duration_bin=511, max_delta_bin=511):
     """MIDI (path, bytes or file-like) -> (n, 4) uint16 tokens, one row per note: all non-drum tracks merged into one
-    piano stream, sorted by (onset, pitch). None if empty or broken."""
+    piano stream, sorted by (onset, pitch). None if empty or broken. Rust when installed (rust_tokenizer())."""
+    return _rust_v0(midi, False, velocity_bins, time_resolution, max_duration_bin, max_delta_bin,
+                    _tokenize_midi_python)
+
+
+def tokenize_tracks(midi, velocity_bins=32, time_resolution=0.02, max_duration_bin=511, max_delta_bin=511):
+    """MIDI (path, bytes or file-like) -> ((n, 4) uint16 tokens, (n,) uint8 programs), all tracks incl. drums
+    (program DRUM_PROGRAM), sorted by (onset, program, pitch); None if empty or broken. The multi-instrument stores
+    (data_prep/datasets/prepare_gigamidi.py, prepare_discover.py) and multi-track CSVs are tokenized with it. Rust when
+    installed (rust_tokenizer())."""
+    return _rust_v0(midi, True, velocity_bins, time_resolution, max_duration_bin, max_delta_bin,
+                    _tokenize_tracks_python)
+
+
+def _tokenize_midi_python(midi, velocity_bins=32, time_resolution=0.02, max_duration_bin=511, max_delta_bin=511):
+    """tokenize_midi with pretty_midi: the fallback, and the reference the Rust tokenizer is tested against."""
     midi = _read_midi(midi)
     if midi is None:
         return None
@@ -1122,10 +1178,8 @@ def tokenize_midi(midi, velocity_bins=32, time_resolution=0.02, max_duration_bin
     return _note_tokens(notes, velocity_bins, time_resolution, max_duration_bin, max_delta_bin)
 
 
-def tokenize_tracks(midi, velocity_bins=32, time_resolution=0.02, max_duration_bin=511, max_delta_bin=511):
-    """MIDI (path, bytes or file-like) -> ((n, 4) uint16 tokens, (n,) uint8 programs), all tracks incl. drums
-    (program DRUM_PROGRAM), sorted by (onset, program, pitch); None if empty or broken. The multi-instrument stores
-    (data_prep/datasets/prepare_gigamidi.py, prepare_discover.py) and multi-track CSVs are tokenized with it."""
+def _tokenize_tracks_python(midi, velocity_bins=32, time_resolution=0.02, max_duration_bin=511, max_delta_bin=511):
+    """tokenize_tracks with pretty_midi: the fallback, and the reference the Rust tokenizer is tested against."""
     midi = _read_midi(midi)
     if midi is None:
         return None
