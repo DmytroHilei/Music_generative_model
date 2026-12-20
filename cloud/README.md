@@ -179,6 +179,32 @@ More synthetic data for bigger models later: the same command with a larger `--n
 settings only); other prompts (e.g. `--prompt-frac 1` = every replay file, or other stores) need a new `--out`. Then
 `cloud/sync/data.py upload --stores <out name>_train --merge` keeps it on the Hub.
 
+## R0: caption-path arms (cloud/run/r0_caption.sh, prepared 2026-12-20)
+
+The F1 caption phase (1,200 it from the long run's weights, CLaMP 3, transposition +-5) once per arm, then per arm:
+held-out CE at block 2048, text gain per position, the slot-distance probe, text_eval cfg 1 / 2 and the first 200
+MidiCaps test captions. Plan and reading: `context/retrain/gh200_retrain.md` "R0". Default arms `c0 c1 c3a c4`
+(baseline, slot LoRA with the trunk frozen, encoder top 6, genre / key tables); more with `ARMS=...` (header of the
+script). Nothing comes from the laptop's USB disk: the long run's weights are pulled from the Hub (`f1-ckpt-a`, sha256
+checked), the tables are built on the instance.
+
+| # | where | command | time |
+|---|---|---|---|
+| 1 | vast.ai | one RTX 5090 with the filters of section 1, disk ≥ 100 GB; on it `curl -s ipinfo.io/country` (not CN) and `curl -sI https://huggingface.co \| head -1` | |
+| 2 | laptop | `ssh -p PORT root@HOST 'git clone -b transformer-v2 https://github.com/DmytroHilei/Music_generative_model.git music'` | 1 min |
+| 3 | laptop | `cloud/run/f1_ship.sh secrets -p PORT root@HOST` (HF token, wandb key, AUTO_STOP=1) | seconds |
+| 4 | laptop, main checkout | `F1_WEIGHTS=hub cloud/run/enc_ship.sh -p PORT root@HOST` (MidiCaps eval files + `results/caption_head/head.pt`) | uplink |
+| 5 | instance | `cd music && DATA_STORES=gigamidi_train,aria_train,gigamidi_clean_validation,aria_validation,gigamidi_heldout_validation bash cloud/setup/setup_instance.sh` | 20-55 min |
+| 6 | instance | `mkdir -p logs && setsid nohup bash cloud/run/r0_caption.sh > logs/r0.log 2>&1 < /dev/null &` | ~10 h |
+| 7 | laptop | `hf download <user>/r0-results --local-dir results/r0`, then destroy the instance | |
+
+Time per arm from the 2026-12-09 / 10 encoder runs on a 5090: 1,200 it ~40 min (3,600 it took 2 h), the evals ~1 h 40
+(the 200 MidiCaps generations ~1 h 30 of it; `H2H_PROMPTS=100` halves that), so ~2 h 20 per arm, plus ~30 min once
+(F1 pull, adapter distillation ~10 min, tables, the micro-batch probe). Progress: `tail -f logs/r0.log`,
+`cat results/r0/steps.log`; results go to `<user>/r0-results` after every arm, and with `AUTO_STOP=1` the instance
+stops at the end. Starting the script again skips the training of arms whose weights and last step exist (their evals
+run again).
+
 ## Files
 
 | file | role |

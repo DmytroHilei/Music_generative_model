@@ -71,7 +71,10 @@ def main():
     n = len(np.load(store / 'offsets.npy')) - 1
 
     genre_of, named = {}, {}  # Aria metadata genre; genre text of the other label sources
-    for line in (lab / f'{name}.jsonl').read_text().splitlines():
+    rows = lab / f'{name}.jsonl'
+    if not rows.exists():  # e.g. gigamidi_clean_validation: no label table -> genre unknown for every file
+        print(f'no {rows}: genre unknown for all {n} files, key from the notes')
+    for line in rows.read_text().splitlines() if rows.exists() else []:
         row = json.loads(line)
         g = (row.get('aria') or {}).get('genre')
         if g:

@@ -2,6 +2,7 @@
 # Laptop -> the rented instance, for F1: what its GitHub clone lacks.
 #   cloud/run/f1_ship.sh code    -p PORT root@HOST   # seconds: the uncommitted code + cloud/secrets.env
 #   cloud/run/f1_ship.sh weights -p PORT root@HOST   # 1.9 GB: the long run's init + the laptop's caption-phase weights
+#   cloud/run/f1_ship.sh secrets -p PORT root@HOST   # cloud/secrets.env only (all code committed, e.g. R0)
 # code: the files `git ls-files -m -o --exclude-standard` lists (modified + untracked, not ignored; context/, docs/,
 # samples/ left out), unpacked over the clone, and cloud/secrets.env from the laptop's logins (the token of
 # `hf auth login`, the wandb key in ~/.netrc, AUTO_STOP=1; mode 600, never printed). weights:
@@ -11,16 +12,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 MODE=${1:-}
-case "$MODE" in code|weights) shift ;; *) sed -n 3,4p "$0"; exit 1 ;; esac
-[ $# -ge 1 ] || { sed -n 3,4p "$0"; exit 1; }
+case "$MODE" in code|weights|secrets) shift ;; *) sed -n 3,5p "$0"; exit 1 ;; esac
+[ $# -ge 1 ] || { sed -n 3,5p "$0"; exit 1; }
 SSH=(ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 "$@")
 R=${REMOTE_DIR:-music}
 "${SSH[@]}" "test -d $R/.git" || { echo "no clone at ~/$R on the instance"; exit 1; }
 
-if [ "$MODE" = code ]; then
-    mapfile -t FILES < <(git ls-files -m -o --exclude-standard | grep -vE '^(context|docs|samples)/')
-    printf '  %s\n' "${FILES[@]}"
-    tar cf - "${FILES[@]}" | "${SSH[@]}" "cd $R && tar xf - && echo \"unpacked over \$(git log -1 --format=%h)\""
+if [ "$MODE" != weights ]; then
+    if [ "$MODE" = code ]; then
+        mapfile -t FILES < <(git ls-files -m -o --exclude-standard | grep -vE '^(context|docs|samples)/')
+        printf '  %s\n' "${FILES[@]}"
+        tar cf - "${FILES[@]}" | "${SSH[@]}" "cd $R && tar xf - && echo \"unpacked over \$(git log -1 --format=%h)\""
+    fi
     HF=$(cat ~/.cache/huggingface/token)
     WB=$(python3 -c "import netrc; a = netrc.netrc().authenticators('api.wandb.ai'); print(a[2] if a else '')")
     printf 'HF_TOKEN=%s\nWANDB_API_KEY=%s\nAUTO_STOP=1\n' "$HF" "$WB" | "${SSH[@]}" "umask 077; cat > $R/cloud/secrets.env"

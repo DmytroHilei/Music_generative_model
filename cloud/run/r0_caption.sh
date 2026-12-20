@@ -5,9 +5,10 @@
 # CLaMP 3 adapters (checkpoints/f1_clamp3, distilled here if missing), the key fix (transposition +-5 with the key name
 # moved), then the evals of enc_all.sh + the slot-distance probe. Results to <user>/<RUN>-results after every arm.
 #   setsid nohup bash cloud/run/r0_caption.sh > logs/r0.log 2>&1 < /dev/null &
-# Needs (as enc_all.sh): setup_instance.sh with the F1 stores (gigamidi / aria train, gigamidi_heldout, aria
-# validation, their labels), cloud/run/f1_ship.sh code, cloud/run/enc_ship.sh (F1 weights + MidiCaps eval files);
-# for c4 also results/caption_head/head.pt (scp from the laptop).
+# Needs (as enc_all.sh): setup_instance.sh with the F1 stores (gigamidi / aria train, gigamidi_heldout, gigamidi_clean,
+# aria validation, their labels), cloud/run/f1_ship.sh code, F1_WEIGHTS=hub cloud/run/enc_ship.sh (the MidiCaps eval
+# files + results/caption_head/head.pt for c4); the F1 weights are pulled from the Hub here (sha256 checked).
+# Runbook: cloud/README.md "R0".
 # Arms (ARMS, in order; tier 1 = c0 c1 c3a c4, + c2 once written):
 #   c0    the v2 recipe at ITERS: encoder top 2 trained, trunk trains (baseline)
 #   c1    + the caption slots' own LoRA (rank 16) in every block, trunk frozen (MusicConfig.slot_lora)
@@ -62,7 +63,14 @@ spec() {  # arm -> LAYERS EXTRA EVAL_EXTRA
     return 0
 }
 
-[ -s $F1 ] || { step "no $F1 (cloud/run/enc_ship.sh)"; exit 1; }
+F1_SHA=984480006c80d1a18c1d7024d2c13251c8d86e334ae42d7558f8f0d4560c9f79  # the long run's end: f1-ckpt-a, iter 31098
+if [ ! -s $F1 ]; then
+    step "the long run's weights from the Hub -> $F1"
+    $PY cloud/sync/ckpt.py pull --run f1 --out-dir checkpoints/f1 >> $OUT/pull.log 2>&1
+    ended $?
+    rm -f checkpoints/f1/ckpt.pt  # its optimizer state: not used here
+fi
+[ "$(sha256sum $F1 2>/dev/null | cut -c1-64)" = $F1_SHA ] || { step "$F1 missing or not the long run's (sha256)"; exit 1; }
 [ -s results/head2head/midicaps/prompts.json ] || step "no results/head2head/midicaps: the MidiCaps eval will fail"
 step "arms: $ARMS, $ITERS it each, MidiCaps eval on the first $H2H captions"
 
@@ -75,7 +83,8 @@ if [ ! -s $INIT ]; then
 fi
 if [[ " $ARMS " == *" c4 "* || ${WIN_EXTRA:-} == *--tables=* ]]; then
     [ -s results/caption_head/head.pt ] || step "no results/caption_head/head.pt: c4's MidiCaps eval runs with unknown tables"
-    for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation; do
+    # every store train.py loads with config/f1/f1.py (train, val, val2, val_extra clean: no labels -> genre unknown)
+    for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation gigamidi_clean_validation; do
         [ -s data/labels/$s.tables.npz ] && continue
         step "tables of $s"
         $PY tools/pilots/build_tables.py --store data/cache/$s --labels data/labels --classes-from aria \
