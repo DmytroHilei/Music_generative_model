@@ -218,6 +218,10 @@ class NoteWindowDataset(Dataset):
         remain=False,
         elapsed=False,
         length_words='v1',
+        tables=None,
+        table_names=(),
+        table_dropout=0.0,
+        table_mode='true',
         one_pass=False,
         one_pass_epochs=1,
         one_pass_phase0=0.05,
@@ -314,6 +318,13 @@ class NoteWindowDataset(Dataset):
                      as change windows), then a section of another long file of the same store from its own section
                      boundary on, with that file's section captions (the first one, change-aware, against the notes
                      before the splice) and no file caption: a caption that contradicts the context
+        tables:      a folder with <store>.tables.npz per store source: per-file attribute arrays (n_files, width),
+                     e.g. 'genre' probabilities, 'key' probabilities over the 24 keys (features.key_estimate's order),
+                     a one-hot 'quality'; a zero row = unknown. Each item then carries the (sum of widths,) vector of
+                     its file (table_names in order; MusicConfig.n_tab) after the style. Training drops each table to
+                     zeros with probability table_dropout; a 'key' table is rotated with the window's transposition.
+                     table_mode (validation): 'true', 'none' (zeros) or 'shuffled' (a fixed other file's vector).
+                     Not with pack_short, splice windows or one_pass (several files in one window).
         one_pass:    training only: item i = window i of a fixed plan (one_pass_plan) instead of a random window: every
                      target row of every kept file once per epoch (one_pass_epochs passes, each with its own phases and
                      order), long files tiled from a random phase (0 for one_pass_phase0 of them), heads, tails and short
@@ -379,6 +390,27 @@ class NoteWindowDataset(Dataset):
                                              length_words=length_words) for store in self.store_dirs]
         self.with_captions = bool(captions)
         self.caption_uk = caption_uk
+        # per-file attribute tables: one float matrix per store, the named tables side by side
+        self.table_names, self.table_dropout, self.table_mode = tuple(table_names), table_dropout, table_mode
+        self.tables, self.tab_slices, self.tab_width = None, {}, 0
+        if tables:
+            assert self.table_names and not self.csv_paths, 'tables: table_names and store sources only'
+            assert not (self.pack_short or splice_frac), 'tables: one file per window (no pack_short, no splices)'
+            assert table_mode in ('true', 'none', 'shuffled'), table_mode
+            self.tables = []
+            for store in self.store_dirs:
+                z = np.load(Path(tables) / f'{store.name}.tables.npz')
+                parts = [np.asarray(z[n], dtype=np.float32) for n in self.table_names]
+                assert all(p.ndim == 2 and len(p) == len(parts[0]) for p in parts), f'{store.name}: table shapes'
+                widths = [p.shape[1] for p in parts]
+                assert not self.tab_width or sum(widths) == self.tab_width, 'tables: widths differ between stores'
+                self.tables.append(np.concatenate(parts, axis=1))
+                self.tab_width = sum(widths)
+            start = 0
+            for name, w in zip(self.table_names, widths):
+                self.tab_slices[name] = slice(start, start + w)
+                start += w
+            assert 'key' not in self.tab_slices or widths[self.table_names.index('key')] == 24, 'key table: 24 keys'
         self.section_len, self.section_lead = section_len, section_lead
         self.section_dropout, self.section_caption_mode = section_dropout, section_caption_mode
         assert section_style in ('plain', 'change'), section_style
@@ -769,6 +801,8 @@ class NoteWindowDataset(Dataset):
             if self.augment and not self.eval_stride and random.random() < self.style_dropout:
                 style = 0
             x = x + (torch.tensor(style),)
+        if self.tables is not None:
+            x = x + (self._table_vector(file_idx, shift),)
         if self.with_captions:
             x = x + (caption,)
         if self.section_len:
@@ -828,6 +862,25 @@ class NoteWindowDataset(Dataset):
         if not cf or cf == caps[e]:
             return none
         return cf, torch.tensor(e), torch.tensor(start)
+
+    def _table_vector(self, file_idx, shift=0):
+        """(tab_width,) float32: the attribute tables of file_idx side by side (see `tables` in __init__), for a
+        window transposed by shift semitones: the key probabilities move with the notes (index = tonic pitch class,
+        + 12 for minor)."""
+        if self.eval_stride:
+            if self.table_mode == 'none':
+                return torch.zeros(self.tab_width)
+            if self.table_mode == 'shuffled':  # a fixed other file: half the file list away
+                file_idx = (file_idx + self.n_files // 2) % self.n_files
+        v = self.tables[int(self.store_ids[file_idx])][int(self.file_ids[file_idx])].copy()
+        if shift and 'key' in self.tab_slices:
+            s = self.tab_slices['key']
+            v[s] = np.concatenate([np.roll(v[s][:12], shift), np.roll(v[s][12:], shift)])
+        if self.augment and not self.eval_stride and self.table_dropout:
+            for s in self.tab_slices.values():
+                if random.random() < self.table_dropout:
+                    v[s] = 0.0
+        return torch.from_numpy(v)
 
     def _caption(self, file_idx, shift=0):
         """(caption string, transposition to apply) of a window of file_idx whose notes would be transposed by shift
@@ -945,7 +998,8 @@ class NoteWindowDataset(Dataset):
     def _init_plan(self, epochs, phase0, skip, seed):
         assert not self.eval_stride and self.pad and self.pack_short, 'one_pass: training with special_tokens + pack_short'
         assert not (self.boundary_frac or self.source_weights or self.with_captions or self.section_len or self.remain
-                    or self.file_style is not None or self.aug_tempo), 'one_pass: unsupported option set'
+                    or self.file_style is not None or self.aug_tempo or self.tables is not None), \
+            'one_pass: unsupported option set'
         skip_mask = None
         if skip:
             assert len(self.store_dirs) == 1, 'one_pass_skip: one store only'

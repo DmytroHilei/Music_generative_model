@@ -133,6 +133,11 @@ n_density = 0             # condition on the window's notes/s level (16 = 15 lev
 cond_dropout = 0.15       # training: share of windows whose conditions are replaced by 'none'
 cond_dropout_captioned = -1.0  # >= 0: the conditions' dropout of windows with a caption (file or section), so the
                           # caption carries the instruments / density there; cond_dropout for the rest (-1: all)
+tables = ''               # a folder of <store>.tables.npz: per-file attribute vectors (genre / key probabilities, ...)
+                          # added at every position through a zero-init matrix (MusicConfig.n_tab; loader `tables`)
+table_names = 'genre,key'  # which arrays of the file, in order
+table_dropout = 0.15      # training: probability of each table being 'unknown' (zeros) in a window
+n_tab = 0                 # set from the tables' widths
 eval_cond = True          # False: every evaluation (val CE, text / section gains) with the conditions set to 'none'
 text_encoder_device = ''  # '' = the model's device; 'cpu': the frozen text encoder off the GPU (~0.9 GB for LaBSE)
 n_remain = 0              # length control: seconds-to-the-end levels per note (33 = 32 levels + none; 0 = off)
@@ -293,9 +298,10 @@ ctx = nullcontext() if device_type == 'cpu' else torch.amp.autocast(device_type=
 
 # -----------------------------------------------------------------------------
 # data
-extra_names = (['program'] if n_programs else []) + (['style'] if styles else []) + (['text'] if captions else []) \
-    + (['sec_text', 'sec_pos'] if section_len else [])
+extra_names = (['program'] if n_programs else []) + (['style'] if styles else []) + (['tab'] if tables else []) \
+    + (['text'] if captions else []) + (['sec_text', 'sec_pos'] if section_len else [])
 data_kw = dict(root_dir=root_dir, cache_dir=cache_dir, special_tokens=special_tokens, styles=styles,
+               tables=tables or None, table_names=tuple(n for n in table_names.split(',') if n) if tables else (),
                programs=n_programs > 0, pad_short=pad_short, min_notes=min_notes, captions=captions or None,
                caption_uk=caption_uk, section_len=section_len, section_lead=section_lead, section_style=section_style,
                section_attrs=section_attrs, section_repeat=section_repeat, remain=n_remain > 0,
@@ -311,12 +317,15 @@ train_dataset = NoteWindowDataset(csv_path, split='train', block_size=block_size
                                boundary_start=None if boundary_start < 0 else boundary_start,
                                boundary_end=None if boundary_end < 0 else boundary_end,
                                pack_short=pack_short, caption_dropout=caption_dropout, section_dropout=section_dropout,
-                               change_frac=section_change_frac, change_min=section_change_min,
+                               table_dropout=table_dropout if tables else 0.0, change_frac=section_change_frac, change_min=section_change_min,
                                counterfactual=section_cf_weight > 0, splice_frac=section_splice_frac,
                                aug_transpose=as_list(aug_transpose, int), file_frac=as_list(train_file_frac, float),
                                aug_stores=as_list(aug_stores, int), source_weights=as_list(source_weights, float),
                                **(dict(one_pass=True, one_pass_epochs=one_pass_epochs, one_pass_phase0=one_pass_phase0,
                                        one_pass_skip=one_pass_skip, one_pass_seed=seed) if one_pass else {}))
+if tables:
+    n_tab = train_dataset.tab_width
+    print(f"tables: {table_names} from {tables}, {n_tab} numbers per file, dropout {table_dropout:g} per table")
 if hyp:
     train_dataset = hyp.dataset(train_dataset)
 train_names = tuple(extra_names + cf_names + remain_names)
@@ -333,6 +342,9 @@ val_loader_main = make_val_loader(val_csv_path or csv_path)
 # text control: the main val set again with another file's caption and with none -> val/text_gain (> 0 = captions used)
 text_loaders = {mode: make_val_loader(val_csv_path or csv_path, caption_mode=mode)
                 for mode in ('shuffled', 'none')} if captions else {}
+# attribute tables: the main val set with another file's vector and with zeros -> val/tab_gain (> 0 = the tables are used)
+tab_loaders = {mode: make_val_loader(val_csv_path or csv_path, table_mode=mode)
+               for mode in ('shuffled', 'none')} if tables else {}
 # section captions: another file's sections / none (own file caption), and no text at all
 if section_len:
     text_loaders.update({f'sec_{mode}': make_val_loader(val_csv_path or csv_path, section_caption_mode=mode)
@@ -601,7 +613,7 @@ def val_loss(loader, conditioned=None):
             (streams, extra), Yd = prepare(X, Y, 0.0 if conditioned else 1.0)
             if captions and late_from:
                 extra['late_from'] = late_from
-            if captions and early_notes:
+            if (captions or tables) and early_notes:
                 extra['early_notes'] = early_notes
             yield (streams, extra), Yd
     return estimate_val_loss(model, batches(), ctx)
@@ -847,6 +859,12 @@ for iter_num in pbar:
             extra['nocond'] = val_loss(val_loader_main, conditioned=False)
         for mode, loader in text_loaders.items():
             extra[f'text_{mode}'] = val_loss(loader)
+        for mode, loader in tab_loaders.items():  # CE(other file's vector) - CE(own), CE(zeros) - CE(own)
+            extra[f'tab_{mode}'] = val_loss(loader)
+            name = 'tab_gain' if mode == 'shuffled' else 'tab_gain_none'
+            val[name] = extra[f'tab_{mode}']['ce/total'] - val['ce/total']
+            if 'ce/early_total' in val:
+                val[f'{name}_early'] = extra[f'tab_{mode}']['ce/early_total'] - val['ce/early_total']
         if text_loaders:  # CE(other file's caption) - CE(own caption); and CE(no caption) - CE(own caption)
             for name, mode in (('text_gain', 'shuffled'), ('text_gain_none', 'none'), ('sec_gain', 'sec_shuffled'),
                                ('sec_gain_none', 'sec_none'), ('sec_gain_prev', 'sec_previous'),
@@ -872,6 +890,9 @@ for iter_num in pbar:
                    + (f" | prog CE {val['ce/program']:.3f}" if 'ce/program' in val else "")
                    + (f" | text gain {val['text_gain']:+.4f} (vs none {val['text_gain_none']:+.4f})"
                       if 'text_gain' in val else "")
+                   + (f" | tab gain {val['tab_gain']:+.4f} (vs none {val['tab_gain_none']:+.4f})"
+                      + (f", early {val['tab_gain_early']:+.4f} / none {val['tab_gain_none_early']:+.4f}"
+                         if 'tab_gain_early' in val else "") if 'tab_gain' in val else "")
                    + (f" | late {val['text_gain_late']:+.4f} / none {val['text_gain_none_late']:+.4f}"
                       if 'text_gain_late' in val else "")
                    + (f" | early {val['text_gain_early']:+.4f} / none {val['text_gain_none_early']:+.4f}"

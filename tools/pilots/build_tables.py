@@ -1,0 +1,95 @@
+"""Per-file attribute tables of a piano store for pilot A4 (train.py --tables): <labels>/<store>.tables.npz.
+
+  genre  (n_files, n_classes): one-hot of the Aria metadata genre; a zero row = no label (the 'unknown' input).
+  key    (n_files, 24): softmax(r / tau) over the 24 Krumhansl correlations r of the file's duration-weighted pitch
+         classes (musicar.data.features.key_estimate's profile and index order: tonic pitch class, + 12 for minor);
+         a zero row = no pitched notes.
+
+    .venv-cuda/bin/python tools/pilots/build_tables.py --store data/cache/aria_train
+    .venv-cuda/bin/python tools/pilots/build_tables.py --store data/cache/ariafrac_validation \
+        --classes-from data/labels/aria_train.tables.json
+
+The class list comes from the first call (genres with at least --min-files files) and is reused for the held-out store.
+"""
+import argparse
+import json
+import os
+import sys
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from musicar.data.features import PROFILES  # noqa: E402
+
+TIME_RESOLUTION = 0.02
+
+
+def key_probabilities(store, tau, chunk=20_000):
+    """(n_files, 24) float32 key probabilities and (n_files,) argmax (-1 = no notes) from the store's tokens."""
+    off = np.load(store / 'offsets.npy')
+    n = len(off) - 1
+    cols = int(round(os.path.getsize(store / 'tokens.u16') / 2 / off[-1]))
+    tok = np.memmap(store / 'tokens.u16', dtype=np.uint16, mode='r').reshape(-1, cols)
+    pc = (PROFILES - PROFILES.mean(1, keepdims=True)) / PROFILES.std(1, keepdims=True)
+    probs, best = np.zeros((n, 24), np.float32), np.full(n, -1, np.int64)
+    for a in range(0, n, chunk):
+        b = min(a + chunk, n)
+        rows = np.asarray(tok[off[a]:off[b], :3])
+        fid = np.repeat(np.arange(b - a), np.diff(off[a:b + 1]))
+        h = np.bincount(fid * 12 + rows[:, 0] % 12, weights=rows[:, 2] * TIME_RESOLUTION + 1e-3,
+                        minlength=(b - a) * 12).reshape(-1, 12)
+        std = h.std(1, keepdims=True)
+        ok = std[:, 0] > 0
+        r = ((h - h.mean(1, keepdims=True)) / np.where(std > 0, std, 1)) @ pc.T / 12
+        e = np.exp((r - r.max(1, keepdims=True)) / tau)
+        probs[a:b] = np.where(ok[:, None], e / e.sum(1, keepdims=True), 0)
+        best[a:b] = np.where(ok, r.argmax(1), -1)
+    return probs, best
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('--store', required=True)
+    p.add_argument('--labels', default='data/labels')
+    p.add_argument('--classes-from', default=None, help='a <store>.tables.json whose genre class list to reuse')
+    p.add_argument('--min-files', type=int, default=500)
+    p.add_argument('--tau', type=float, default=0.05)
+    a = p.parse_args()
+    store, lab = Path(a.store), Path(a.labels)
+    name = store.name
+    n = len(np.load(store / 'offsets.npy')) - 1
+
+    genre_of = {}
+    for line in (lab / f'{name}.jsonl').read_text().splitlines():
+        row = json.loads(line)
+        g = (row.get('aria') or {}).get('genre')
+        if g:
+            genre_of[int(row['file'])] = g
+    if a.classes_from:
+        classes = json.loads(Path(a.classes_from).read_text())['genre']
+    else:
+        counts = Counter(genre_of.values())
+        classes = sorted(g for g, c in counts.items() if c >= a.min_files)
+    genre = np.zeros((n, len(classes)), np.float32)
+    for i, g in genre_of.items():
+        if g in classes:
+            genre[i, classes.index(g)] = 1.0
+
+    key, best = key_probabilities(store, a.tau)
+    np.savez(lab / f'{name}.tables.npz', genre=genre.astype(np.float16), key=key.astype(np.float16))
+    info = {'genre': classes, 'key_tau': a.tau, 'n_files': n,
+            'genre_known': float((genre.sum(1) > 0).mean()), 'key_known': float((best >= 0).mean()),
+            'key_max_prob_mean': float(key.max(1)[best >= 0].mean())}
+    feats = lab / f'{name}.features.npz'
+    if feats.exists():  # the same estimate as the feature table's key, up to the duration unit
+        k = np.load(feats)['key']
+        info['key_argmax_equals_features'] = float((k == best)[k >= 0].mean())
+    (lab / f'{name}.tables.json').write_text(json.dumps(info, indent=1))
+    print(name, json.dumps({k: v for k, v in info.items() if k != 'genre'}), 'genres:', ' '.join(classes))
+    print('genre shares:', {c: round(float(genre[:, i].mean()), 3) for i, c in enumerate(classes)})
+
+
+if __name__ == '__main__':
+    main()

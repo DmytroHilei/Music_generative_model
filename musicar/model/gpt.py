@@ -251,6 +251,10 @@ class MusicConfig:
     # n_programs, via a linear map), n_density = notes-per-second levels of the window (0 = off; 16 = 15 + 'none')
     cond_inst: bool = False
     n_density: int = 0
+    # per-file attribute tables (pilot A4, 2026-12-20): one vector of n_tab numbers per file, the concatenation of its
+    # tables (e.g. genre probabilities, key probabilities, a one-hot quality level; the loader's `tables`), times a
+    # zero-init matrix, added at every position. A zero block = that attribute is unknown. 0 = off
+    n_tab: int = 0
     # length control (roadmap item 11): the seconds from each note's onset to the end of its piece, as a log-scaled
     # level per position (musicar.data.loader.remain_level: 0 = none, 1 = at the end, then log steps up to ~20 min),
     # added at that position from a zero-init table; 0 = off. Generation feeds the requested length minus the time so far
@@ -558,6 +562,8 @@ class GPT(nn.Module):
             self.transformer['cond_inst'] = nn.Linear(config.n_programs, config.n_embd, bias=False)
         if config.n_density:
             self.transformer['cond_density'] = nn.Embedding(config.n_density, config.n_embd)
+        if config.n_tab:
+            self.transformer['cond_tab'] = nn.Linear(config.n_tab, config.n_embd, bias=False)
         if config.n_remain:
             self.transformer['cond_remain'] = nn.Embedding(config.n_remain, config.n_embd)
         if config.n_progress:
@@ -609,7 +615,7 @@ class GPT(nn.Module):
         if config.n_programs:
             # zero: a piano model grown to programs starts with exactly its old input embedding
             torch.nn.init.zeros_(self.transformer['program'].weight)
-        for name in ('cond_inst', 'cond_density', 'cond_remain', 'cond_progress', 'text_proj'):
+        for name in ('cond_inst', 'cond_density', 'cond_tab', 'cond_remain', 'cond_progress', 'text_proj'):
             if name in self.transformer:
                 torch.nn.init.zeros_(self.transformer[name].weight)  # starts as the unconditioned model
         if config.text_prefix:  # _init_weights re-drew its Linears; small gate, embedding-like null prefix
@@ -684,8 +690,10 @@ class GPT(nn.Module):
             torch.nn.init.normal_(module.weight, mean=0.0, std=0.02)
 
     def encode(self, pitch, velocity, duration, delta_time, style=None, program=None, cache=None, cond=None,
-               text=None, step=None, sections=None, remain=None):
+               text=None, step=None, sections=None, remain=None, tab=None):
         """The trunk: notes -> hidden states after ln_f, (B, T, C).
+        tab (n_tab models): (B, n_tab) attribute vector of each row's file, or (B, T, n_tab) per position; None or
+        zeros = every attribute unknown.
         cache=None: plain forward. With a KVCache: T > 1 = prefill from position 0, T == 1 = one step at cache.pos.
         text: (B, text_dim) caption vectors for models with text_dim (zeros / None = no caption); text_prefix models:
         (B, L, text_dim) token states (None = no caption), whose prefix goes in front of the notes (positions 0..K-1,
@@ -731,6 +739,9 @@ class GPT(nn.Module):
                 x = x + self.transformer['cond_density'](density).unsqueeze(1)
         elif self.config.n_density:  # None = 'none' as trained: the empty instrument set adds 0, density level 0 its row
             x = x + self.transformer['cond_density'](torch.zeros(b, dtype=torch.long, device=device)).unsqueeze(1)
+        if tab is not None and self.config.n_tab:  # no bias: a zero vector (unknown) adds nothing
+            v = self.transformer['cond_tab'](tab.to(x.dtype))
+            x = x + (v.unsqueeze(1) if v.dim() == 2 else v)
         if self.config.n_remain:
             if remain is None:
                 remain = torch.zeros(b, t, dtype=torch.long, device=device)
@@ -859,7 +870,7 @@ class GPT(nn.Module):
 
     def forward(self, pitch, velocity, duration, delta_time, style=None, program=None, targets=None, cond=None,
                 text=None, sections=None, late_from=0, cf=None, remain=None, early_notes=0, open_weight=1.0,
-                open_notes=0):
+                open_notes=0, tab=None):
         """
         Returns (parts, loss). loss = sum of the per-head CEs with label smoothing (what we optimize),
         parts = dict name -> CE without label smoothing (detached, for honest logging / comparing runs).
@@ -891,7 +902,7 @@ class GPT(nn.Module):
         if sections is not None:
             sections = (self.section_vectors(sections[0]), sections[1])
         x = self.encode(pitch, velocity, duration, delta_time, style=style, program=program, cond=cond, text=text,
-                        sections=sections, remain=remain)
+                        sections=sections, remain=remain, tab=tab)
         assert len(targets) == len(self.head_names), f"{len(targets)} targets for heads {self.head_names}"
         tgt = dict(zip(self.head_names, targets))
         logits = self.cascade(x, tgt)
