@@ -13,14 +13,16 @@ ARCH_KEYS = ('n_layer', 'n_head', 'n_kv_head', 'n_embd', 'block_size', 'bias', '
              'duration_size', 'delta_time_size', 'n_styles', 'n_programs', 'pos_emb', 'rope_base', 'norm', 'mlp',
              'qk_norm', 'cond_inst', 'n_density', 'n_remain', 'n_progress', 'text_dim', 'text_center', 'text_prefix',
              'section_len', 'section_lead', 'section_slots', 'section_mode', 'section_xattn_every', 'section_repeat',
-             'linear_attn', 'heads', 'text_sink', 'text_prefix_after', 'text_encoder', 'n_tab')
+             'linear_attn', 'heads', 'text_sink', 'text_prefix_after', 'text_encoder', 'n_tab', 'slot_lora',
+             'text_prefix_layers')
 # what checkpoints that predate a key actually used
 LEGACY_DEFAULTS = {'n_kv_head': 0, 'n_styles': 0, 'n_programs': 0, 'pos_emb': 'learned', 'rope_base': 10000.0,
                    'norm': 'layernorm', 'mlp': 'gelu', 'qk_norm': False, 'cond_inst': False, 'n_density': 0, 'n_remain': 0,
                    'n_progress': 0, 'text_dim': 0, 'text_center': False, 'text_prefix': 0, 'section_len': 0, 'section_lead': 0,
                    'section_slots': 4, 'section_mode': 'prefix', 'section_xattn_every': 2,
                    'section_repeat': 0, 'linear_attn': '', 'heads': 'cascade', 'text_sink': False,
-                   'text_prefix_after': False, 'text_encoder': '', 'n_tab': 0}
+                   'text_prefix_after': False, 'text_encoder': '', 'n_tab': 0,
+                   'slot_lora': 0, 'text_prefix_layers': 0}
 
 
 def torch_load(path, **kw):
@@ -144,6 +146,10 @@ def merge_model_args(saved, wanted, finetune, block_size):
         args[k] = saved[k] if k in saved else LEGACY_DEFAULTS[k] if k in LEGACY_DEFAULTS else wanted[k]
         if finetune and k in ('pitch_size', 'n_styles', 'n_programs') and wanted[k] > args[k]:
             args[k] = wanted[k]  # grow: BOS/EOS rows, a style table, the instrument attribute
+        if finetune and k in ('n_tab', 'slot_lora', 'text_prefix_layers') and wanted[k] > args[k]:
+            args[k] = wanted[k]  # add attribute tables / slot LoRA / adapter layers (all start as the old model)
+        if finetune and k == 'text_prefix' and args[k] and wanted[k] > args[k]:
+            args[k] = wanted[k]  # more caption slots (queries / null vectors grow; the notes move back by the difference)
         if finetune and k == 'text_dim' and args[k] == 0:
             args[k] = wanted[k]  # add the text input (zero-init text_proj: starts as the old model)
         if finetune and k == 'text_encoder' and not saved.get('text_dim'):

@@ -172,6 +172,8 @@ freeze_trunk = False      # train only the text adapter (everything else frozen)
 freeze_trunk_keep = 'transformer.text_proj'  # ... and these comma-separated name prefixes (e.g. new BOS/EOS rows' tables)
 text_center = False       # center captions on the mean training caption vector (MusicConfig.text_center)
 text_prefix = 0           # T2: K prefix vectors from the caption's token states instead of the T1 vector
+slot_lora = 0             # rank of the caption slots' own LoRA weights in every block (MusicConfig.slot_lora; R0 C1)
+text_prefix_layers = 0    # gated transformer layers over the caption tokens in the T2 adapter (R0 C3b)
 text_dim = 0              # set from the encoder
 # section captions (MusicConfig.section_len, needs text_prefix): a caption per section_len notes from that section's
 # own notes, arriving section_lead notes before the section; 'prefix' = section_slots vectors inserted into the
@@ -477,6 +479,9 @@ if freeze:
     freeze_params(model, freeze)
 if freeze_trunk:
     freeze_params(model, '*', except_prefixes=freeze_trunk_keep)
+    for n, p in model.named_parameters():
+        if '.lora_' in n:  # the caption slots' LoRA trains with the adapter
+            p.requires_grad_(True)
 optimizer = build_optimizer(optimizer_name, model, weight_decay, learning_rate, (beta1, beta2), device_type,
                             style_lr_mult=style_lr_mult, muon_momentum=muon_momentum, muon_bf16=muon_bf16,
                             compile_ns=compile, text_lr_mult=text_lr_mult, linear_lr_mult=linear_lr_mult,

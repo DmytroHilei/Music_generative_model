@@ -183,15 +183,20 @@ def length_group(model, remain_lr_mult):
     return [{'params': params, 'weight_decay': 0.0, 'lr_mult': remain_lr_mult}] if params else []
 
 
+def is_text_param(n):
+    """The text adapter's parameters and the caption slots' LoRA (MusicConfig.slot_lora): one AdamW group."""
+    return n.startswith(TEXT_PREFIX) or '.lora_' in n
+
+
 def _own_group(n, remain_lr_mult):
     """Parameters that text_group / length_group collect (left out of the generic groups)."""
-    return n.startswith(TEXT_PREFIX) or (remain_lr_mult != 1.0 and n.startswith(LENGTH_TABLES))
+    return is_text_param(n) or (remain_lr_mult != 1.0 and n.startswith(LENGTH_TABLES))
 
 
 def text_group(model, text_lr_mult):
     """The text adapter (text_proj or text_prefix) in its own AdamW group: lr x text_lr_mult, no weight decay (like the style table);
     [] when the model has none or it is frozen."""
-    params = [p for n, p in model.named_parameters() if n.startswith(TEXT_PREFIX) and p.requires_grad]
+    params = [p for n, p in model.named_parameters() if is_text_param(n) and p.requires_grad]
     if params:
         print(f"text adapter: {sum(p.numel() for p in params):,} params, lr x{text_lr_mult:g}")
     return [{'params': params, 'weight_decay': 0.0, 'lr_mult': text_lr_mult}] if params else []

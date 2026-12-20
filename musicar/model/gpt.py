@@ -81,6 +81,26 @@ def one_query_attention(q, k, v, mask):
     return torch.matmul(torch.softmax(s, dim=-1).to(v.dtype), v)
 
 
+class SlotLoRA(nn.Module):
+    """Low-rank weights of the caption slots' own (plan R0 arm C1, the CogVLM idea): x -> b(a(x)), added to a trunk
+    linear layer's output at the slot positions only. b starts at zero, so the model starts as the one without."""
+
+    def __init__(self, n_in, n_out, rank):
+        super().__init__()
+        self.a = nn.Parameter(torch.randn(rank, n_in) / n_in ** 0.5)
+        self.b = nn.Parameter(torch.zeros(n_out, rank))
+
+    def forward(self, x):
+        return (x @ self.a.to(x.dtype).t()) @ self.b.to(x.dtype).t()
+
+
+def slot_delta(lora, x, out, n):
+    """out + lora(x) on the first n positions (the caption slots of a prefix forward), out unchanged for n = 0."""
+    if lora is None or not n or x.size(1) < n:
+        return out
+    return out + F.pad(lora(x[:, :n]), (0, 0, 0, x.size(1) - n))
+
+
 class CausalSelfAttention(nn.Module):
 
     def __init__(self, config):
@@ -104,9 +124,14 @@ class CausalSelfAttention(nn.Module):
         self.kv_bits = 0  # > 0: keys / values rounded as an int8 KV cache would hold them (musicar.model.quant)
         self.teacher = None  # GQA conversion stage 1 (musicar.model.gqa): [frozen full attention] (not a submodule)
         self.transfer_loss = None
+        # the caption slots' own low-rank q / k / v and output weights (MusicConfig.slot_lora)
+        r = getattr(config, 'slot_lora', 0)
+        self.lora_qkv = SlotLoRA(config.n_embd, self.c_attn.out_features, r) if r else None
+        self.lora_proj = SlotLoRA(config.n_embd, config.n_embd, r) if r else None
 
-    def forward(self, x, cache=None, layer=0, rope=None):
-        """cache (inference only): a KVCache with preallocated k/v buffers. x is either a prefill from position 0
+    def forward(self, x, cache=None, layer=0, rope=None, n_slots=0):
+        """n_slots: the first n_slots positions are caption slots that take the slot LoRA (a prefix forward).
+        cache (inference only): a KVCache with preallocated k/v buffers. x is either a prefill from position 0
         (T > 1, causal) or one new position at cache.pos that attends to positions <= cache.pos (T == 1).
         Shapes never change, so the one-position step can be captured in a CUDA graph.
         rope: (cos, sin) tables of x's positions (pos_emb='rope'); keys are cached already rotated."""
@@ -114,7 +139,8 @@ class CausalSelfAttention(nn.Module):
 
         # calculate query, key, values for all heads in batch and move head forward to be the batch dim
         hs, nkv = self.head_size, self.n_kv_head
-        q, k, v  = self.c_attn(x).split([self.n_embd, nkv * hs, nkv * hs], dim=2)
+        q, k, v = slot_delta(self.lora_qkv, x, self.c_attn(x), n_slots).split([self.n_embd, nkv * hs, nkv * hs],
+                                                                                 dim=2)
         q = q.view(B, T, self.n_head, hs).transpose(1, 2) # (B, nh, T, hs)
         k = k.view(B, T, nkv, hs).transpose(1, 2)         # (B, n_kv_head, T, hs)
         v = v.view(B, T, nkv, hs).transpose(1, 2)
@@ -160,7 +186,7 @@ class CausalSelfAttention(nn.Module):
         y = y.transpose(1, 2).contiguous().view(B, T, C) # re-assemble all head outputs side by side
 
         # output projection
-        y = self.resid_dropout(self.c_proj(y))
+        y = self.resid_dropout(slot_delta(self.lora_proj, y, self.c_proj(y), n_slots))
         if self.teacher is not None:  # stage 1: learn the teacher's output, pass the teacher's on (training only)
             self.transfer_loss = None
             if self.training and cache is None:
@@ -199,9 +225,17 @@ class SwiGLU(nn.Module):
         self.c_gate = nn.Linear(config.n_embd, H, bias=config.bias)
         self.c_proj = nn.Linear(H, config.n_embd, bias=config.bias)
         self.dropout = nn.Dropout(config.dropout)
+        r = getattr(config, 'slot_lora', 0)  # the caption slots' own low-rank weights (MusicConfig.slot_lora)
+        self.lora_fc = SlotLoRA(config.n_embd, H, r) if r else None
+        self.lora_gate = SlotLoRA(config.n_embd, H, r) if r else None
+        self.lora_proj = SlotLoRA(H, config.n_embd, r) if r else None
 
-    def forward(self, x):
-        return self.dropout(self.c_proj(F.silu(self.c_gate(x)) * self.c_fc(x)))
+    def forward(self, x, n_slots=0):
+        if self.lora_fc is None or not n_slots:
+            return self.dropout(self.c_proj(F.silu(self.c_gate(x)) * self.c_fc(x)))
+        s = n_slots
+        h = F.silu(slot_delta(self.lora_gate, x, self.c_gate(x), s)) * slot_delta(self.lora_fc, x, self.c_fc(x), s)
+        return self.dropout(slot_delta(self.lora_proj, h, self.c_proj(h), s))
 
 
 class Block(nn.Module):
@@ -216,10 +250,13 @@ class Block(nn.Module):
         self.ln_2 = block_norm(config)
         self.mlp = SwiGLU(config) if config.mlp == 'swiglu' else MLP(config)
 
-    def forward(self, x, cache=None, layer=0, rope=None):
-        x = x + self.attn(self.ln_1(x), cache, layer, rope)
-        x = x + self.mlp(self.ln_2(x))
-        return x
+    def forward(self, x, cache=None, layer=0, rope=None, n_slots=0):
+        """n_slots > 0 (models with slot_lora, a prefix forward): the first n_slots positions take the slot LoRA."""
+        if not n_slots:
+            x = x + self.attn(self.ln_1(x), cache, layer, rope)
+            return x + self.mlp(self.ln_2(x))
+        x = x + self.attn(self.ln_1(x), cache, layer, rope, n_slots)
+        return x + self.mlp(self.ln_2(x), n_slots)
 
 
 @dataclass
@@ -255,6 +292,13 @@ class MusicConfig:
     # tables (e.g. genre probabilities, key probabilities, a one-hot quality level; the loader's `tables`), times a
     # zero-init matrix, added at every position. A zero block = that attribute is unknown. 0 = off
     n_tab: int = 0
+    # the 16 caption slots' own low-rank weights (plan R0 arm C1, the CogVLM idea): rank of a LoRA on every block's
+    # q / k / v, attention output and MLP (SwiGLU) weights, used only at the caption-slot positions of a prefix forward
+    # (the slots' keys / values are cached with it); b starts at zero = the model without it. 0 = off
+    slot_lora: int = 0
+    # gated transformer layers over the caption's token states inside the T2 adapter (TextPrefix), before its queries
+    # read them (plan R0 arm C3b: more trainable depth on top of the text encoder); gates start at 0. 0 = off
+    text_prefix_layers: int = 0
     # length control (roadmap item 11): the seconds from each note's onset to the end of its piece, as a log-scaled
     # level per position (musicar.data.loader.remain_level: 0 = none, 1 = at the end, then log steps up to ~20 min),
     # added at that position from a zero-init table; 0 = off. Generation feeds the requested length minus the time so far
@@ -427,8 +471,13 @@ class TextPrefix(nn.Module):
     tokens (all zero) get K learned null vectors instead (init like an embedding), the 'no caption' of dropout and
     guidance. Neither starts at exactly zero: all-zero prefix rows gave NaN gradients in the trunk (2026-10-18)."""
 
-    def __init__(self, text_dim, n_embd, k, n_head=12, hidden=2048, sink=False):
+    def __init__(self, text_dim, n_embd, k, n_head=12, hidden=2048, sink=False, n_layers=0):
         super().__init__()
+        # n_layers: gated transformer layers over the token states first (x + gate * (layer(x) - x), gate 0 = off)
+        self.layers = nn.ModuleList([nn.TransformerEncoderLayer(text_dim, n_head, 4 * text_dim, dropout=0.0,
+                                                                activation='gelu', batch_first=True, norm_first=True)
+                                     for _ in range(n_layers)])
+        self.layer_gates = nn.Parameter(torch.zeros(n_layers)) if n_layers else None
         # sink: the first of the k vectors is a learned constant (the same with and without a caption), a place for the
         # trunk's attention sink in front of the caption vectors
         self.sink = nn.Parameter(torch.randn(1, n_embd) * 0.02) if sink else None
@@ -447,6 +496,8 @@ class TextPrefix(nn.Module):
         has = tok.any(1)                                    # (B,) rows with a caption
         tok = tok | ~has[:, None]                           # caption-less rows attend to padding (output discarded)
         q = self.queries.to(states.dtype).expand(b, -1, -1)
+        for layer, g in zip(self.layers, self.layer_gates if self.layers else ()):
+            states = states + g.to(states.dtype) * (layer(states, src_key_padding_mask=~tok) - states)
         kv = self.kv_norm(states)
         z, _ = self.attn(q, kv, kv, key_padding_mask=~tok, need_weights=False)
         p = self.mlp(z + q) * self.gate
@@ -578,9 +629,13 @@ class GPT(nn.Module):
             # else the largest one below that does (450M: 18 heads, LaBSE 768 -> 16); weight shapes don't depend on it
             text_heads = max(h for h in range(1, config.n_head + 1) if config.text_dim % h == 0)
             assert not config.text_sink or config.text_prefix >= 2, 'text_sink needs a caption slot after the sink'
+            assert not config.slot_lora or (config.mlp == 'swiglu' and not config.linear_attn
+                                            and not config.text_prefix_after), \
+                'slot_lora: SwiGLU blocks, no linear attention, the prefix in front'
             assert not (config.text_prefix_after and config.section_len), 'section captions need the prefix in front'
             self.transformer['text_prefix'] = TextPrefix(config.text_dim, config.n_embd, config.text_prefix,
-                                                         n_head=text_heads, sink=config.text_sink)
+                                                         n_head=text_heads, sink=config.text_sink,
+                                                         n_layers=config.text_prefix_layers)
             if config.section_len:
                 assert config.section_mode in ('prefix', 'xattn'), config.section_mode
                 assert 0 <= config.section_lead <= config.section_len
@@ -793,14 +848,16 @@ class GPT(nn.Module):
             x = F.pad(x, (0, 0, 0, pad))
             if rope is not None:
                 rope = rope_tables(torch.arange(n_real + pad, device=device), hs, self.config.rope_base)
+        # the caption slots' own low-rank weights (slot_lora) act on the prefix positions of a prefix forward
+        n_slots = k_pre if self.config.slot_lora and k_pre and not self.config.text_prefix_after else 0
         n_ckpt = len(self.transformer.h) if self.act_ckpt < 0 else self.act_ckpt
         ckpt_kw = dict(context_fn=partial(sac_context, self.act_ckpt_save)) if self.act_ckpt_save else {}
         for i, block in enumerate(self.transformer.h):
             if i < n_ckpt and self.training and cache is None and torch.is_grad_enabled():
-                x = torch.utils.checkpoint.checkpoint(block, x, None, i, rope, use_reentrant=False,
+                x = torch.utils.checkpoint.checkpoint(block, x, None, i, rope, n_slots, use_reentrant=False,
                                                       respect_saved_tensors_hooks=True, **ckpt_kw)
             else:
-                x = block(x, cache, i, rope)
+                x = block(x, cache, i, rope, n_slots)
             if mem is not None and str(i) in self.transformer['section_xattn']:
                 x = self.transformer['section_xattn'][str(i)](x, mem, mask)
         if pad:
