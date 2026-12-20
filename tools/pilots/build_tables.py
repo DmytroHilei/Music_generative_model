@@ -1,12 +1,16 @@
-"""Per-file attribute tables of a piano store for pilot A4 (train.py --tables): <labels>/<store>.tables.npz.
+"""Per-file attribute tables of a store for pilots A4 / A6 (train.py --tables): <labels>/<store>.tables.npz.
 
-  genre  (n_files, n_classes): one-hot of the Aria metadata genre; a zero row = no label (the 'unknown' input).
+  genre  (n_files, n_classes): one-hot of the Aria metadata genre; for other stores (multi-instrument GigaMIDI) the
+         classes named by the file's GigaMIDI styles / MidiCaps genres / XMIDI genre (table_head.parse_genres),
+         spread evenly over the classes named; a zero row = no label (the 'unknown' input).
   key    (n_files, 24): softmax(r / tau) over the 24 Krumhansl correlations r of the file's duration-weighted pitch
          classes (musicar.data.features.key_estimate's profile and index order: tonic pitch class, + 12 for minor);
          a zero row = no pitched notes.
 
     .venv-cuda/bin/python tools/pilots/build_tables.py --store data/cache/aria_train
     .venv-cuda/bin/python tools/pilots/build_tables.py --store data/cache/ariafrac_validation \
+        --classes-from data/labels/aria_train.tables.json
+    .venv-cuda/bin/python tools/pilots/build_tables.py --store data/cache/gigamidi_replay_train \
         --classes-from data/labels/aria_train.tables.json
 
 The class list comes from the first call (genres with at least --min-files files) and is reused for the held-out store.
@@ -32,14 +36,18 @@ def key_probabilities(store, tau, chunk=20_000):
     n = len(off) - 1
     cols = int(round(os.path.getsize(store / 'tokens.u16') / 2 / off[-1]))
     tok = np.memmap(store / 'tokens.u16', dtype=np.uint16, mode='r').reshape(-1, cols)
+    # multi-instrument stores: drum notes (program 128) carry drum sounds in the pitch column, not pitches
+    prog = np.memmap(store / 'programs.u8', dtype=np.uint8, mode='r') if (store / 'programs.u8').exists() else None
     pc = (PROFILES - PROFILES.mean(1, keepdims=True)) / PROFILES.std(1, keepdims=True)
     probs, best = np.zeros((n, 24), np.float32), np.full(n, -1, np.int64)
     for a in range(0, n, chunk):
         b = min(a + chunk, n)
         rows = np.asarray(tok[off[a]:off[b], :3])
         fid = np.repeat(np.arange(b - a), np.diff(off[a:b + 1]))
-        h = np.bincount(fid * 12 + rows[:, 0] % 12, weights=rows[:, 2] * TIME_RESOLUTION + 1e-3,
-                        minlength=(b - a) * 12).reshape(-1, 12)
+        w = rows[:, 2] * TIME_RESOLUTION + 1e-3
+        if prog is not None:
+            w = np.where(np.asarray(prog[off[a]:off[b]]) == 128, 0.0, w)
+        h = np.bincount(fid * 12 + rows[:, 0] % 12, weights=w, minlength=(b - a) * 12).reshape(-1, 12)
         std = h.std(1, keepdims=True)
         ok = std[:, 0] > 0
         r = ((h - h.mean(1, keepdims=True)) / np.where(std > 0, std, 1)) @ pc.T / 12
@@ -61,14 +69,23 @@ def main():
     name = store.name
     n = len(np.load(store / 'offsets.npy')) - 1
 
-    genre_of = {}
+    genre_of, named = {}, {}  # Aria metadata genre; genre text of the other label sources
     for line in (lab / f'{name}.jsonl').read_text().splitlines():
         row = json.loads(line)
         g = (row.get('aria') or {}).get('genre')
         if g:
             genre_of[int(row['file'])] = g
+        # gigamidi / midicaps rows are dicts; xmidi is a list of [emotion, genre] pairs (its emotion words name no
+        # genre class)
+        text = ' ; '.join(str(v.get(field) or '') if isinstance(v, dict) else str(v or '')
+                          for v, field in ((row.get('gigamidi'), 'styles'), (row.get('midicaps'), 'genre'),
+                                           (row.get('xmidi'), None)))
+        if text.strip(' ;'):
+            named[int(row['file'])] = text
     if a.classes_from:
-        classes = json.loads(Path(a.classes_from).read_text())['genre']
+        prev = json.loads(Path(a.classes_from).read_text())
+        classes = prev['genre']
+        a.tau = prev.get('key_tau', a.tau)  # the same key-vector shape as the tables the classes come from
     else:
         counts = Counter(genre_of.values())
         classes = sorted(g for g, c in counts.items() if c >= a.min_files)
@@ -76,6 +93,12 @@ def main():
     for i, g in genre_of.items():
         if g in classes:
             genre[i, classes.index(g)] = 1.0
+    if named:
+        from musicar.text.table_head import parse_genres
+        for i, text in named.items():
+            gs = parse_genres(text, classes)
+            if gs and not genre[i].any():
+                genre[i, [classes.index(g) for g in gs]] = 1.0 / len(gs)
 
     key, best = key_probabilities(store, a.tau)
     np.savez(lab / f'{name}.tables.npz', genre=genre.astype(np.float16), key=key.astype(np.float16))
