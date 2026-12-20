@@ -71,6 +71,9 @@ def main():
     model.pad_multiple = 0
     cfg = model.config
     assert cfg.text_prefix, 'a T2 caption model (text_prefix) is needed'
+    if cfg.block_size < a.notes:  # e.g. a caption-phase checkpoint saved at block 512 (RoPE: nothing depends on it)
+        assert cfg.pos_emb == 'rope', f'learned positions stop at block_size {cfg.block_size}'
+        cfg.block_size = a.notes
     ds = NoteWindowDataset(a.store, root_dir='.', split='validation', block_size=a.notes, eval_stride=a.notes,
                            programs=bool(cfg.n_programs), special_tokens=True, pad_short=True, captions='data/labels')
     # windows at a piece start, of files long enough to fill the window, spread over the files
