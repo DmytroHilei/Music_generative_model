@@ -78,8 +78,10 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
              cfg_linear=False, min_p=None, on_notes=None, notes_every=16, hold=None, hold_at=None,
              stop_at_end=False, top_p_heads=None, runaway_nps=None, tempo_bpm=None, tempo_lock=0.0, tempo_notes=64,
              tempo_div=4, tempo_beat=0.0, push_programs=None, program_push=0.0, push_notes=128, push_until=4,
-             push_from=0, first_gap=None, max_gap=None, guard_gap=1.0):
+             push_from=0, first_gap=None, max_gap=None, guard_gap=1.0, tab=None):
     """
+    tab (n_tab models, pilot A4): (B, n_tab) attribute vector of each row (e.g. a requested key), added at every
+    position as in training; None = every attribute unknown. Plain sampling only (no guidance).
     Batched sampling (B rows, same prompt length) with a preallocated KV cache: each new note costs one position
     through the model, not a full re-run. On CUDA the one-note transformer step is captured once as a CUDA graph
     and replayed (cuda_graph=True), which removes the per-kernel launch cost that dominates small-batch decode.
@@ -513,7 +515,7 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             pos = torch.tensor([0] + [p - a for p, _ in later], device=device).expand(B, -1)
             kw['sections'] = (torch.stack([sec_vec(k) for k in ks], 1), pos)
             extra[0] = model.config.section_slots * len(ks) if prefix_sec else 0
-        return model.encode(*window, style=style, program=prog, cache=cache, cond=cond, text=text,
+        return model.encode(*window, style=style, program=prog, cache=cache, cond=cond, text=text, tab=tab,
                             **kw)[:, [-1], :], w
 
     # the one-note step: static inputs -> static output, optionally captured as a CUDA graph
@@ -534,12 +536,12 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         stream.wait_stream(torch.cuda.current_stream())
         with torch.cuda.stream(stream):  # warm-up outside the graph (allocator, kernel selection)
             for _ in range(2):
-                model.encode(*step_in, style=step_style, program=step_prog, cache=cache, cond=cond, text=text,
+                model.encode(*step_in, style=step_style, program=step_prog, cache=cache, cond=cond, text=text, tab=tab,
                              sections=step_sec, remain=step_remain)
         torch.cuda.current_stream().wait_stream(stream)
         graph = torch.cuda.CUDAGraph()
         with torch.cuda.graph(graph):
-            step_out = model.encode(*step_in, style=step_style, program=step_prog, cache=cache, cond=cond, text=text,
+            step_out = model.encode(*step_in, style=step_style, program=step_prog, cache=cache, cond=cond, text=text, tab=tab,
                                     sections=step_sec, remain=step_remain)
         # the warm-up and capture wrote junk into slot 0; prefill below overwrites every slot it uses
 
@@ -560,7 +562,7 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         if graph is not None:
             graph.replay()
             return step_out
-        return model.encode(*step_in, style=step_style, program=step_prog, cache=cache, cond=cond, text=text,
+        return model.encode(*step_in, style=step_style, program=step_prog, cache=cache, cond=cond, text=text, tab=tab,
                             sections=step_sec, remain=step_remain)
 
     if hold is not None and n0 >= hold_at:  # the prompt covers the first section already
