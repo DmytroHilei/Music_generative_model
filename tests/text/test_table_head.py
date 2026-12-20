@@ -95,5 +95,51 @@ def test_save_load():
     assert all(torch.equal(a[k], b[k]) for k in a)
 
 
+class FakeEncoder:
+    """encode(texts) -> fixed unit vectors per text (no transformers download in the unit tests)."""
+    dim = 16
+
+    def encode(self, texts, tokens=False, max_length=None):
+        out = []
+        for t in texts:
+            g = torch.Generator().manual_seed(sum(map(ord, t)))
+            v = torch.randn(self.dim, generator=g)
+            out.append(v / v.norm())
+        return torch.stack(out)
+
+
+def test_generation_fills_tables_from_the_caption():
+    """A checkpoint with tables + the head next to it: generate.py's engine turns --text into the table vector by
+    itself (no option), passes it to generate(); without --text the tables stay unknown (None)."""
+    import musicar.text.encoder as encoder_module
+    from musicar.data.loader import BOS_PITCH
+    from musicar.generation import piece
+    from musicar.text.table_head import attach
+    from helpers import tiny
+    n_genre = len(ARIA_GENRES)
+    with tempfile.TemporaryDirectory() as d:
+        m = tiny(pitch_size=BOS_PITCH + 2, n_tab=n_genre + 24)
+        args = {k: v for k, v in vars(m.config).items() if k != 'dropout'}
+        torch.save(dict(model=m.state_dict(), model_args=args, iter_num=0), Path(d) / 'ckpt.pt')
+        head = CaptionTableHead(dim=16, hidden=8).eval()
+        with torch.no_grad():
+            head.key_present.bias.fill_(10.0)
+            head.genre_present.bias.fill_(-10.0)
+        attach(head, d, ['genre', 'key'], [n_genre, 24])
+        seen, original, original_enc = [], piece.generate, encoder_module.get_encoder
+        piece.generate = lambda *a, **kw: seen.append(kw.get('tab')) or original(*a, **kw)
+        encoder_module.get_encoder = lambda *a, **kw: FakeEncoder()
+        try:
+            gen = piece.Generator(str(Path(d) / 'ckpt.pt'), device='cpu')
+            assert gen.table_head is not None
+            gen.run(piece.settings(text='a jazz piece in D major', max_new_tokens=8, num_samples=2, seed=1))
+            gen.run(piece.settings(max_new_tokens=8, num_samples=2, seed=1))
+        finally:
+            piece.generate, encoder_module.get_encoder = original, original_enc
+        tab, none = seen
+        assert tab.shape == (1, n_genre + 24) and none is None
+        assert not tab[0, :n_genre].any() and torch.isclose(tab[0, n_genre:].sum(), torch.tensor(1.0))
+
+
 if __name__ == '__main__':
     run(globals())

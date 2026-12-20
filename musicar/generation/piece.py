@@ -432,6 +432,14 @@ class Generator:
         self.checkpoint = resolve_checkpoint(checkpoint)
         print(f"Checkpoint: {self.checkpoint} (iter {self.iter}), "
               f"device {self.device}, {str(self.dtype).replace('torch.', '')}")
+        # per-file attribute tables (MusicConfig.n_tab): their values come from --text through the caption -> table
+        # head saved next to the checkpoint (musicar.text.table_head.HEAD_FILE); without one they stay 'unknown'
+        self.table_head = None
+        if getattr(self.config, 'n_tab', 0):
+            from musicar.text.table_head import HEAD_FILE, for_checkpoint
+            self.table_head = for_checkpoint(self.checkpoint, self.config.n_tab)
+            if self.table_head is None:
+                print(f"Tables: no {HEAD_FILE} next to the checkpoint, so the tables stay 'unknown'")
 
     def run(self, args, progress=None, on_notes=None):
         """All --num-samples x --best-of candidates as Pieces, best first (generation order without --text and
@@ -471,8 +479,9 @@ class Generator:
                      f"all but {instrument_names(set(range(129)) - set(allowed))}"))
             if not config.n_programs and 0 not in args.caption_allowed:
                 raise GenerationError("this checkpoint plays piano only: it can't follow the caption's instruments")
-        text = caption_input(self.model, args, device)
+        text = caption_input(self.model, args, device, tables=self.table_head is not None)
         text_neg = negative_input(self.model, args, device) if text is not None else None
+        tab = table_input(self.table_head, args.text, device)
         steer = steering(args)
         if 'tempo_bpm' in steer:
             print(f"Tempo lock: {steer['tempo_bpm']:g} bpm in 16ths, strength {args.tempo_lock:g}, beat "
@@ -495,16 +504,19 @@ class Generator:
                 first * args.max_new_tokens + n * n_rows, total, f'rows {first + 1}..{first + n_rows} of {n_cand} on '
                                                                 f'{device}')
             res = generate_batch(self.model, config, args, pieces, args.seed + k, n_rows, device, step, text, first,
-                                 on_notes, text_neg=text_neg)
+                                 on_notes, text_neg=text_neg, tab=tab)
             cands += [(res, r) for r in range(n_rows)]
         order, scores = rank(cands, args, wants)
         return [finish_row(*cands[c], c, scores[c] if scores else None, args) for c in order]
 
 
-def caption_input(model, args, device):
+def caption_input(model, args, device, tables=False):
     """--text as the model's input (caption vector / token states), or None: no --text, or a checkpoint without text
-    input whose caption only picks the openings (--retrieve) or ranks the candidates (--best-of)."""
+    input whose caption only picks the openings (--retrieve) or ranks the candidates (--best-of), or only sets its
+    attribute tables (tables=True: a caption -> table head next to the checkpoint)."""
     config = model.config
+    if args.text and not config.text_dim and tables:
+        return None
     if args.text and not config.text_dim and (args.retrieve or args.best_of > 1 or args.caption_allowed is not None):
         print("Caption: this checkpoint has no text input; --text only "
               + ("picks the openings" if args.retrieve else "ranks the candidates" if args.best_of > 1
@@ -656,7 +668,7 @@ def _prompt_rows(config, args, pieces, seed, n_rows, device, first=0):
 
 
 def generate_batch(model, config, args, pieces, seed, n_rows, device, progress=None, text=None, first=0,
-                   on_notes=None, text_neg=None):
+                   on_notes=None, text_neg=None, tab=None):
     """One batch of n_rows rows: dict(streams = (pitch, velocity, duration, delta_time, programs) on the CPU, prompt
     included; labels = the prompt of each row; n_prompt = prompt notes left out of the saved MIDI; seed; length = the
     length the rows were given: --length-seconds, or one per row with --length-after-prompt)."""
@@ -740,6 +752,7 @@ def generate_batch(model, config, args, pieces, seed, n_rows, device, progress=N
             cond=cond,
             text=text,
             text_neg=text_neg,
+            tab=tab,
             **steering(args),
             cfg_scale=args.cfg_scale,
             cfg_notes=args.cfg_notes, cfg_end=args.cfg_end, cfg_linear=args.cfg_linear, min_p=args.min_p,
@@ -787,6 +800,19 @@ def negative_input(model, args, device):
         return None
     print(f"Negative caption: {neg}")
     return text_vector(model, neg, device)
+
+
+def table_input(table_head, prompt, device):
+    """The (1, n_tab) table vector of --text through the checkpoint's caption -> table head (Generator.table_head);
+    None (every table 'unknown') without a head or a caption."""
+    if table_head is None or not prompt:
+        return None
+    from musicar.text.encoder import get_encoder
+    from musicar.text.table_head import describe, table_from_captions
+    head, names, widths = table_head
+    tab = table_from_captions(head, get_encoder(head.encoder_name), [prompt], names, widths)
+    print(f"Tables from the caption: {describe(tab[0], names, widths, head.genres)}")
+    return tab.to(device)
 
 
 def text_vector(model, prompt, device):

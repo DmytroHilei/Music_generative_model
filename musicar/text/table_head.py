@@ -191,3 +191,50 @@ def table_from_captions(head, encoder, captions, names, widths, threshold=0.5):
     """Table vectors (B, sum(widths)) for a list of captions: the model's table input, no numbers by hand."""
     vec = encoder.encode(list(captions))
     return head.table(vec.to(next(head.parameters()).device), names, widths, threshold)
+
+
+# the head of a checkpoint with tables lives next to it, with the model's table layout: generation finds it there,
+# so a caption is all a user gives (tools/caption_head/attach.py writes it)
+HEAD_FILE = 'caption_table_head.pt'
+
+
+def attach(head, checkpoint_dir, names, widths):
+    """Save `head` next to a checkpoint as HEAD_FILE, with the model's table layout (its --table_names and their
+    widths, in order)."""
+    from pathlib import Path
+    path = Path(checkpoint_dir) / HEAD_FILE
+    head.save(path, layout=[[n, int(w)] for n, w in zip(names, widths)])
+    return path
+
+
+def for_checkpoint(checkpoint_file, n_tab):
+    """(head, names, widths) saved next to a checkpoint file, or None when there is none; the layout must add up to
+    the model's n_tab."""
+    from pathlib import Path
+    path = Path(checkpoint_file).parent / HEAD_FILE
+    if not path.exists():
+        return None
+    ck = torch.load(path, map_location='cpu', weights_only=False)
+    head = CaptionTableHead(**ck['config'])
+    head.load_state_dict(ck['state'])
+    names, widths = [n for n, _ in ck['layout']], [w for _, w in ck['layout']]
+    assert sum(widths) == n_tab, f'{path}: layout {ck["layout"]} does not add up to the model\'s {n_tab} numbers'
+    return head.eval(), names, widths
+
+
+def describe(table, names, widths, genres):
+    """One line: what a table vector (n_tab,) says, e.g. 'key D major (0.90), genre jazz (1.00)'; blocks at zero are
+    'unknown'."""
+    out, s = [], 0
+    for name, w in zip(names, widths):
+        v = table[s:s + w]
+        s += w
+        if not float(v.sum()):
+            out.append(f'{name} unknown')
+        elif name == 'key':
+            out.append(f'key {KEY_NAMES[int(v.argmax())]} ({float(v.max()):.2f})')
+        elif name == 'genre' and len(genres) == w:
+            out.append(f'genre {genres[int(v.argmax())]} ({float(v.max()):.2f})')
+        else:
+            out.append(f'{name} set')
+    return ', '.join(out)
