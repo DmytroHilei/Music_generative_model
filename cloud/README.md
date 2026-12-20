@@ -195,14 +195,17 @@ checked), the tables are built on the instance.
 | 3 | laptop | `cloud/run/f1_ship.sh secrets -p PORT root@HOST` (HF token, wandb key, AUTO_STOP=1) | seconds |
 | 4 | laptop, main checkout | `F1_WEIGHTS=hub cloud/run/enc_ship.sh -p PORT root@HOST` (MidiCaps eval files + `results/caption_head/head.pt`) | uplink |
 | 5 | instance | `cd music && DATA_STORES=gigamidi_train,aria_train,gigamidi_clean_validation,aria_validation,gigamidi_heldout_validation bash cloud/setup/setup_instance.sh` | 20-55 min |
-| 6 | instance | `mkdir -p logs && setsid nohup bash cloud/run/r0_caption.sh > logs/r0.log 2>&1 < /dev/null &` | ~10 h |
-| 7 | laptop | `hf download <user>/r0-results --local-dir results/r0`, then destroy the instance | |
+| 6 | instance | `mkdir -p logs && PRICE=<offer $/h> setsid nohup bash cloud/run/r0_caption.sh > logs/r0.log 2>&1 < /dev/null &` | ~10 h |
+| 7 | instance | `bash cloud/run/r0_caption.sh watch` (dashboard; Ctrl-C leaves the run alone) | |
+| 8 | laptop | `hf download <user>/r0-results --local-dir results/r0`, then destroy the instance | |
 
 Time per arm from the 2026-12-09 / 10 encoder runs on a 5090: 1,200 it ~40 min (3,600 it took 2 h), the evals ~1 h 40
 (the 200 MidiCaps generations ~1 h 30 of it; `H2H_PROMPTS=100` halves that), so ~2 h 20 per arm, plus ~30 min once
-(F1 pull, adapter distillation ~10 min, tables, the micro-batch probe). Progress: `tail -f logs/r0.log`,
-`cat results/r0/steps.log`; results go to `<user>/r0-results` after every arm, and with `AUTO_STOP=1` the instance
-stops at the end. Starting the script again skips the training of arms whose weights and last step exist (their evals
+(F1 pull, adapter distillation ~10 min, tables, the micro-batch probe). Progress: the dashboard (`status` once,
+`watch [secs]` refreshing: per arm the state, training percent and time left, the last training eval's CE / text /
+early / table gains, then the eval numbers as they arrive; GPU, disk, time and cost left), also written every minute to
+`results/r0/dashboard.txt` and uploaded with the results; details in `logs/r0.log` and `results/r0/steps.log`. Results
+go to `<user>/r0-results` after every arm, and with `AUTO_STOP=1` the instance stops at the end. Starting the script again skips the training of arms whose weights and last step exist (their evals
 run again).
 
 ## Files

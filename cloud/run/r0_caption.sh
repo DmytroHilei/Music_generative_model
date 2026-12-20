@@ -24,10 +24,15 @@
 #   c6    + hypothesis open_cf (counterfactual hinge on the first 128 notes): not runnable with trained encoder layers
 #         (train.py refuses hypotheses there); needs eager encoding in that path first
 #   cw    the winners: WIN_EXTRA (train.py options) and WIN_LAYERS (encoder layers trained, default 2)
-# env: ARMS, ITERS (1200), H2H_PROMPTS (200), MICRO, OUT (results/r0), RUN (r0), AUTO_STOP=1, LORA_RANK (16).
+# env: ARMS, ITERS (1200), H2H_PROMPTS (200), MICRO, OUT (results/r0), RUN (r0), AUTO_STOP=1, LORA_RANK (16),
+# PRICE (USD per hour of the instance: the dashboard's cost line).
+# Dashboard (another SSH session; the run itself also writes it to $OUT/dashboard.txt every minute, and uploads it):
+#   bash cloud/run/r0_caption.sh status          # once
+#   bash cloud/run/r0_caption.sh watch [secs]    # refreshes every secs (default 30) until Ctrl-C
 set -uo pipefail
 cd "$(dirname "$0")/../.."
-PY=.venv/bin/python
+MODE=${1:-run}
+PY=${R0_PY:-.venv/bin/python}
 OUT=${OUT:-results/r0}
 RUN=${RUN:-r0}
 mkdir -p $OUT logs
@@ -42,7 +47,104 @@ INIT=checkpoints/f1_clamp3/model_bf16.pt
 TABLES="--tables=data/labels --table_names=genre,key"
 step() { echo "=== [r0 $(date +%T)] $*" | tee -a $OUT/steps.log; }
 ended() { echo "    exit $1 $(date +%T)" | tee -a $OUT/steps.log; }
-upload() { $PY cloud/sync/ckpt.py results --run $RUN --post-run-dir $OUT >> $OUT/upload.log 2>&1; }
+upload() { snap; $PY cloud/sync/ckpt.py results --run $RUN --post-run-dir $OUT >> $OUT/upload.log 2>&1; }
+mark() { echo "$2 $(date +%s)" >> $OUT/$1/state; }  # an arm's state lines: <state> <epoch>, the last one is current
+
+# ---- dashboard -------------------------------------------------------------------------------------------------------
+hm() { local s=$(( $1 > 0 ? $1 : 0 )); printf '%dh%02d' $((s / 3600)) $((s % 3600 / 60)); }
+num() { grep -oE "$1 [+-]?[0-9.]+" | head -1 | awk '{print $NF}'; }  # stdin: a log line; $1: the label before it
+cell() { local f=$1 a=$2 col=$3; grep -E "^\| $a \|" "$f" 2>/dev/null | head -1 | awk -F'|' -v c=$col '{split($c, v, " "); print v[1]}'; }
+dashboard() {
+    local now arms started price pid run_state a d st ts last prog n tot t0 cur_start=0 avg sum=0 n_done=0 pending=0 left
+    now=$(date +%s)
+    arms=$(cat $OUT/arms 2>/dev/null || echo "$ARMS")
+    started=$(cat $OUT/started 2>/dev/null || echo $now)
+    price=${PRICE:-$(cat $OUT/price 2>/dev/null)}
+    pid=$(cat $OUT/runner.pid 2>/dev/null)
+    if [ -e $OUT/DONE ]; then run_state=finished
+    elif [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then run_state=running
+    else run_state="NOT RUNNING"; fi
+    printf 'R0 caption arms | %s | runner %s | started %s, %s ago' "$(date +%H:%M)" "$run_state" \
+        "$(date -d @$started +'%a %H:%M')" "$(hm $((now - started)))"
+    [ -n "$price" ] && awk -v p="$price" -v s=$((now - started)) 'BEGIN { printf " | $%.2f so far at $%s/h", p * s / 3600, p }'
+    echo
+    if command -v nvidia-smi > /dev/null; then
+        nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,power.draw --format=csv,noheader,nounits \
+            | head -1 | awk -F', *' '{ printf "GPU %s%% | %.1f / %.1f GB | %.0f W", $1, $2 / 1024, $3 / 1024, $4 }'
+    else
+        printf 'GPU: no nvidia-smi'
+    fi
+    printf ' | disk %s free' "$(df -h --output=avail . | tail -1 | tr -d ' ')"
+    grep -oE 'micro [0-9]+ x [0-9]+' $OUT/steps.log 2>/dev/null | tail -1 | sed 's/^/ | /' | tr -d '\n'
+    echo
+    echo "last step: $(grep '^=== ' $OUT/steps.log 2>/dev/null | tail -1 | sed 's/^=== \[r0 //; s/\]//' | cut -c1-110)"
+    echo
+    printf '%-4s %-19s %7s %8s %8s %8s %7s %8s %7s %6s %6s %6s\n' arm state 'CE val' 'txt gain' 'early' 'tab gain' \
+        'CE 2048' 'gain 0-31' 'KL 0-32' 'F cfg2' 'MC CK' 'MC match'
+    for a in $arms; do
+        d=$OUT/$a; st=pending; ts=$now
+        [ -s $d/state ] && read -r st ts < <(tail -1 $d/state)
+        last=$(tr '\r' '\n' 2>/dev/null < $d/train.log | grep -E '^step [0-9]+:' | tail -1)
+        case $st in
+            done)
+                t0=$(awk '$1 == "training" { t = $2 } END { print t }' $d/state)
+                [ -n "$t0" ] && { sum=$((sum + ts - t0)); n_done=$((n_done + 1)); } ;;
+            pending) pending=$((pending + 1)) ;;
+            skipped|failed) ;;
+            *)
+                cur_start=$(awk '$1 == "training" { t = $2 } END { print t }' $d/state); cur_start=${cur_start:-$ts}
+                if [ "$st" = training ]; then
+                    prog=$(tr '\r' '\n' 2>/dev/null < $d/train.log | grep -oE '[0-9]+/[0-9]+ \[[0-9:]+<[0-9:?]+' | tail -1)
+                    if [ -n "$prog" ]; then
+                        n=${prog%%/*}; tot=${prog#*/}; tot=${tot%% *}
+                        st="train $((100 * n / tot))% -${prog#*<}"
+                    fi
+                fi
+                [ "$run_state" = running ] || st="stopped: $st" ;;
+        esac
+        printf '%-4s %-19s %7s %8s %8s %8s %7s %8s %7s %6s %6s %6s\n' "$a" "${st:0:19}" \
+            "$(num 'heldout_labeled CE' <<< "$last")" "$(num 'text gain' <<< "$last")" \
+            "$(grep -oE '\| early [+-][0-9.]+' <<< "$last" | head -1 | awk '{print $NF}')" "$(num 'tab gain' <<< "$last")" \
+            "$(tr '\r' '\n' 2>/dev/null < $d/eval2048.log | grep -E '^step 0:' | num 'heldout_labeled CE')" \
+            "$(grep -E '^ *0-31 ' $d/opening_gain.txt 2>/dev/null | awk -F'|' '{ gsub(/ /, "", $3); print $3 }')" \
+            "$(grep -E '^KL own' $d/slot_distance.txt 2>/dev/null | sed 's/^KL own || other caption *//' \
+                | awk -F'|' '{ gsub(/ /, "", $1); print $1 }')" \
+            "$(grep -E "^\| r0_$a \| cfg2 " $OUT/text_eval/summary.md 2>/dev/null | awk -F'|' '{ gsub(/ /, "", $5); print $5 }')" \
+            "$(cell $OUT/scores_first$H2H.md r0_$a 6)" "$(cell $OUT/scores_first$H2H.md r0_$a 11)"
+    done
+    for a in f1 midi_llm; do
+        [ -n "$(cell $OUT/scores_first$H2H.md $a 6)" ] && printf '%-4s %-19s %71s %6s %6s\n' ref "$a (MidiCaps)" '' \
+            "$(cell $OUT/scores_first$H2H.md $a 6)" "$(cell $OUT/scores_first$H2H.md $a 11)"
+    done
+    avg=$(( n_done > 0 ? sum / n_done : 8400 ))  # 2 h 20 per arm until one has finished
+    left=$(( pending * avg + (cur_start > 0 ? (avg - (now - cur_start) > 0 ? avg - (now - cur_start) : 0) : 0) ))
+    echo
+    if [ "$run_state" = finished ]; then
+        echo "all arms finished: hf download <user>/$RUN-results --local-dir $OUT, then destroy the instance"
+    elif [ "$run_state" != running ]; then
+        echo "the runner is not running (tail logs/r0.log); the launch command again continues (trained arms are kept)"
+    else
+        printf 'left: ~%s (%s pending, %s per arm%s), done ~%s' "$(hm $left)" $pending "$(hm $avg)" \
+            "$([ $n_done = 0 ] && echo ' estimated')" "$(date -d @$((now + left)) +'%a %H:%M')"
+        [ -n "$price" ] && awk -v p="$price" -v s=$((now - started + left)) 'BEGIN { printf " | total ~$%.2f", p * s / 3600 }'
+        echo
+    fi
+    echo "columns: val CE / text, early (first 128 notes), table gains of the last training eval | held-out CE at"
+    echo "block 2048 | text gain at notes 0-31 | caption KL at notes 0-32 | text_eval F at cfg 2 | MidiCaps key / caption match"
+}
+snap() { dashboard > $OUT/dashboard.tmp 2>&1; mv -f $OUT/dashboard.tmp $OUT/dashboard.txt; }
+
+case $MODE in
+    status) dashboard; exit 0 ;;
+    watch) while :; do clear; dashboard; sleep "${2:-30}"; done ;;
+    run) ;;
+    *) sed -n '/^# Dashboard/,/^#   bash.*watch/p' "$0"; exit 1 ;;
+esac
+echo $$ > $OUT/runner.pid
+[ -s $OUT/started ] || date +%s > $OUT/started
+echo "$ARMS" > $OUT/arms
+[ -n "${PRICE:-}" ] && echo "$PRICE" > $OUT/price
+( while kill -0 $$ 2>/dev/null; do snap; sleep 60; done ) &
 
 spec() {  # arm -> LAYERS EXTRA EVAL_EXTRA
     LAYERS=2; EXTRA="--aug_transpose=-5,5"; EVAL_EXTRA=""
@@ -63,7 +165,7 @@ spec() {  # arm -> LAYERS EXTRA EVAL_EXTRA
     return 0
 }
 
-F1_SHA=984480006c80d1a18c1d7024d2c13251c8d86e334ae42d7558f8f0d4560c9f79  # the long run's end: f1-ckpt-a, iter 31098
+F1_SHA=${F1_SHA:-984480006c80d1a18c1d7024d2c13251c8d86e334ae42d7558f8f0d4560c9f79}  # long run's end: f1-ckpt-a, it 31098
 if [ ! -s $F1 ]; then
     step "the long run's weights from the Hub -> $F1"
     $PY cloud/sync/ckpt.py pull --run f1 --out-dir checkpoints/f1 >> $OUT/pull.log 2>&1
@@ -114,11 +216,12 @@ step "micro $MICRO x $((128 / MICRO)) (${HEAVY:-c0}: $(tr '\r' '\n' 2>/dev/null 
 
 # 2. per arm: the phase, then its evals
 for a in $ARMS; do
-    spec $a || { step "$a skipped"; continue; }
+    spec $a || { step "$a skipped"; mkdir -p $OUT/$a; mark $a skipped; continue; }
     D=checkpoints/r0_$a
     mkdir -p $OUT/$a
     if [ ! -s $D/model_bf16.pt ] || ! grep -q "^step $((ITERS - 1)):" $OUT/$a/steps.txt 2>/dev/null; then
         rm -rf $D
+        mark $a training
         step "$a: encoder top $LAYERS, $ITERS it from $INIT, $EXTRA"
         # shellcheck disable=SC2086
         $PY train.py config/f1/f1.py config/f1/f1_cap.py config/f1/f1_enc.py --init_ckpt=$INIT --text_encoder=clamp3 \
@@ -129,13 +232,14 @@ for a in $ARMS; do
         tr '\r' '\n' < $OUT/$a/train.log | grep -E "^step [0-9]+:" | cut -c1-600 > $OUT/$a/steps.txt
         cut -c1-300 $OUT/$a/steps.txt | sed 's/^/    /' | tee -a $OUT/steps.log
     fi
-    [ -s $D/model_bf16.pt ] || { step "$a: no weights, evals skipped"; upload; continue; }
+    [ -s $D/model_bf16.pt ] || { step "$a: no weights, evals skipped"; mark $a failed; upload; continue; }
     ln -f $D/model_bf16.pt $OUT/$a/model_bf16.pt
     if [ -n "$EVAL_EXTRA" ] && [ -s results/caption_head/head.pt ]; then
         $PY tools/caption_head/attach.py $D --head results/caption_head/head.pt \
             --tables data/labels/gigamidi_train.tables.npz --table-names genre,key >> $OUT/$a/attach.log 2>&1
     fi
 
+    mark $a eval2048
     step "$a: held-out CE at block 2048"
     # shellcheck disable=SC2086
     $PY train.py config/f1/f1.py --init_ckpt=$D/model_bf16.pt --text_encoder=clamp3 --eval_only=True --batch_size=8 \
@@ -144,11 +248,13 @@ for a in $ARMS; do
     ended $?
     tr '\r' '\n' < $OUT/$a/eval2048.log | grep -E "^step 0:" | cut -c1-300 | sed 's/^/    /' | tee -a $OUT/steps.log
 
+    mark $a opening_gain
     step "$a: text gain per position after BOS"
     $PY eval/probes/opening_gain.py $D --windows 200 --device cuda > $OUT/$a/opening_gain.txt 2>&1
     ended $?
     grep -E "^ *0-31 " $OUT/$a/opening_gain.txt | sed 's/^/    0-31: /' | tee -a $OUT/steps.log
 
+    mark $a slot_distance
     step "$a: caption-slot attention and influence by distance"
     $PY eval/probes/slot_distance.py $D --device cuda --windows 16 --notes 2048 --name r0_$a \
         > $OUT/$a/slot_distance.txt 2>&1
@@ -156,10 +262,12 @@ for a in $ARMS; do
     cp results/probes/slot_distance_r0_$a.json $OUT/$a/ 2>/dev/null
     grep -E "^slot attention, own|^KL own" $OUT/$a/slot_distance.txt | sed 's/^/    /' | tee -a $OUT/steps.log
 
+    mark $a text_eval
     step "$a: text_eval cfg 1 / 2"
     $PY eval/compare/text_eval.py --checkpoints $D --cfg 1,2 --out $OUT/text_eval > $OUT/$a/text_eval.log 2>&1
     ended $?
 
+    mark $a midicaps
     step "$a: MidiCaps test captions, first $H2H"
     $PY eval/compare/head2head.py ours --system f1 --task midicaps --name r0_$a --prompts $H2H \
         --set checkpoint=$D > $OUT/$a/midicaps_gen.log 2>&1
@@ -169,10 +277,14 @@ for a in $ARMS; do
     mkdir -p $OUT/midicaps && cp -r results/head2head/midicaps/r0_$a $OUT/midicaps/ 2>/dev/null
     grep -E "^\| (r0_$a|f1|midi_llm) \|" $OUT/scores_first$H2H.md 2>/dev/null | head -3 | cut -c1-250 \
         | sed 's/^/    /' | tee -a $OUT/steps.log
+    mark $a done
     upload
 done
 
 step "done"
 touch $OUT/DONE
 upload
-[ "${AUTO_STOP:-0}" = 1 ] && $PY cloud/sync/ckpt.py results --run $RUN --auto-stop >> $OUT/upload.log 2>&1
+if [ "${AUTO_STOP:-0}" = 1 ]; then
+    $PY cloud/sync/ckpt.py results --run $RUN --auto-stop >> $OUT/upload.log 2>&1
+fi
+exit 0
