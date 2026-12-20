@@ -61,7 +61,8 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--store', required=True)
     p.add_argument('--labels', default='data/labels')
-    p.add_argument('--classes-from', default=None, help='a <store>.tables.json whose genre class list to reuse')
+    p.add_argument('--classes-from', default=None, help="a <store>.tables.json whose genre class list (and key tau) "
+                   "to reuse, or 'aria' = table_head.ARIA_GENRES with tau 0.09 (the head's layout)")
     p.add_argument('--min-files', type=int, default=500)
     p.add_argument('--tau', type=float, default=0.05)
     a = p.parse_args()
@@ -82,7 +83,10 @@ def main():
                                            (row.get('xmidi'), None)))
         if text.strip(' ;'):
             named[int(row['file'])] = text
-    if a.classes_from:
+    if a.classes_from == 'aria':  # the 10 Aria classes of the piano pilots and the caption -> table head, tau 0.09
+        from musicar.text.table_head import ARIA_GENRES
+        classes, a.tau = list(ARIA_GENRES), 0.09
+    elif a.classes_from:
         prev = json.loads(Path(a.classes_from).read_text())
         classes = prev['genre']
         a.tau = prev.get('key_tau', a.tau)  # the same key-vector shape as the tables the classes come from

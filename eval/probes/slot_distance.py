@@ -63,10 +63,11 @@ def main():
     p.add_argument('--notes', type=int, default=2048)
     p.add_argument('--threads', type=int, default=12)
     p.add_argument('--name', default=None)
+    p.add_argument('--device', default='cpu')
     a = p.parse_args()
     global REC
     torch.set_num_threads(a.threads)
-    model, it = load_model(a.checkpoint)
+    model, it = load_model(a.checkpoint, device=a.device)
     model.pad_multiple = 0
     cfg = model.config
     assert cfg.text_prefix, 'a T2 caption model (text_prefix) is needed'
@@ -79,7 +80,7 @@ def main():
     (X, extra), Y = collate_windows([ds[i] for i in idx], extra_names=names)
     caps = list(extra['text'])
     other = caps[len(caps) // 2:] + caps[:len(caps) // 2]
-    enc = model_encoder(model, 'cpu')
+    enc = model_encoder(model, a.device)
     print(f'{a.checkpoint} (it {it}): {len(idx)} windows of {a.notes} notes from BOS, '
           f'{sum(bool(c) for c in caps)} with a caption; e.g. "{next(c for c in caps if c)[:90]}"', flush=True)
     k = cfg.text_prefix
@@ -91,9 +92,9 @@ def main():
     for w in range(len(idx)):
         if not caps[w]:
             continue
-        streams = tuple(s[w:w + 1] for s in X)
-        prog = extra['program'][w:w + 1] if cfg.n_programs else None
-        tgt = dict(zip(tgt_names, (t[w:w + 1] for t in Y)))
+        streams = tuple(s[w:w + 1].to(a.device) for s in X)
+        prog = extra['program'][w:w + 1].to(a.device) if cfg.n_programs else None
+        tgt = dict(zip(tgt_names, (t[w:w + 1].to(a.device) for t in Y)))
         logits = {}
         for cond, text in (('own', caps[w]), ('other', other[w]), ('null', None)):
             states = enc.encode([text], tokens=True) if text else None
@@ -104,13 +105,13 @@ def main():
                     logits[cond] = {n: v.float().log_softmax(-1) for n, v in model.cascade(h, tgt).items()}
             mean = torch.stack([m for m, _ in REC['layers']])          # (layers, n)
             top = torch.stack([t for _, t in REC['layers']])
-            att[cond].append((mean.numpy(), top.numpy()))
+            att[cond].append((mean.cpu().numpy(), top.cpu().numpy()))
             REC = None
         d = sum((logits['own'][n].exp() * (logits['own'][n] - logits['other'][n])).sum(-1)[0] for n in tgt_names)
         ce = {c: sum(-logits[c][n][0].gather(-1, tgt[n][0].clamp(min=0)[:, None])[:, 0] * (tgt[n][0] >= 0)
                      for n in tgt_names) for c in ('own', 'other')}
-        kl.append(d.numpy())
-        gain.append((ce['other'] - ce['own']).numpy())
+        kl.append(d.cpu().numpy())
+        gain.append((ce['other'] - ce['own']).cpu().numpy())
         print(f'  window {w + 1}/{len(idx)} done', flush=True)
     gpt.F.scaled_dot_product_attention = _sdpa
 
