@@ -164,6 +164,7 @@ text_encoder = ''         # e.g. 'sentence-transformers/LaBSE'; '' = off
 captions = ''             # labels dir, e.g. 'data/labels' (musicar/text/captions.py); store sources may end in '#labeled'
 caption_dropout = 0.15    # training: share of windows with no caption (keeps the unconditional model, enables guidance)
 caption_uk = 0.3          # share of Ukrainian captions (templates + fixed MidiCaps translations), train and val
+caption_free = 0.0        # share of Haiku / Qwen free-text captions (data/captions/<store>.free.jsonl), files with one
 text_lr_mult = 1.0        # LR multiplier of the text adapter (own AdamW group, no weight decay)
 text_train_layers = 0     # > 0: train the text encoder's top layers too (+ its final norm, if any); their weights go
                           # into checkpoints as 'text_encoder_state'. 0 = frozen encoder (every run before 2026-12)
@@ -305,8 +306,9 @@ extra_names = (['program'] if n_programs else []) + (['style'] if styles else []
 data_kw = dict(root_dir=root_dir, cache_dir=cache_dir, special_tokens=special_tokens, styles=styles,
                tables=tables or None, table_names=tuple(n for n in table_names.split(',') if n) if tables else (),
                programs=n_programs > 0, pad_short=pad_short, min_notes=min_notes, captions=captions or None,
-               caption_uk=caption_uk, section_len=section_len, section_lead=section_lead, section_style=section_style,
-               section_attrs=section_attrs, section_repeat=section_repeat, remain=n_remain > 0,
+               caption_uk=caption_uk, caption_free=caption_free, section_len=section_len, section_lead=section_lead,
+               section_style=section_style, section_attrs=section_attrs, section_repeat=section_repeat,
+               remain=n_remain > 0,
                elapsed=n_remain > 0 and (n_progress > 0 or remain_jitter > 0 or remain_slack > 0),
                length_words=length_words)
 assert not section_cf_weight or section_len, 'section_cf_weight needs section captions'

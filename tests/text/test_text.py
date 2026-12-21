@@ -403,6 +403,56 @@ def test_key_follows_transposition():
         assert full > 10 and len(named) >= 8, (full, named)
 
 
+def test_free_captions(monkeypatch):
+    """data/captions/<store>.free.jsonl (Haiku / Qwen): off at free_share 0 (the same draws as without the file); at 1 a
+    file that has one always gets it, in the drawn language, untransposed; files without one draw as before."""
+    with tempfile.TemporaryDirectory() as d:
+        root = make_store(Path(d))
+        caps = root / 'captions'
+        caps.mkdir()
+        free = {f: {lang: {n: f'{lang} {n} caption of file {f}' for n in ('short', 'medium', 'long')}
+                    for lang in ('en', 'uk')} for f in (1, 4)}
+        (caps / 'toy_train.free.jsonl').write_text(''.join(json.dumps(dict(file=f, **v, by='haiku')) + '\n'
+                                                           for f, v in free.items()))
+        base = StoreCaptions('toy_train', root / 'labels', captions_dir=caps)
+        off = StoreCaptions('toy_train', root / 'labels', captions_dir=caps, free_share=0.0)
+        on = StoreCaptions('toy_train', root / 'labels', captions_dir=caps, free_share=1.0)
+        assert not off.free and sorted(on.free) == [1, 4]
+        for i in range(6):
+            for seed in range(20):
+                a, b, c = random.Random(seed), random.Random(seed), random.Random(seed)
+                assert off.caption_shifted(i, 3, a) == base.caption_shifted(i, 3, b) and a.random() == b.random()
+                text, shift = on.caption_shifted(i, 3, c)
+                if i in free:
+                    lang = text.split()[0]
+                    assert text in free[i][lang].values() and shift == 0, text
+                else:
+                    assert (text, shift) == base.caption_shifted(i, 3, random.Random(seed))
+        langs = {on.caption(1, random.Random(s)).split()[0] for s in range(50)}
+        lengths = {on.caption(4, random.Random(s)).split()[1] for s in range(50)}
+        assert langs == {'en', 'uk'} and lengths == {'short', 'medium', 'long'}
+        monkeypatch.chdir(d)  # the loader reads data/captions under the working directory
+        (Path(d) / 'data').mkdir()
+        (Path(d) / 'data' / 'captions').symlink_to(caps)
+        kw = dict(root_dir=d, split='train', block_size=32, special_tokens=True, programs=True,
+                  captions=str(root / 'labels'), cache_dir=str(root / 'cache'))
+        src = f"store:{root / 'cache' / 'toy'}"
+        aug = NoteWindowDataset(src, augment=True, caption_dropout=0.0, caption_free=1.0, **kw)
+        raw = NoteWindowDataset(src, augment=False, **kw)
+        seen = set()
+        for t in range(300):
+            i = t % len(aug)
+            random.seed(t)
+            x, _ = aug[i]
+            random.seed(t)
+            r, _ = raw[i]
+            if x[-1].endswith(('of file 1', 'of file 4')):
+                seen.add(x[-1].split()[-1])
+                notes = r[0] < 128
+                assert torch.equal(x[0][notes], r[0][notes]), 'a free caption keeps the window untransposed'
+        assert seen == {'1', '4'}, seen
+
+
 def test_caption_vocab_and_uk_rendering():
     from musicar.text import vocab as V
     from musicar.text.captions import render_uk

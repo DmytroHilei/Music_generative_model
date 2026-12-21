@@ -1,0 +1,77 @@
+"""Merge the free-text captions of the caption sets (tools/caption_pilot: results/caption_census*, Haiku / Qwen) into
+<out>/<store>.free.jsonl, the files musicar.text.captions.StoreCaptions reads with free_share > 0 (train.py
+--caption_free). One row per file: {"file": index in the store, "en": {short, medium, long}, "uk": {...}, "by":
+captioner, "set": set folder}.
+
+Join: each set's files.jsonl maps its ids to store + file (ids restart at 00000 in every set). A file with both a Haiku
+and a Qwen caption keeps the Haiku one, a file in two sets the first set's (name order). Dropped: rows with an empty
+or missing short / medium / long in either language, and files whose md5 is in the MidiCaps evaluation pool
+(results/head2head/midicaps/eligible.json: the 500 head-to-head prompts are drawn from it), so no training caption
+describes an evaluation file.
+
+    python data_prep/labels/census_captions.py --sets results/caption_census* --out data/captions
+"""
+import argparse
+import json
+from collections import Counter, defaultdict
+from pathlib import Path
+
+LANGS = ('en', 'uk')
+LENGTHS = ('short', 'medium', 'long')
+CAPTIONERS = ('haiku', 'qwen')  # preference order
+
+
+def complete(row):
+    return all(isinstance(row.get(lang), dict) and all(isinstance(row[lang].get(n), str) and row[lang][n].strip()
+                                                       for n in LENGTHS) for lang in LANGS)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('--sets', nargs='+', required=True, help='caption set folders (files.jsonl + haiku / qwen.jsonl)')
+    p.add_argument('--out', default='data/captions')
+    p.add_argument('--eligible', default='results/head2head/midicaps/eligible.json',
+                   help='MidiCaps evaluation pool (md5 list); "" = no exclusion')
+    a = p.parse_args()
+    eval_md5 = set(json.loads(Path(a.eligible).read_text())['md5']) if a.eligible else set()
+    rows = defaultdict(dict)  # store -> file -> row
+    n = Counter()
+    for d in sorted(Path(s) for s in a.sets):
+        files = {}
+        for line in (d / 'files.jsonl').read_text().splitlines():
+            r = json.loads(line)
+            files[r['id']] = r
+        for by in CAPTIONERS:
+            path = d / f'{by}.jsonl'
+            if not path.exists():
+                continue
+            for line in path.read_text().splitlines():
+                r = json.loads(line)
+                f = files.get(r['id'])
+                if f is None:
+                    n['id not in files.jsonl'] += 1
+                    continue
+                if not complete(r):
+                    n['incomplete'] += 1
+                    continue
+                if f.get('md5') and f['md5'] in eval_md5:
+                    n['MidiCaps evaluation file'] += 1
+                    continue
+                if f['file'] in rows[f['store']]:
+                    n['already captioned (kept the first)'] += 1
+                    continue
+                rows[f['store']][f['file']] = dict(file=f['file'], en={k: r['en'][k].strip() for k in LENGTHS},
+                                                   uk={k: r['uk'][k].strip() for k in LENGTHS}, by=by, set=d.name)
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    for store, by_file in sorted(rows.items()):
+        path = out / f'{store}.free.jsonl'
+        path.write_text(''.join(json.dumps(by_file[f], ensure_ascii=False) + '\n' for f in sorted(by_file)))
+        by = Counter(r['by'] for r in by_file.values())
+        print(f'{path}: {len(by_file)} files ({", ".join(f"{k} {v}" for k, v in sorted(by.items()))})')
+    for k, v in n.items():
+        print(f'dropped, {k}: {v}')
+
+
+if __name__ == '__main__':
+    main()

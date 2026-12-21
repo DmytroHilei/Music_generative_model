@@ -204,6 +204,7 @@ class NoteWindowDataset(Dataset):
         caption_dropout=0.0,
         caption_mode='true',
         caption_uk=0.3,
+        caption_free=0.0,
         section_len=0,
         section_lead=0,
         section_dropout=0.0,
@@ -275,7 +276,8 @@ class NoteWindowDataset(Dataset):
                      (musicar.text.captions.StoreCaptions of the store; '' for stores without labels), last in x.
                      caption_dropout (training): share of windows whose caption is ''. caption_mode (validation):
                      'true' = the file's own caption, 'shuffled' = another file's, 'none' = '' (for val/text_gain);
-                     validation captions are fixed per file. caption_uk: share of Ukrainian captions.
+                     validation captions are fixed per file. caption_uk: share of Ukrainian captions. caption_free:
+                     share of the files' free-text captions (data/captions/<store>.free.jsonl) where a file has one.
                      A store source may end in '#labeled' / '#unlabeled':
                      only its files with / without MidiCaps or XMIDI labels (tier 1 vs the rest)
         section_len: section captions (MusicConfig.section_len, needs captions): the virtual sequence of a file is cut
@@ -387,7 +389,8 @@ class NoteWindowDataset(Dataset):
         if captions or any(store_tiers):
             from musicar.text.captions import StoreCaptions
             self.captioners = [StoreCaptions(store.name, captions or 'data/labels', uk_share=caption_uk,
-                                             length_words=length_words) for store in self.store_dirs]
+                                             length_words=length_words, free_share=caption_free)
+                               for store in self.store_dirs]
         self.with_captions = bool(captions)
         self.caption_uk = caption_uk
         # per-file attribute tables: one float matrix per store, the named tables side by side

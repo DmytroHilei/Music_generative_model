@@ -26,8 +26,11 @@
 #   cw    the winners: WIN_EXTRA (train.py options) and WIN_LAYERS (encoder layers trained, default 2)
 #   cwl   cw for ITERS_LONG iterations (default 3600, v2's caption phase)
 #   c0s2  c0 with another seed (data order): the arm-to-arm noise floor
+#   c7    c4 + the Haiku / Qwen free-text captions (data/captions/<store>.free.jsonl from
+#         data_prep/labels/census_captions.py) at --caption_free=FREE_SHARE (0.75) where a file has one
 # env: ARMS, ITERS (1200), H2H_PROMPTS (200), MICRO, OUT (results/r0), RUN (r0), AUTO_STOP=1, LORA_RANK (16),
-# PRICE (USD per hour of the instance: the dashboard's cost line), ITERS_LONG (3600, arm cwl).
+# PRICE (USD per hour of the instance: the dashboard's cost line), ITERS_LONG (3600, arm cwl), FREE_SHARE (0.75, c7),
+# SKIP_DONE=1 (arms whose state is done are skipped, evals included: a later run with more arms in the same OUT).
 # Dashboard (another SSH session; the run itself also writes it to $OUT/dashboard.txt every minute, and uploads it):
 #   bash cloud/run/r0_caption.sh status          # once
 #   bash cloud/run/r0_caption.sh watch [secs]    # refreshes every secs (default 30) until Ctrl-C
@@ -146,6 +149,7 @@ case $MODE in
     *) sed -n '/^# Dashboard/,/^#   bash.*watch/p' "$0"; exit 1 ;;
 esac
 echo $$ > $OUT/runner.pid
+rm -f $OUT/DONE
 [ -s $OUT/started ] || date +%s > $OUT/started
 echo "$ARMS" > $OUT/arms
 [ -n "${PRICE:-}" ] && echo "$PRICE" > $OUT/price
@@ -167,6 +171,9 @@ spec() {  # arm -> LAYERS EXTRA EVAL_EXTRA
         cw)  EXTRA+=" ${WIN_EXTRA:?cw needs WIN_EXTRA}"; LAYERS=${WIN_LAYERS:-2}
              [[ $WIN_EXTRA == *--tables=* ]] && EVAL_EXTRA="$TAB_EVAL" ;;
         cwl) spec cw || return 1; AI=${ITERS_LONG:-3600} ;;
+        c7)  spec c4 || return 1
+             [ -s data/captions/gigamidi_train.free.jsonl ] || { echo "c7: no free captions"; return 1; }
+             EXTRA+=" --caption_free=${FREE_SHARE:-0.75}" ;;
         *)   echo "unknown arm $1"; return 1 ;;
     esac
     return 0
@@ -190,7 +197,7 @@ if [ ! -s $INIT ]; then
         --steps 2000 --batch 64 > $OUT/distill.log 2>&1
     ended $?
 fi
-if [[ " $ARMS " == *" c4 "* || ${WIN_EXTRA:-} == *--tables=* ]]; then
+if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || ${WIN_EXTRA:-} == *--tables=* ]]; then
     [ -s results/caption_head/head.pt ] || step "no results/caption_head/head.pt: c4's MidiCaps eval runs with unknown tables"
     # every store train.py loads with config/f1/f1.py (train, val, val2, val_extra clean: no labels -> genre unknown)
     for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation gigamidi_clean_validation; do
@@ -223,6 +230,9 @@ step "micro $MICRO x $((128 / MICRO)) (${HEAVY:-c0}: $(tr '\r' '\n' 2>/dev/null 
 
 # 2. per arm: the phase, then its evals
 for a in $ARMS; do
+    if [ "${SKIP_DONE:-0}" = 1 ] && [ "$(tail -1 $OUT/$a/state 2>/dev/null | cut -d' ' -f1)" = done ]; then
+        step "$a: done before (SKIP_DONE)"; continue
+    fi
     spec $a || { step "$a skipped"; mkdir -p $OUT/$a; mark $a skipped; continue; }
     D=checkpoints/r0_$a
     mkdir -p $OUT/$a

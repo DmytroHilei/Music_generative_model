@@ -208,6 +208,13 @@ early / table gains, then the eval numbers as they arrive; GPU, disk, time and c
 go to `<user>/r0-results` after every arm, and with `AUTO_STOP=1` the instance stops at the end. Starting the script again skips the training of arms whose weights and last step exist (their evals
 run again).
 
+Arm `c7` (c4 + the Haiku / Qwen free-text captions of the caption sets, `--caption_free`): on the laptop, main
+checkout, `python data_prep/labels/census_captions.py --sets results/caption_census* --out <dir>`, copy
+`<dir>/gigamidi_train.free.jsonl` and `aria_train.free.jsonl` to the instance's `data/captions/`, then
+`ARMS=c7 PRICE=<$/h> setsid nohup bash cloud/run/r0_caption.sh ...` (or the full arm list with `SKIP_DONE=1` in
+the same `results/r0`, so the dashboard keeps the finished arms). `logs/HOLD_STOP` on the instance holds the
+auto-stop of a run that should leave the instance up for the next one.
+
 ## Files
 
 | file | role |
