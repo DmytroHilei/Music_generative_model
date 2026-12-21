@@ -29,7 +29,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / 'eval' / 'probes'), str(Path(__file__).parent)]
-USB = '/media/dmytro-hilei/40B0-A677/v1'
+USB = '/media/dmytro-hilei/40B0-A677/musicar/data/datasets/v1'
 
 
 def galaxy_sample(args):

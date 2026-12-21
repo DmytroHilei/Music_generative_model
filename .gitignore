@@ -51,6 +51,9 @@ results/
 # outreach drafts for the compute request stay local
 docs/compute_request/outreach.md
 
+# private: the Ukrainian fine-tune code (dead, resumable: private/README.md); its files stay ignored when copied back
+private/
+eval/compare/ua_song_captions.json
 # local only
 data_prep/songs/*
 !data_prep/songs/audio_to_piano.py

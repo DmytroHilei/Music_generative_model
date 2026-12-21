@@ -35,7 +35,7 @@ def sign(store, ng, chunk=4096):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--stores', required=True)
-    ap.add_argument('--work', default='/media/dmytro-hilei/40B0-A677/v1/dedup')
+    ap.add_argument('--work', default='/media/dmytro-hilei/40B0-A677/musicar/data/datasets/v1/dedup')
     ap.add_argument('--out', default='results/dedup/galaxy_pitch_vs_2026-12-17.json')
     args = ap.parse_args()
     work = Path(args.work)

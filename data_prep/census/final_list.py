@@ -69,9 +69,9 @@ def roots(ref, est, t):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--census-work', default='/media/dmytro-hilei/40B0-A677/census_work')
-    ap.add_argument('--galaxy-npz', default='/media/dmytro-hilei/40B0-A677/v1/dedup/galaxy_minhash_files.npz')
-    ap.add_argument('--out-dir', default='/media/dmytro-hilei/40B0-A677/v1/final_list')
+    ap.add_argument('--census-work', default='/media/dmytro-hilei/40B0-A677/musicar/data/datasets/census')
+    ap.add_argument('--galaxy-npz', default='/media/dmytro-hilei/40B0-A677/musicar/data/datasets/v1/dedup/galaxy_minhash_files.npz')
+    ap.add_argument('--out-dir', default='/media/dmytro-hilei/40B0-A677/musicar/data/datasets/v1/final_list')
     ap.add_argument('--rule', default='t0.8_cap1')
     ap.add_argument('--heldout-t', type=float, default=0.8)
     ap.add_argument('--galaxy-pitch', default=None, help='default: galaxy_pitch6.npz next to --galaxy-npz')

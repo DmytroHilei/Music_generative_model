@@ -391,7 +391,7 @@ def main():
     p.add_argument('--input', help='archive: a .zip (inner zips unpacked to --scratch), .tar(.gz) or a folder; '
                                    'zlib: a store dir with sources.zlib (galaxy_new)')
     p.add_argument('--out', required=True)
-    p.add_argument('--census', default='/media/dmytro-hilei/40B0-A677/census_work')
+    p.add_argument('--census', default='/media/dmytro-hilei/40B0-A677/musicar/data/datasets/census')
     p.add_argument('--keep-source', default=None, help="archive: store only files this census source kept (by md5)")
     p.add_argument('--keep-list', default=None,
                    help="archive: store only files whose md5 is a line of this file (final_list.py's keep_<source>.txt)")

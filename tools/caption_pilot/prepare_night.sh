@@ -7,7 +7,7 @@
 #        set use a new one, e.g. OUT=results/caption_census2: the files of results/caption_census are then excluded.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-CENSUS=${CENSUS:-/media/dmytro-hilei/40B0-A677/census_work}
+CENSUS=${CENSUS:-/media/dmytro-hilei/40B0-A677/musicar/data/datasets/census}
 OUT=${OUT:-results/caption_census}
 if [ -s "$OUT/haiku.jsonl" ]; then
     echo "$OUT has captions (haiku.jsonl): prepare.py would rewrite its facts. Set OUT to a new folder." >&2; exit 1

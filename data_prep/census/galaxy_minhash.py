@@ -456,10 +456,10 @@ def pitch(idx, args, work):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--galaxy', default='/media/dmytro-hilei/40B0-A677/v1/galaxy_new')
-    ap.add_argument('--census-work', default='/media/dmytro-hilei/40B0-A677/census_work')
+    ap.add_argument('--galaxy', default='/media/dmytro-hilei/40B0-A677/musicar/data/datasets/v1/galaxy_new')
+    ap.add_argument('--census-work', default='/media/dmytro-hilei/40B0-A677/musicar/data/datasets/census')
     ap.add_argument('--census-sig', default=str(Path.home() / 'minhash_full_work'))
-    ap.add_argument('--work', default='/media/dmytro-hilei/40B0-A677/v1/dedup')
+    ap.add_argument('--work', default='/media/dmytro-hilei/40B0-A677/musicar/data/datasets/v1/dedup')
     ap.add_argument('--out', default='results/dedup/galaxy_minhash_2026-12-17.json')
     ap.add_argument('--phase', default='all', choices=['all', 'index', 'sign', 'lsh', 'pitch'])
     ap.add_argument('--chunk', type=int, default=8192)

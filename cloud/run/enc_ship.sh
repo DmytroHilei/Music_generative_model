@@ -11,7 +11,7 @@ cd "$(dirname "$0")/../.."
 [ $# -ge 1 ] || { sed -n 8p "$0"; exit 1; }
 SSH=(ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 "$@")
 R=${REMOTE_DIR:-music}
-W=${F1_WEIGHTS:-/media/$USER/40B0-A677/MusicAutoregresiveModel_checkpoints/f1/model_bf16.pt}
+W=${F1_WEIGHTS:-/media/$USER/40B0-A677/musicar/checkpoints/f1/model_bf16.pt}
 [ "$W" = hub ] || [ -s "$W" ] || { echo "no $W (F1_WEIGHTS=hub or a path)"; exit 1; }
 "${SSH[@]}" "test -d $R/.git" || { echo "no clone at ~/$R on the instance"; exit 1; }
 

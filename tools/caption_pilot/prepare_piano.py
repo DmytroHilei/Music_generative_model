@@ -36,7 +36,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(Path(__file__).parent)]
-USB = Path('/media/dmytro-hilei/40B0-A677/v1')
+USB = Path('/media/dmytro-hilei/40B0-A677/musicar/data/datasets/v1')
 
 
 def kit():
