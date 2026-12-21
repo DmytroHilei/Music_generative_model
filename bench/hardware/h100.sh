@@ -3,8 +3,8 @@
 # notes/s, FP8 vs BF16 and peak memory under a 64 GB cap (MareNostrum 5 ACC's H100s) for musicar-L and the proposed
 # 1B / 1.8B shapes, plus one profile of the 1.8B step. Synthetic batches: no data, tokens or secrets needed.
 #   git clone https://github.com/DmytroHilei/Music_generative_model.git music && cd music
-#   bash cloud/run/h100_bench.sh              # setup (ENV_ONLY) + all configs: ~45-60 min on an H100 SXM
-#   SMOKE=1 bash cloud/run/h100_bench.sh      # tiny shapes, a few minutes on any GPU: checks the script
+#   bash bench/hardware/h100.sh              # setup (ENV_ONLY) + all configs: ~45-60 min on an H100 SXM
+#   SMOKE=1 bash bench/hardware/h100.sh      # tiny shapes, a few minutes on any GPU: checks the script
 #   SKIP_SETUP=1 ...                          # the venv is already there; REF=<5090 jsonl> adds the speed factor
 # Results: logs/h100/{gpu.txt, bench.log, bench.jsonl, profile_1p8b.log, bench.md}.
 # Copy back from the laptop: rsync -az -e "ssh -p <port>" root@<host>:music/logs/h100/ logs/h100/   then destroy the
@@ -31,11 +31,11 @@ if [ "${SMOKE:-0}" = 1 ]; then
 fi
 run() {
     echo "=== $(date +%T) $*" | tee -a $OUT/bench.log
-    timeout -k 1m $LIMIT $PY tools/bench/bench.py "${COMMON[@]}" "$@" 2>&1 | grep -v -i warning | tee -a $OUT/bench.log
+    timeout -k 1m $LIMIT $PY bench/hardware/train_throughput.py "${COMMON[@]}" "$@" 2>&1 | grep -v -i warning | tee -a $OUT/bench.log
 }
 profile() {
     echo "=== $(date +%T) profile $*" | tee -a $OUT/bench.log
-    timeout -k 1m $LIMIT $PY tools/bench/bench.py "${COMMON[@]}" "$@" --profile > $OUT/profile_1p8b.log 2>&1
+    timeout -k 1m $LIMIT $PY bench/hardware/train_throughput.py "${COMMON[@]}" "$@" --profile > $OUT/profile_1p8b.log 2>&1
     tail -5 $OUT/profile_1p8b.log
 }
 
@@ -60,5 +60,5 @@ else
     profile --n_layer 36 --n_embd 2048 --n_head 32 --tokens_per_step 65536 --micro 8 --fp8 1
 fi
 
-$PY tools/bench/bench_report.py $OUT/bench.jsonl ${REF:+--ref "$REF"} | tee $OUT/bench.md
+$PY bench/hardware/report.py $OUT/bench.jsonl ${REF:+--ref "$REF"} | tee $OUT/bench.md
 echo "done $(date +%T): results in $OUT/"

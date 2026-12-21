@@ -7,7 +7,7 @@
 #   cloud/run/launch.sh [run name]            # default long_450m
 # Extra train.py arguments: EXTRA_ARGS="--learning_rate=2e-3" cloud/run/launch.sh
 # Another command after the run (instead of the settings sweep), its folder uploaded to <user>/<run>-results:
-#   POST_RUN="bash cloud/run/f1_post.sh" POST_RUN_DIR=results/f1_post POST_RUN_LIMIT_MIN=150 cloud/run/launch.sh f1
+#   POST_RUN="bash cloud/campaigns/f1/f1_post.sh" POST_RUN_DIR=results/f1_post POST_RUN_LIMIT_MIN=150 cloud/run/launch.sh f1
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 RUN=${1:-long_450m}

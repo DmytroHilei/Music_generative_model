@@ -10,7 +10,7 @@
 # results/f1_post gets the caption phase's weights (final + it 300, hard links) and the logs; the long run's own weights
 # are on the Hub already (<user>/f1-ckpt-a / -b: ckpt.pt, model_bf16.pt).
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 PY=.venv/bin/python
 OUT=results/f1_post
 CAP=checkpoints/f1_cap

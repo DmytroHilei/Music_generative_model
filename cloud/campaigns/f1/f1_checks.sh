@@ -8,10 +8,10 @@
 #   3. length control after the laptop's caption phase (checkpoints/f1_capphase): 30 / 60 / 120 s + none, 32 rows each
 #      -> results/f1_checks/length_capphase (eval/compare/length_follow.py)
 #   4. the caption phase (config/f1/f1_cap.py) for 20 steps at the largest micro-batch that runs without an OOM
-#      (<= 4x the long run's) -> checkpoints/f1/capphase.env, read by cloud/run/f1_post.sh after the run
+#      (<= 4x the long run's) -> checkpoints/f1/capphase.env, read by cloud/campaigns/f1/f1_post.sh after the run
 # Ends with CHECKS OK.  Logs: logs/f1_checks_*.log
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 PY=.venv/bin/python
 ENV=checkpoints/f1/run.env
 [ -f $ENV ] || { echo "$ENV missing: run cloud/setup/preflight.py --run f1 --config config/f1/f1.py first"; exit 1; }
@@ -98,4 +98,4 @@ tr '\r' '\n' < logs/f1_checks_cap_m$CAP_MICRO.log | grep -E "^Training:" | tail 
 echo
 echo "CHECKS OK: long run micro $(grep ^MICRO= $ENV | cut -d= -f2), $(grep ^MAX_ITERS= $ENV | cut -d= -f2) steps;" \
      "caption phase micro $CAP_MICRO x $((128 / CAP_MICRO))"
-echo "launch: POST_SWEEP=0 POST_RUN=\"bash cloud/run/f1_post.sh\" POST_RUN_DIR=results/f1_post POST_RUN_LIMIT_MIN=120 cloud/run/launch.sh f1"
+echo "launch: POST_SWEEP=0 POST_RUN=\"bash cloud/campaigns/f1/f1_post.sh\" POST_RUN_DIR=results/f1_post POST_RUN_LIMIT_MIN=120 cloud/run/launch.sh f1"

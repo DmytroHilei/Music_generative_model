@@ -4,8 +4,8 @@
 # from f1_stage2: warmup 300 + 300 at 1e-4, no decay): notes 0-31 after BOS +0.076 vs stage 1 +0.071, text_eval above
 # stage 1, held-out CE at block 2048 2.073 (no settle needed). Here with a 100-it warmup and its own WSD decay over the
 # last 30%, so the phase ends at min_lr; the it-300 weights (constant LR, like CAP's) are kept as well.
-# Loaded after f1.py; cloud/run/f1_post.sh runs it with the micro-batch from checkpoints/f1/capphase.env
-# (cloud/run/f1_checks.sh) and 128 windows per step (65,536 notes, as in the long run):
+# Loaded after f1.py; cloud/campaigns/f1/f1_post.sh runs it with the micro-batch from checkpoints/f1/capphase.env
+# (cloud/campaigns/f1/f1_checks.sh) and 128 windows per step (65,536 notes, as in the long run):
 #   python train.py config/f1/f1.py config/f1/f1_cap.py --batch_size=M --gradient_accumulation_steps=128/M
 init_ckpt = 'checkpoints/f1/model_bf16.pt'
 out_dir = 'checkpoints/f1_cap'

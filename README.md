@@ -408,13 +408,14 @@ Other folders:
 
 | Folder | Contents |
 |---|---|
-| `config/` | run configs: `pretrain/`, `finetune/`, `pilots/`, `f1/`, `smoke.py` (stacks on any of them); `generate/` = generation presets (TOML); `serve/engine.toml` = the app engine's settings |
+| `config/` | run configs: `pretrain/`, `pilots/`, `f1/`, `smoke.py` (stacks on any of them); `generate/` = generation presets (TOML); `serve/engine.toml` = the app engine's settings ([`config/README.md`](config/README.md)) |
 | `data/` | datasets, token stores and their metadata (see [`data/README.md`](data/README.md)) |
 | `data_prep/` | `datasets/` (downloads, tokenization into stores, store splits), `songs/` (audio → MIDI), `labels/` (features, labels, pseudo-labels, caption text) |
 | `docs/` | experiment results (`experiments.md`), `head2head/` (raw comparison scores), `figures/` (the architecture and findings sheets, per-model diagrams, chart data), `model_cards/` (the Hugging Face model cards) |
 | `eval/` | `settings/` (sampling sweeps, settings search), `compare/` (seeded comparisons, text control, sample statistics, the head-to-head with other open models), `probes/` (hidden-state probes, label coverage) |
-| `tools/` | `status.py` (dashboard), `sweeps/` (training and decoding sweeps), `bench/` (GPU / CPU throughput), `checkpoints/` (bf16 export, weight interpolation, checkpoint averaging) |
-| `cloud/` | rented-GPU pipeline: `setup/` (instance setup, preflight), `run/` (launch, auto-resume, stop), `sync/` (Hugging Face Hub checkpoints and data), `status/` |
+| `tools/` | `status.py` (dashboard), `sweeps/` (training and decoding sweeps), `checkpoints/` (bf16 export, weight interpolation, checkpoint averaging) |
+| `cloud/` | rented-GPU pipeline: `setup/` (instance setup, preflight), `run/` (launch, auto-resume, stop), `sync/` (Hugging Face Hub checkpoints and data), `status/`, `campaigns/` (one folder per job on a rented machine, with its runbook) |
+| `bench/` | `hardware/` (training and inference throughput, GPU runners), `models/` (model-quality benchmark runs) |
 | `tests/` | CPU tests per package area: `python tests/run.py [filter]` (or `pytest tests/`) |
 | `web/` | the chat page (Next.js, deployed on Vercel); `lib/engine.ts` is its only engine client |
 | `legacy/` | earlier LSTM and transformer versions |

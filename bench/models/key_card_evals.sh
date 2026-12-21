@@ -1,9 +1,9 @@
 #!/bin/bash
-# The model-card evals of musicar-L-caption v2 (2026-12-10) that cloud/run/enc_all.sh does not run, started next to
+# The model-card evals of musicar-L-caption v2 (2026-12-10) that cloud/campaigns/encoders/enc_all.sh does not run, started next to
 # it: waits for the arm's weights, then in parallel (1) the text head-to-head (28 captions x 16 pieces, --system f1 at
 # 60 s, as published for v1) scored with every stored system, (2) length control at 30 / 60 / 120 s, 32 rows each.
 # Outputs in results/key_run/card, uploaded to <user>/key-results.
-#   setsid nohup bash cloud/run/key_card_evals.sh > logs/key_card_evals.log 2>&1 < /dev/null &
+#   setsid nohup bash bench/models/key_card_evals.sh > logs/key_card_evals.log 2>&1 < /dev/null &
 # env: ARM (clamp3_t2_key), OUT (results/key_run)
 set -uo pipefail
 cd "$(dirname "$0")/../.."

@@ -3,7 +3,7 @@
 # from the long run's final weights without transposition (the key fix) per arm, then the evals per arm, results
 # uploaded to <user>/enc-results after every arm. Needs: setup_instance.sh with the F1 stores, then from the laptop
 # cloud/run/f1_ship.sh code and cloud/run/enc_ship.sh (checkpoints/f1/model_bf16.pt + the MidiCaps eval files).
-#   setsid nohup bash cloud/run/enc_all.sh > logs/enc_all.log 2>&1 < /dev/null &
+#   setsid nohup bash cloud/campaigns/encoders/enc_all.sh > logs/enc_all.log 2>&1 < /dev/null &
 # Arms (ARMS, in order):
 #   labse      frozen LaBSE (every run so far): the key fix alone
 #   labse_t2   LaBSE, top 2 of 12 layers trained
@@ -19,7 +19,7 @@
 # env: ARMS, ITERS (1200), H2H_PROMPTS (200), MICRO (skips the micro-batch probe), OUT (results/enc_cmp), RUN (enc:
 # the Hub results repo <user>/<RUN>-results), AUTO_STOP=1 (cloud/secrets.env): stop the instance at the end.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 PY=.venv/bin/python
 OUT=${OUT:-results/enc_cmp}
 RUN=${RUN:-enc}

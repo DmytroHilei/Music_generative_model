@@ -6,7 +6,7 @@ Checks and sizing on the training machine before the long run; writes checkpoint
 
 Steps (each fails loudly, so nothing breaks hours into the paid run):
   1. environment: CUDA GPU, compute capability, an fp8 matmul, disk space, verified data, wandb + Hub credentials
-  2. memory/speed: bench.py on the run's model shape for a list of (micro-batch, checkpointed blocks) settings,
+  2. memory/speed: bench/hardware/train_throughput.py on the run's model shape for a list of (micro-batch, checkpointed blocks) settings,
      from the fastest to the leanest; keeps the faster of the first two that fit with a safety margin
   3. budget: max_iters = hours x measured notes/s x efficiency / notes per step (cooldown included in the budget)
   4b. LR probe (unless --skip-lr-probe): 300 steps at each --lrs value (constant after a 100-step warmup) on the
@@ -109,7 +109,7 @@ def check_environment(args, cfg):
 
 
 def bench(cfg, micro, act_ckpt):
-    cmd = [PY, 'tools/bench/bench.py', '--n_layer', str(cfg['n_layer']), '--n_embd', str(cfg['n_embd']),
+    cmd = [PY, 'bench/hardware/train_throughput.py', '--n_layer', str(cfg['n_layer']), '--n_embd', str(cfg['n_embd']),
            '--n_head', str(cfg['n_head']), '--block', str(BLOCK), '--pos_emb', 'rope',
            '--n_programs', str(cfg.get('n_programs', 0)), '--tokens_per_step', str(NOTES_PER_STEP),
            '--optim', 'muon_bf16' if cfg.get('muon_bf16') else 'muon', '--micro', str(micro), '--compile', '1',

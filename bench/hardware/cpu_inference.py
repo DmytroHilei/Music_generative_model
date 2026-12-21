@@ -5,8 +5,8 @@ one-note step attends over 2,048 slots). Per model and thread count: time to the
 prompt + one step) and decode notes/s over --notes notes after a short warm-up. Also measures the memory bandwidth
 (tensor copy), since one-note decoding at batch 1 reads every weight once per note and is mostly bandwidth-bound.
 
-    .venv/bin/python tools/bench/cpu_bench.py                                  # 450M, 1 and 4 threads
-    .venv/bin/python tools/bench/cpu_bench.py --checkpoints checkpoints/a checkpoints/b --threads 4 8
+    .venv/bin/python bench/hardware/cpu_inference.py                                  # 450M, 1 and 4 threads
+    .venv/bin/python bench/hardware/cpu_inference.py --checkpoints checkpoints/a checkpoints/b --threads 4 8
 """
 
 import argparse

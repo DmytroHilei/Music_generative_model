@@ -1,15 +1,15 @@
 """
 GPU-side training throughput benchmark on synthetic data (no data loader): forward + backward + AdamW step.
 
-    python tools/bench/bench.py                                   # default sweep for the L model
-    python tools/bench/bench.py --n_layer 6 --n_embd 256 --n_head 8 --micro 6 24 48 --compile 0 1
+    python bench/hardware/train_throughput.py                                   # default sweep for the L model
+    python bench/hardware/train_throughput.py --n_layer 6 --n_embd 256 --n_head 8 --micro 6 24 48 --compile 0 1
 
 Reports tokens/s, ms per optimizer step (at a fixed tokens-per-step budget) and peak memory.
 --linear_attn '' hybrid4 --gdn_kernel torch fla: Gated DeltaNet layers (musicar/model/linear_attn.py) and their kernel.
 --mem_cap_gb 64: cap the memory torch may use (a 64 GB H100 on an 80 GB card); --out FILE: one JSON line per config.
 --profile: time per phase (forward / backward incl. checkpoint recompute / clip / optimizer) and the top CUDA kernels.
 Steps carry NVTX ranges; for a timeline in Nsight Systems:
-    nsys profile --trace=cuda,nvtx --capture-range=cudaProfilerApi -o logs/prof/x python tools/bench/bench.py ... --profile
+    nsys profile --trace=cuda,nvtx --capture-range=cudaProfilerApi -o logs/prof/x python bench/hardware/train_throughput.py ... --profile
 """
 
 import argparse

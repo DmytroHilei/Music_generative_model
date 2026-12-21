@@ -3,8 +3,8 @@
 # candidate shapes for a 40-60 h pretraining run (0.64-0.82B, 26x1536 first), the two H100 reference shapes and one
 # profile of the 26x1536 step. Synthetic batches: no data, tokens or secrets needed.
 #   git clone https://github.com/DmytroHilei/Music_generative_model.git music && cd music
-#   bash cloud/run/gh200_bench.sh             # setup (ENV_ONLY) + all configs: ~30 min
-#   SMOKE=1 bash cloud/run/gh200_bench.sh     # tiny shapes, a few minutes on any GPU: checks the script
+#   bash bench/hardware/gh200.sh             # setup (ENV_ONLY) + all configs: ~30 min
+#   SMOKE=1 bash bench/hardware/gh200.sh     # tiny shapes, a few minutes on any GPU: checks the script
 #   SKIP_SETUP=1 ...                          # the venv is already there
 # The configs run in order of importance: an early stop still leaves the reference and the 26x1536 numbers.
 # Results: logs/gh200/{gpu.txt, bench.log, bench.jsonl, profile_26x1536.log, bench.md}.
@@ -46,11 +46,11 @@ if [ "${SMOKE:-0}" = 1 ]; then
 fi
 run() {
     echo "=== $(date +%T) $*" | tee -a $OUT/bench.log
-    timeout -k 1m $LIMIT $PY tools/bench/bench.py "${COMMON[@]}" "$@" 2>&1 | grep -v -i warning | tee -a $OUT/bench.log
+    timeout -k 1m $LIMIT $PY bench/hardware/train_throughput.py "${COMMON[@]}" "$@" 2>&1 | grep -v -i warning | tee -a $OUT/bench.log
 }
 profile() {
     echo "=== $(date +%T) profile $*" | tee -a $OUT/bench.log
-    timeout -k 1m $LIMIT $PY tools/bench/bench.py "${COMMON[@]}" "$@" --profile > $OUT/profile_26x1536.log 2>&1
+    timeout -k 1m $LIMIT $PY bench/hardware/train_throughput.py "${COMMON[@]}" "$@" --profile > $OUT/profile_26x1536.log 2>&1
     tail -5 $OUT/profile_26x1536.log
 }
 
@@ -89,7 +89,7 @@ def best(rs, s, **want):
     return max(ok, key=lambda r: r['tok_s']) if ok else None
 W = (-3.92e-07, 1.92e-10, 1.11e-13)   # s/note = W0 + W1 L d + W2 L d^2: fit of the H100's best rate per shape
 print(f"# Benchmark: {recs[0]['device'] if recs else '?'}\n")
-print('notes/s on one GPU, synthetic batches, 65,536 notes/step, bench.py (forward + backward + optimizer), no '
+print('notes/s on one GPU, synthetic batches, 65,536 notes/step, train_throughput.py (forward + backward + optimizer), no '
       'memory cap. H100 = best rate of the same shape on the H100 SXM, or (fit) the H100 speed fit.\n')
 print('| shape | params | BF16 notes/s (micro) | FP8 notes/s (micro) | peak GB | H100 | factor | notes in 40 / 50 h |')
 print('|---|---|---|---|---|---|---|---|')

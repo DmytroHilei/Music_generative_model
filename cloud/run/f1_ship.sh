@@ -39,6 +39,6 @@ else
     here=$(sha256sum "${W[@]}")
     there=$("${SSH[@]}" "cd $R && sha256sum ${W[*]}")
     [ "$here" = "$there" ] || { echo "sha256 MISMATCH"; echo "$here"; echo "$there"; exit 1; }
-    "${SSH[@]}" "touch $R/checkpoints/.f1_weights_ok"   # cloud/run/f1_all.sh waits for it
+    "${SSH[@]}" "touch $R/checkpoints/.f1_weights_ok"   # cloud/campaigns/f1/f1_all.sh waits for it
     echo "weights on the instance, sha256 ok"
 fi

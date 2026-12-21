@@ -1,13 +1,13 @@
 #!/bin/bash
 # Queue runner of the scaling plan (context/archive/scaling_plan_inputs_2026-11-20/01_MASTER_PLAN_assembled.md §4.8,
 # K3a). logs/p0.sh execs it once P0 is done; on its own:
-#   cd /root/music && setsid nohup bash cloud/run/plan_queue.sh >> logs/plan_queue.out 2>&1 < /dev/null &
+#   cd /root/music && setsid nohup bash cloud/campaigns/scaling/plan_queue.sh >> logs/plan_queue.out 2>&1 < /dev/null &
 #
 # Queue: logs/plan_queue.txt, one line per run, popped from the top (blank and # lines are skipped):
 #   min=<m> [need=<path>[,<path>]] [disk=<GB>] [tier=ESS|REC|OPT] [id=<plan id>] :: <shell command>
 #   gate=<name> [min=<m>] [:: <extra args>]       -> $PY tools/sweeps/plan_gates.py <name> <extra args>
 # Edit the queue by writing a new file and mv-ing it over (under `flock logs/plan_queue.txt.lock` to be safe from a
-# pop in the same second). Seed: cloud/run/plan_queue_seed.txt.
+# pop in the same second). Seed: cloud/campaigns/scaling/plan_queue_seed.txt.
 # - Before each line: git pull --ff-only. The runner itself runs from a private copy (logs/plan_queue.run.sh) taken
 #   at a fresh start, so a pull never changes the running script; new runner code applies at the next fresh start.
 # - Commands run in `bash -c` with PY, A (aug_sweep at micro 16), T, C42, C108, SYN, PANEL (p0.sh names), TB, FTL,
@@ -24,14 +24,14 @@
 # Env: PLAN_DRY=1 (no pull / upload / stop / sleeps; lines still run), AUTO_STOP=0 (no stop at the end),
 #   PLAN_IDLE_MIN (30), PLAN_KILL (2m), PLAN_PY (.venv/bin/python), PLAN_GATES (command for plan_gates.py).
 set -uo pipefail
-ROOT=${PLAN_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
+ROOT=${PLAN_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)}
 cd "$ROOT" || exit 1
 mkdir -p logs
 STOP=${AUTO_STOP:-1}  # read before secrets.env, which cannot switch the stop off
 if [ -z "${PLAN_COPY:-}" ]; then  # fresh start: one runner at a time, then exec a private copy
     exec 9>>logs/plan_queue.lock
     flock -n 9 || { echo "plan_queue: another runner holds logs/plan_queue.lock"; exit 1; }
-    cp cloud/run/plan_queue.sh logs/plan_queue.run.sh
+    cp cloud/campaigns/scaling/plan_queue.sh logs/plan_queue.run.sh
     PLAN_ROOT=$ROOT PLAN_COPY=1 AUTO_STOP=$STOP exec bash logs/plan_queue.run.sh "$@"
 fi
 [ -f cloud/secrets.env ] && { set -a; source cloud/secrets.env; set +a; }

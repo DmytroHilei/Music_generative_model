@@ -1,5 +1,5 @@
 #!/bin/bash
-# Laptop -> the rented instance, for the encoder comparison (cloud/run/enc_all.sh): the long run's final weights
+# Laptop -> the rented instance, for the encoder comparison (cloud/campaigns/encoders/enc_all.sh): the long run's final weights
 # (checkpoints/f1/model_bf16.pt, on the USB disk since the laptop cleanup; F1_WEIGHTS), sha256 compared on both sides,
 # and the MidiCaps eval files of the head-to-head (results/head2head/midicaps: prompts, real files, the published
 # systems' files; git-ignored), and the caption -> table head results/caption_head/head.pt if present. The code goes

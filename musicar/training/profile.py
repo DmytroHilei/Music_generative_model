@@ -1,4 +1,4 @@
-"""Step profiling for train.py (--profile_steps) and tools/bench/bench.py (--profile): phase timers with NVTX ranges,
+"""Step profiling for train.py (--profile_steps) and bench/hardware/train_throughput.py (--profile): phase timers with NVTX ranges,
 and the CUDA kernel report of a torch.profiler window."""
 
 import time

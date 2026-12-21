@@ -1,9 +1,9 @@
 """
-Markdown report of bench.py --out files: best configuration per shape, FP8 vs BF16, peak memory under the cap, the
+Markdown report of train_throughput.py --out files: best configuration per shape, FP8 vs BF16, peak memory under the cap, the
 speed factor against a reference GPU on the same configuration, and the hours of the compute-request runs at the
-measured rate (cloud/run/h100_bench.sh writes the inputs).
+measured rate (bench/hardware/h100.sh writes the inputs).
 
-    .venv/bin/python tools/bench/bench_report.py logs/h100/bench.jsonl --ref logs/bench_5090.jsonl > logs/h100/bench.md
+    .venv/bin/python bench/hardware/report.py logs/h100/bench.jsonl --ref logs/bench_5090.jsonl > logs/h100/bench.md
 
 Hours: notes / notes-per-second of the best FP8 configuration / multi-GPU efficiency (default 0.85); node hours =
 GPU hours / 4. The per-GPU rate is taken at tokens_per_step 16,384 when measured (each of 4 data-parallel GPUs then
@@ -43,7 +43,7 @@ def best(recs, **want):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('files', nargs='+')
-    p.add_argument('--ref', help='bench.py --out file of the reference GPU (same musicar-L configuration)')
+    p.add_argument('--ref', help='train_throughput.py --out file of the reference GPU (same musicar-L configuration)')
     p.add_argument('--eff', type=float, default=0.85, help='multi-GPU efficiency for the run hours (0.95 when the\n'
                    ' per-GPU rate is measured at tokens_per_step 16,384: only the all-reduce is left)')
     a = p.parse_args()
@@ -51,7 +51,7 @@ def main():
     dev = recs[0]['device'] if recs else '?'
     print(f'# Benchmark: {dev}\n')
     print(f"Memory cap {recs[0].get('mem_cap_gb') or 'none'} GB. tok/s = notes per second on one GPU, synthetic "
-          'batches, bench.py (forward + backward + optimizer).\n')
+          'batches, train_throughput.py (forward + backward + optimizer).\n')
     print('| shape | params | tokens/step | fp8 | micro | act ckpt | notes/s | ms/step | peak GB | reserved GB |')
     print('|---|---|---|---|---|---|---|---|---|---|')
     for r in recs:

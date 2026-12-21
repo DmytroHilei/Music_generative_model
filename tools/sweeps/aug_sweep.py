@@ -32,7 +32,7 @@ and Aria (aria_*). --arm-json adds arms from a JSON file {name: [flags] | {"args
     .venv/bin/python tools/sweeps/aug_sweep.py                 # control + fresh, the gate, then every arm missing
     .venv/bin/python tools/sweeps/aug_sweep.py --smoke         # 40 iterations of every arm, nothing recorded
     .venv/bin/python tools/sweeps/aug_sweep.py --only family   # arms whose name contains the text
-    .venv/bin/python tools/sweeps/aug_sweep.py --micro 16      # on the 5090 (cloud/run/aug_all.sh)
+    .venv/bin/python tools/sweeps/aug_sweep.py --micro 16      # on the 5090 (cloud/campaigns/aug/aug_all.sh)
     .venv/bin/python tools/sweeps/aug_sweep.py --size 108M --arms fresh,control,synth25 --force --micro 16
     .venv/bin/python tools/sweeps/aug_sweep.py --size 217M --arms fresh,control --seeds 1337 --force --keep --micro 16
     .venv/bin/python tools/sweeps/aug_sweep.py --size 6M --notes 320e6 --arms control,fresh_census --seeds 1337 --force

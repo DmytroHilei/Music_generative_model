@@ -203,7 +203,7 @@ def upload_results(run, folder, message):
 
 
 def results(args):
-    """A run outside the checkpoint loop (cloud/run/aug_all.sh): --post-run-dir -> <user>/<run>-results, then with
+    """A run outside the checkpoint loop (cloud/campaigns/aug/aug_all.sh): --post-run-dir -> <user>/<run>-results, then with
     --auto-stop the instance stops."""
     folder = Path(args.post_run_dir or '')
     if args.post_run_dir and folder.is_dir():

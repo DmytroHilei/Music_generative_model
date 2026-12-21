@@ -1,7 +1,23 @@
-# Long run on a rented RTX 5090 (vast.ai): runbook
+# cloud/: training on rented GPUs
 
-The 450M multi-instrument pretraining run (`config/pretrain/long_450m.py`) on one rented RTX 5090, paid from a ~EUR 20
-budget, and the F1 caption run after it (`config/f1/f1.py`, section "F1" below; released as `musicar-L-caption`).
+Scripts that run training and evaluation on a rented GPU (vast.ai so far) and move data, weights and results through
+the Hugging Face Hub. The laptop prepares and ships; the instance sets itself up, runs, uploads and stops itself.
+
+| Path | What |
+|---|---|
+| `setup/` | `setup_instance.sh` (system packages, uv + Python 3.12 + `requirements-lock.txt`, GPU check, data, logins); `preflight.py` (checks, benchmark, budget, smoke tests, LR probe -> `run.env`) |
+| `sync/` | `hub.py` (store list, repo names, sha256 manifests, loads `cloud/secrets.env`); `data.py` (dataset stores: `upload` from the laptop, `download` / `verify` on the instance); `ckpt.py` (checkpoints `push` / `pull` / `loop` / `status`, `results` upload, released `weights`, vast.ai auto-stop) |
+| `run/` | What every run uses: `launch.sh` (start or resume detached), `run_resumable.sh` (crash-restart wrapper around train.py), `stop.sh` (graceful stop + final push), `restart_sync.sh` (restart only the Hub sync loop), `f1_ship.sh` / `enc_ship.sh` (laptop -> instance: code, secrets, weights, eval files) |
+| `status/` | `status.sh` + `status_tables.py`: one-shot status of a run |
+| `campaigns/` | One folder per multi-step job on a rented machine (F1, augmentation search, scaling study, encoder comparison), each with its runbook: [README](campaigns/README.md) |
+| `secrets.env.example` | Template for `cloud/secrets.env` (git-ignored): HF token, wandb key, `AUTO_STOP` |
+
+Hardware benchmarks (GH200, H100) are in `bench/hardware/`.
+
+## Runbook: one long training run
+
+The 450M multi-instrument pretraining run (`config/pretrain/long_450m.py`, released as musicar-L) on one rented RTX
+5090, paid from a ~EUR 20 budget. Campaigns (`campaigns/`) reuse these steps.
 Everything below was rehearsed end to end on the laptop on 2026-10-03 (fresh clone → setup → preflight → launch →
 Hub sync → graceful stop → simulated host loss → pull → resume → finish → laptop pull → generate.py), so the
 paid hours should go to training only.
@@ -14,7 +30,7 @@ cloud/sync/data.py upload  ──41 GB──►     <you>/music-stores (dataset)
 cloud/sync/ckpt.py pull    ◄──────────    <you>/long_450m-ckpt-a / -b   ◄──      cloud/run/launch.sh (train + sync every 60 min)
 ```
 
-## 0. Once, on the laptop (before renting anything)
+### 0. Once, on the laptop (before renting anything)
 
 1. **Hugging Face login** with a *write* token (done 2026-10-03: user `Dimitri-206265`, fine-grained token with
    repo write; it can create/delete repos, checked):
@@ -37,7 +53,7 @@ cloud/sync/ckpt.py pull    ◄──────────    <you>/long_450m-
 4. **SSH key** for vast.ai: `ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519`, then paste the `.pub` content into
    vast.ai → Account → SSH Keys.
 
-## 1. Rent the GPU (vast.ai console)
+### 1. Rent the GPU (vast.ai console)
 
 1. Account, add credit (EUR 20 ≈ $22).
 2. Search → filters:
@@ -54,7 +70,7 @@ cloud/sync/ckpt.py pull    ◄──────────    <you>/long_450m-
    `H = (B − 2) / P − 1.5` (2 USD reserve for storage/egress, 1.5 h for setup + preflight). Example: B = 22, P = 0.40
    → H ≈ 48.
 
-## 2. On the instance (SSH command from the console: `ssh -p <port> root@<ip>`)
+### 2. On the instance (SSH command from the console: `ssh -p <port> root@<ip>`)
 
 ```
 tmux new -s run                    # optional, survives SSH drops (the run itself does not need it)
@@ -79,7 +95,7 @@ cloud/run/launch.sh                    # starts training + sync in the backgroun
 - LR probe: 300 steps at 1e-3 and 2e-3, keeps the better stable one (≈ 12 min);
 - writes `checkpoints/long_450m/run.env` (all of the above), which `launch.sh` reads and every Hub push carries.
 
-## 3. While it runs
+### 3. While it runs
 
 - **wandb**: project `music-transformer`, run `long_450m` (val = `gigamidi_clean`, `val2` = aria, `discover/*`).
 - **Status**: `ssh ... 'cd music && cloud/status/status.sh'`: progress, last evals, wrapper restarts, OOM retries, GPU,
@@ -90,7 +106,7 @@ cloud/run/launch.sh                    # starts training + sync in the backgroun
 - **The end**: train.py exits 0 → wrapper writes `DONE` → the sync loop pushes the final checkpoint and, with
   `AUTO_STOP=1`, stops the instance (GPU billing ends; disk storage is still billed until you destroy it).
 
-## 4. After the run (laptop)
+### 4. After the run (laptop)
 
 ```
 .venv/bin/python cloud/sync/ckpt.py status --run long_450m     # the newest checkpoint on the Hub, done: True
@@ -99,7 +115,7 @@ cloud/run/launch.sh                    # starts training + sync in the backgroun
 Then **destroy the instance** in the vast.ai console (stopped instances still bill for disk). Keep the HF repos until
 the checkpoint is safely on the laptop; the data repo can stay for a later run (or `hf repo delete`).
 
-## 5. When something goes wrong
+### 5. When something goes wrong
 
 | situation | what to do |
 |---|---|
@@ -113,71 +129,10 @@ the checkpoint is safely on the laptop; the data repo can stay for a later run (
 | AUTO_STOP did nothing | vast.ai didn't provide `CONTAINER_ID` / `CONTAINER_API_KEY` in this image: stop the instance in the console yourself |
 | finish on the laptop instead | `ckpt.py pull`, then edit `run.env`: `MICRO=1 ACCUM=32 ACT_CKPT=-1` (450M fits 8 GB only like this, ~8.8k notes/s), `cloud/run/launch.sh` |
 
-## F1: the caption run (config/f1/f1.py, 2026-10-27 / 28)
+## Campaigns
 
-The same machinery with three F1 scripts around it. The long run started from `checkpoints/f1_plain512_long` (from the
-laptop), and after it the caption phase (`config/f1/f1_cap.py`) and the before / after evals ran on the instance
-before it stopped. It ran on one vast.ai RTX 5090 (400 W cap) from 2026-10-27 10:25 UTC to ~02:30 local on
-2026-10-28: 31,098 steps x 65,536 notes (2.04B notes, ~14 h, 1.58 s/step), then `f1_post.sh`: the caption phase
-(600 steps at block 512, ~20 min) and the evals. The caption-phase weights (`checkpoints/f1_cap`) were released on
-2026-10-28 as `Dimitri-206265/musicar-L-caption` (card: `docs/model_cards/musicar-L-caption.md`).
-Times are for the 84 Mbps 5090 host of 2026-10-27; data is ~24 GB (no Discover stores).
-
-| # | where | command | time |
-|---|---|---|---|
-| 1 | laptop | `ssh -p PORT root@HOST 'git clone -b transformer-v2 https://github.com/DmytroHilei/Music_generative_model.git music'` | 1 min |
-| 2 | laptop | `cloud/run/f1_ship.sh code -p PORT root@HOST` (uncommitted code + `cloud/secrets.env`) | 1 min |
-| 3 | instance | `cd music && DATA_STORES=gigamidi_train,aria_train,gigamidi_clean_validation,aria_validation,gigamidi_heldout_validation bash cloud/setup/setup_instance.sh` | ~55 min |
-| 4 | laptop, during 3 | `cloud/run/f1_ship.sh weights -p PORT root@HOST` (1.9 GB, sha256 checked) | uplink |
-| 5 | instance | `.venv/bin/python cloud/setup/preflight.py --run f1 --config config/f1/f1.py --hours H --skip-lr-probe` | ~25 min |
-| 6 | instance | `bash cloud/run/f1_checks.sh` (real step time -> run.env, length check, caption-phase micro-batch) | ~12 min |
-| 7 | instance | `POST_SWEEP=0 POST_RUN="bash cloud/run/f1_post.sh" POST_RUN_DIR=results/f1_post POST_RUN_LIMIT_MIN=120 cloud/run/launch.sh f1` | H h + ~45 min |
-
-Steps 3 and 5-7 in one go, detached (needs step 4 to finish; progress in `logs/f1_all.log`):
-`HOURS=18 setsid nohup bash cloud/run/f1_all.sh > logs/f1_all.log 2>&1 < /dev/null &`.
-Disk: ~70 GB at the end (data 24, packages 7, LaBSE 2, checkpoints ~30 with the bf16 snapshots); rent 100 GB.
-
-After: `.venv/bin/python cloud/sync/ckpt.py pull --run f1` (the long run) and
-`hf download <user>/f1-results --local-dir results/f1_post` (the caption-phase weights, its logs and the evals),
-then destroy the instance. The post-run reads `config/f1/f1_cap.py` when it starts, so the file on the instance can
-be changed until the long run ends, e.g. after the length check in step 6.
-
-## Augmentation search: tools/sweeps/aug_sweep.py (prepared 2026-11-20)
-
-One instance session, `cloud/run/aug_all.sh`:
-1. setup with the GigaMIDI replay + held-out stores (~2 GB with their label tables; on the Hub data repo since
-   2026-11-20, `cloud/sync/data.py upload --stores gigamidi_replay_train --merge`) and musicar-L's weights
-   (`WEIGHTS=musicar-L`: `<user>/musicar-L` model_bf16.pt, 929 MB, sha256-checked, into `checkpoints/musicar-L`);
-2. a 40-iteration smoke of every training arm;
-3. 40M notes of musicar-L continuations of real 128-note openings drawn across 21 genre groups
-   (`data_prep/datasets/synth_store.py`) into `data/cache/synth_musicar_l_train`, then uploaded to the Hub data repo
-   (`--merge`) so later runs can reuse it;
-4. the 42M sweep: fresh, control, 6 augmentation arms and synth25 (a quarter of the windows from the synthetic
-   store), 2 seeds each, 18 runs; synth25 runs even if the gate stops the augmentation arms;
-5. fresh, control and synth25 at 108M, 6 runs;
-6. `results/aug_sweep` (runs.json, `logs/aug_sweep.md`, `logs/aug_sweep_108M.md`, every log, the synthetic store's
-   meta.json) to `<user>/aug-results` (private), then with `AUTO_STOP=1` the instance stops.
-
-Measured on the laptop's RTX 5060: a 42M run 41 min at micro-batch 4 (108M: 81 min); generation ~1,050 notes/s at
-16 rows. Not measured on the 5090. By memory bandwidth, generation should reach ~5-6.5k notes/s at 64 rows (~2 h for
-40M notes) and the runs should be 3-4x faster than on the laptop: about 7-10 h in all.
-
-| # | where | command | time |
-|---|---|---|---|
-| 1 | vast.ai | one RTX 5090 with the filters of section 1; disk ≥ 40 GB is enough | |
-| 2 | instance | `git clone -b transformer-v2 https://github.com/DmytroHilei/Music_generative_model.git music && cd music` | 1 min |
-| 3 | instance | `cp cloud/secrets.env.example cloud/secrets.env && nano cloud/secrets.env` (HF_TOKEN, AUTO_STOP=1; WANDB_API_KEY can stay empty) | 1 min |
-| 4 | instance | `mkdir -p logs && MICRO=16 setsid nohup bash cloud/run/aug_all.sh > logs/aug_all.log 2>&1 < /dev/null &` | ~7-10 h (estimate) |
-| 5 | laptop | `hf download <user>/aug-results --local-dir results/aug_sweep_5090`, then destroy the instance | |
-
-Progress on the instance: `tail -f logs/aug_all.log`, `logs/synth_store.log`, and `cat logs/aug_sweep.md` (rewritten
-after every run). If control is less than 0.01 above fresh after the first 4 runs, the augmentation arms stop at the
-gate. Starting `aug_all.sh` again skips finished shards and runs and retries failed runs. `SYNTH_NOTES`, `SYNTH_ROWS`
-and `TREND` (empty = no 108M step) change steps 3 and 6.
-
-More synthetic data for bigger models later: the same command with a larger `--notes` continues the shards (same
-settings only); other prompts (e.g. `--prompt-frac 1` = every replay file, or other stores) need a new `--out`. Then
-`cloud/sync/data.py upload --stores <out name>_train --merge` keeps it on the Hub.
+F1, the augmentation search, the scaling-study queue and the encoder comparison have their runbooks in
+`campaigns/<name>/README.md`. R0 (below) moves there when it finishes.
 
 ## R0: caption-path arms (cloud/run/r0_caption.sh, prepared 2026-12-20)
 
@@ -215,18 +170,3 @@ checkout, `python data_prep/labels/census_captions.py --sets results/caption_cen
 the same `results/r0`, so the dashboard keeps the finished arms). `logs/HOLD_STOP` on the instance holds the
 auto-stop of a run that should leave the instance up for the next one.
 
-## Files
-
-| file | role |
-|---|---|
-| `hub.py` | stores list, repo names, sha256 manifest, loads `cloud/secrets.env` |
-| `data.py` | `upload` (laptop; `--merge` = only the named stores and their tables) / `download` / `verify` (instance) |
-| `setup_instance.sh` | system packages, uv + Python 3.12 + `requirements-lock.txt`, GPU check, data, accounts |
-| `preflight.py` | checks, benchmark, budget, smoke tests, LR probe, `run.env` |
-| `launch.sh`, `stop.sh`, `status.sh` | start detached / graceful stop + final push / quick status |
-| `run_resumable.sh` | crash-restart wrapper around train.py (respects `out_dir/STOP`) |
-| `ckpt.py` | `push`, `pull`, `loop`, `status` for checkpoints on the Hub; `results` (a folder -> `<user>/<run>-results`); `weights` (released weights, setup's `WEIGHTS`); vast.ai auto-stop |
-| `f1_ship.sh`, `f1_checks.sh`, `f1_post.sh` | F1: laptop -> instance copy; checks between preflight and launch; caption phase + evals after the run |
-| `aug_all.sh` | the augmentation search: setup with musicar-L, smoke, synthetic store, `tools/sweeps/aug_sweep.py` at 42M and 108M, results upload, auto-stop |
-| `requirements-lock.txt` | the exact training environment (torch 2.14.0+cu130, torchao 0.18, ...) |
-| `secrets.env.example` | template for `cloud/secrets.env` (git-ignored) |

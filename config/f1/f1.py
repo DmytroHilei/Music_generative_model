@@ -15,7 +15,7 @@
 # half the windows at piece starts: the caption is read there) instead of long_450m_final; change oversampling off
 # and half the windows at piece starts (C10: 13.8 captioned openings per step vs 7.6), so the long run keeps most of
 # the reading; window conditions off on captioned windows and evals without them, as in every arm since pilot C. After
-# the cooldown the caption phase (config/f1/f1_cap.py, run by cloud/run/f1_post.sh) rebuilds the reading.
+# the cooldown the caption phase (config/f1/f1_cap.py, run by cloud/campaigns/f1/f1_post.sh) rebuilds the reading.
 # Data = the cloud stores (cloud/sync/hub.py) in the text_control.md tiers: GigaMIDI labeled (MidiCaps, XMIDI,
 # GigaMIDI metadata, artists) 0.55, Aria labeled (genre / composer) 0.15, GigaMIDI unlabeled (feature captions) 0.30.
 # Needs on the instance: data/labels/gigamidi_train.features.npz (data_prep/labels/song_features.py; on the Hub since
@@ -25,8 +25,8 @@
 # config/f1/f1_cap.py (600 it at 512); f1_cap released as musicar-L-caption. On the instance (cloud/README.md), the
 # LR stays (no LR probe: the probe is for pretraining):
 #   python cloud/setup/preflight.py --run f1 --config config/f1/f1.py --hours H --skip-lr-probe
-#   bash cloud/run/f1_checks.sh
-#   POST_SWEEP=0 POST_RUN="bash cloud/run/f1_post.sh" POST_RUN_DIR=results/f1_post POST_RUN_LIMIT_MIN=150 \
+#   bash cloud/campaigns/f1/f1_checks.sh
+#   POST_SWEEP=0 POST_RUN="bash cloud/campaigns/f1/f1_post.sh" POST_RUN_DIR=results/f1_post POST_RUN_LIMIT_MIN=150 \
 #       cloud/run/launch.sh f1
 # Laptop (rehearsal, profile): + config/f1/f1_local.py
 init_from = 'finetune'

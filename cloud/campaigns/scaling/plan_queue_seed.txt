@@ -1,5 +1,5 @@
 # Scaling plan queue after P0 (01_MASTER_PLAN_assembled.md §4.3 from "21:05 drop10 smoke; D-E1..E4", revised order).
-# Copied to logs/plan_queue.txt on the instance; cloud/run/plan_queue.sh pops it. Gated rows (*) are inserted by
+# Copied to logs/plan_queue.txt on the instance; cloud/campaigns/scaling/plan_queue.sh pops it. Gated rows (*) are inserted by
 # tools/sweeps/plan_gates.py gates, not seeded. Iso lines assume `isoflop.py --arms <ids>` / `--gate 1|2` and that
 # isoflop.py applies its own gates (#28-33, #34 exit quickly when gated off); align with isoflop.py once it lands.
 # Iso minutes: 5090 speed table (3M 25 .. 217M 350 ms/step, log-interpolated in 12*L*d^2) + 0.6 min evals/compile.

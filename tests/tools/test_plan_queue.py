@@ -1,4 +1,4 @@
-"""cloud/run/plan_queue.sh in dry mode on a fake queue (CPU, ~10 s): python tests/tools/test_plan_queue.py (or pytest).
+"""cloud/campaigns/scaling/plan_queue.sh in dry mode on a fake queue (CPU, ~10 s): python tests/tools/test_plan_queue.py (or pytest).
 Covers pop order, need= deferral and promotion, an mv edit while a line runs, a gate inserting lines, the OPT guard,
 a timeout killing the whole process group, the retry limit, the catch-all and the idle stop with AUTO_STOP=0."""
 
@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / 'cloud/run/plan_queue.sh'
+SCRIPT = ROOT / 'cloud/campaigns/scaling/plan_queue.sh'
 
 GATES = '''import os, sys
 from pathlib import Path
@@ -43,10 +43,10 @@ def sleepers():
 
 
 def run_queue(tmp, env_extra):
-    (tmp / 'cloud/run').mkdir(parents=True)
+    (tmp / 'cloud/campaigns/scaling').mkdir(parents=True)
     (tmp / 'tools/sweeps').mkdir(parents=True)
     (tmp / 'logs').mkdir()
-    shutil.copy(SCRIPT, tmp / 'cloud/run/plan_queue.sh')
+    shutil.copy(SCRIPT, tmp / 'cloud/campaigns/scaling/plan_queue.sh')
     (tmp / 'tools/sweeps/plan_gates.py').write_text(GATES)
     (tmp / 'logs/plan_queue.txt').write_text(QUEUE)
     (tmp / 'logs/plan_deferred.txt').write_text('min=0.01 need=nope id=z try=2 :: echo ran-z >> out.txt\n')
@@ -54,8 +54,8 @@ def run_queue(tmp, env_extra):
                **env_extra)
     env.pop('PLAN_COPY', None)
     env.pop('PLAN_ROOT', None)
-    return subprocess.run(['bash', 'cloud/run/plan_queue.sh'], cwd=tmp, env=env, capture_output=True, text=True,
-                          timeout=120)
+    return subprocess.run(['bash', 'cloud/campaigns/scaling/plan_queue.sh'], cwd=tmp, env=env, capture_output=True,
+                          text=True, timeout=120)
 
 
 def test_dry_queue():
@@ -93,7 +93,7 @@ def test_guard_passes_opt_line():
 def test_seed_format():
     import re
     ids = []
-    for ln in (ROOT / 'cloud/run/plan_queue_seed.txt').read_text().splitlines():
+    for ln in (ROOT / 'cloud/campaigns/scaling/plan_queue_seed.txt').read_text().splitlines():
         if not ln.strip() or ln.startswith('#'):
             continue
         if ln.startswith('gate='):

@@ -799,9 +799,9 @@ def audio(s):
 
 @test('perf', gpu=True)
 def perf(s):
-    """tools/bench/bench.py on its default 12 x 512 model (~42M), micro 12, compile + fp8, 8 steps: OpenCV's perf
+    """bench/hardware/train_throughput.py on its default 12 x 512 model (~42M), micro 12, compile + fp8, 8 steps: OpenCV's perf
     tests in sanity mode (must run; the speed is recorded in logs/ci/perf.jsonl, not judged)."""
-    out = s.run([PY, 'tools/bench/bench.py', '--micro', 12, '--compile', 1, '--fp8', 1, '--steps', 8])
+    out = s.run([PY, 'bench/hardware/train_throughput.py', '--micro', 12, '--compile', 1, '--fp8', 1, '--steps', 8])
     # the row's last columns: tok/s, ms/step, peak GB (and resv GB since 2026-11-22)
     m = re.search(r'^\s*12\s+1\s+\S+\s+1\s+\S+\s+\S+\s+\S+\s+([\d,]+)\s+(\d+)\s+([\d.]+)(?:\s+[\d.]+)?\s*$', out,
                   re.M)

@@ -12,9 +12,9 @@
 # cloud/secrets.env, the instance stops. A failed smoke or generation skips what follows, then uploads and stops all
 # the same. Progress: logs/aug_all.log, logs/aug_sweep.md, logs/aug_sweep_108M.md. Started again, every step skips
 # what is finished (shards, runs).
-#   mkdir -p logs && MICRO=16 setsid nohup bash cloud/run/aug_all.sh > logs/aug_all.log 2>&1 < /dev/null &
+#   mkdir -p logs && MICRO=16 setsid nohup bash cloud/campaigns/aug/aug_all.sh > logs/aug_all.log 2>&1 < /dev/null &
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 MICRO=${MICRO:-16}
 SYNTH_NOTES=${SYNTH_NOTES:-40e6}
 SYNTH_ROWS=${SYNTH_ROWS:-64}
