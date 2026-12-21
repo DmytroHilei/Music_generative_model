@@ -25,9 +25,10 @@ fi
 GRID="--grid=beat,bar,tempo,meter,pedal"
 declare -A STORE EXTRA
 STORE[g_v0]=galaxy_v0; STORE[g_v1]=galaxy_v1; STORE[g_grid]=galaxy_v1; STORE[g_pedal]=galaxy_v1
+STORE[g_v1len]=galaxy_v1len
 STORE[m_v0]=gigamidi_v0; STORE[m_v1]=gigamidi_v1; STORE[m_grid]=gigamidi_v1
 EXTRA[g_grid]="$GRID"; EXTRA[g_pedal]="$GRID --v1_duration=pedal"; EXTRA[m_grid]="$GRID"
-for a in ${ARMS:-g_v0 g_v1 g_grid g_pedal m_v0 m_v1 m_grid}; do
+for a in ${ARMS:-g_v0 g_v1 g_grid g_pedal g_v1len m_v0 m_v1 m_grid}; do
     ck=$CKPTS/pilot_b_$a/model_bf16.pt
     [ -f "$ck" ] || { echo "skip $a (no $ck)"; continue; }
     store=${STORE[$a]}

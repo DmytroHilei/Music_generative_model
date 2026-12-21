@@ -7,6 +7,7 @@
 #   g_v1     format v1 (absolute onsets rounded), no grid inputs                               (B4)
 #   g_grid   v1 + beat / bar / tempo / meter / pedal inputs (timing kept where grid_share >= 0.8: 10.7% of Galaxy)
 #   g_pedal  g_grid with pedal-extended durations (v1_duration=pedal)                         (B3)
+#   g_v1len  g_v1 with v0's durations (note length rounded, not rounded end - rounded onset): tools/v1/swap_duration.py
 #   m_v0 / m_v1 / m_grid    the same on GigaMIDI multi-instrument files (pair 'gigamidi', 120M training notes: ~1.3
 #            passes in 160M; when its stores exist)
 # Read: pitch and velocity CE across formats (the same notes); duration and delta_time CE only between v1 arms with
@@ -65,10 +66,11 @@ SPEC[g_v0]="$(pair galaxy_v0)"
 SPEC[g_v1]="$(pair galaxy_v1)"
 SPEC[g_grid]="$(pair galaxy_v1) ${GRID[*]}"
 SPEC[g_pedal]="$(pair galaxy_v1) ${GRID[*]} --v1_duration=pedal"
+SPEC[g_v1len]="$(pair galaxy_v1len)"
 SPEC[m_v0]="$(pair gigamidi_v0)"
 SPEC[m_v1]="$(pair gigamidi_v1)"
 SPEC[m_grid]="$(pair gigamidi_v1) ${GRID[*]}"
-ALL="g_v0 g_v1 g_grid g_pedal m_v0 m_v1 m_grid"
+ALL="g_v0 g_v1 g_grid g_pedal g_v1len m_v0 m_v1 m_grid"
 for a in ${ARMS:-$ALL}; do
     store=$(echo "${SPEC[$a]}" | grep -oE 'store:[^ ]+' | head -1 | sed 's/^store://')
     if [ ! -d "${store}_train" ]; then
