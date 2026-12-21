@@ -1,5 +1,5 @@
 """
-Hand-written caption vocabulary, English + Ukrainian (context/claude/text_control.md, caption review 2026-10-18).
+Hand-written caption vocabulary, English + Ukrainian (context/archive/text_control.md, caption review 2026-10-18).
 
 Every label value maps to an id with its surface forms:
   en:   adjectives (before the noun) and / or 'post' phrases (after the noun: 'for a documentary')

@@ -1,4 +1,4 @@
-# F1: the caption run of the 450M on a rented RTX 5090 (context/claude/plan_5h_2026-10-23.md "Path to F1",
+# F1: the caption run of the 450M on a rented RTX 5090 (context/archive/plan_5h_2026-10-23.md "Path to F1",
 # text_control.md "Runs"). Continues long_450m_final with everything the 107M pilots settled, in one run:
 #   - T2 text prefix (16 vectors from frozen LaBSE), EN + UK captions, adapter at 10x LR (text_pilot.py)
 #   - section captions: prefix slots at section starts, lead 0, change-aware, section attributes v2 (section_pilot.py,
@@ -8,10 +8,10 @@
 #   - length control v2 (len2): seconds-to-the-end + progress levels, +-10% target jitter, length tables at 10x LR
 #   - full attention (18 KV heads): GQA dropped 2026-10-25. The pca merge broke the QK-norm 450M (held-out CE 2.01 ->
 #     6.57 at the merge; the 2,400-it rehearsal still 2.115 vs 2.058 for full attention after 600 it) and it was not
-#     what kept captions out; context/claude/caption_450m_2026-10-25.md. A GQA conversion for the Pi, if any, is its
+#     what kept captions out; context/archive/caption_450m_2026-10-25.md. A GQA conversion for the Pi, if any, is its
 #     own step after F1 (config/f1/f1_gqa_s1.py)
 # Length settings as run: remain_jitter (not remain_slack) and length_words v2.
-# 2026-10-27 (context/claude/block512_plan_2026-10-26.md): starts from f1_plain512_long (plain T2 at block 512 with
+# 2026-10-27 (context/archive/block512_plan_2026-10-26.md): starts from f1_plain512_long (plain T2 at block 512 with
 # half the windows at piece starts: the caption is read there) instead of long_450m_final; change oversampling off
 # and half the windows at piece starts (C10: 13.8 captioned openings per step vs 7.6), so the long run keeps most of
 # the reading; window conditions off on captioned windows and evals without them, as in every arm since pilot C. After

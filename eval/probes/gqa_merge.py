@@ -8,7 +8,7 @@ the pca loss is the temperature). Run it before a run that converts (F1: gqa_ini
     python eval/probes/gqa_merge.py checkpoints/long_450m_final --kv 6
     python eval/probes/gqa_merge.py checkpoints/v2_A0 --kv 4
 
-Reference (2026-10-25, 6 calibration + 6 test windows x 512 notes; context/claude/caption_450m_2026-10-25.md):
+Reference (2026-10-25, 6 calibration + 6 test windows x 512 notes; context/archive/caption_450m_2026-10-25.md):
 long_450m_final (QK-norm) -> 6 KV heads: CE 2.010 full, 13.898 mean-pool, 6.624 pca, 4.628 pca rescaled; pca logit
 spread 0.34-0.72x per layer (single heads down to 0.02x), output error 0.05-0.90. The F1 rehearsal's step 0 (train.py
 calibration on 16 batches) was 7.126 on heldout_labeled.

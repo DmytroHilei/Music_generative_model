@@ -1,4 +1,4 @@
-# Section captions, long arm with change oversampling (context/claude/text_control.md "Section captions"): an overlay on
+# Section captions, long arm with change oversampling (context/text/text_control.md "Section captions"): an overlay on
 # text_pilot.py + section_pilot.py. A256 (prefix, caption a whole section early), half the windows around a section
 # change of >= 2 points, 8,000 it x 65,536 notes = 524M notes (6.7x a sweep arm), ~4 h on the laptop on AC.
 # Resumable in chunks (--max_minutes, full ckpt.pt), driven by tools/sweeps/section_long.py (probe after each chunk,

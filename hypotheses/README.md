@@ -10,7 +10,7 @@ Rules:
 - The file's docstring says the idea, where it comes from, what result would confirm it and the command of the arm.
 - Tests in `tests/hypotheses/` (CPU, tiny models) check the hooks' mechanics, as for the regular code.
 - **Works** (the arm beats its control on the metric the docstring names): the change moves into the model / loader /
-  train.py as a regular setting with its tests, the file is deleted, the log row in `context/claude/agents.md` says so.
+  train.py as a regular setting with its tests, the file is deleted, the log row in `context/experiment_log.md` says so.
 - **Null or harmful**: the file is deleted; the result stays in the log row and the notes.
 - Config-only arms (block size, boundary shares, caption dropout, open_weight) need no hypothesis file.
 - The spec is split on ':' (so no ':' inside a value); values parse as Python literals, else strings.

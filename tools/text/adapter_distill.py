@@ -3,7 +3,7 @@ comparison of the F1 caption phase): fresh text adapters for the new encoder's s
 section_prefix with section captions) are trained to give the vectors the old adapters give on the old encoder's
 states, for the same captions, so the trunk gets the prefix it learned to read from step 0. The trunk is not used
 (only the adapters and both encoders run). A fresh adapter on a trained trunk is what the 2026-10-25 pilots saw the
-trunk learn to ignore (context/claude/caption_450m_2026-10-25.md); this starts the new encoder where LaBSE was.
+trunk learn to ignore (context/archive/caption_450m_2026-10-25.md); this starts the new encoder where LaBSE was.
 
 Captions come from the training data of the given configs (train.py defaults + config files, the same loader with
 caption / section dropout 0 and no transposition), file captions and section captions in their training mix, EN + UK.

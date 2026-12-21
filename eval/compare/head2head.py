@@ -1,5 +1,5 @@
 """
-Head-to-head against other open MIDI models (roadmap 8b, context/claude/music_models.md): every system writes MIDI
+Head-to-head against other open MIDI models (roadmap 8b, context/research/music_models.md): every system writes MIDI
 files for one frozen prompt set, and every file is scored the same way after being read back from the MIDI
 (tokenize_tracks), so the tokenizers never enter the comparison: per note and per second, never per token.
 

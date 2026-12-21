@@ -1,5 +1,5 @@
 """
-Context longer than training (context/claude/optimizations.md, linear attention; tools/sweeps/linear_convert.py): the
+Context longer than training (context/inference/optimizations.md, linear attention; tools/sweeps/linear_convert.py): the
 same held-out files of >= max(--blocks) notes, teacher-forced with the model's own file and section captions, once at
 each context length in --blocks (one window from the file start), CE summed over the 4 note heads per predicted note,
 averaged per position bucket. Reference 'strided <train block>': windows of the training length every block / 2

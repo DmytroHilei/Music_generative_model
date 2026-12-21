@@ -1,5 +1,5 @@
 """
-Captions per file of a token store, for text control (context/claude/text_control.md, build step 5).
+Captions per file of a token store, for text control (context/archive/text_control.md, build step 5).
 
 Per file it reads data/labels/<store>.*:
   .jsonl         MidiCaps fields + full caption, XMIDI (emotion, genre) labels, GigaMIDI v2 metadata (styles, artist,

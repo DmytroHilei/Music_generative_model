@@ -1,5 +1,5 @@
 """
-Overnight search of the decoding settings of a caption model (context/claude/gen_search_2026-10-27.md): which
+Overnight search of the decoding settings of a caption model (context/text/decoding_search.md): which
 settings make the model follow its caption best (text_eval's F) while the music stays good (Q), judged by
 J = F - 0.25 Q with the runaway / copies gates, all scored by eval/compare/text_eval.py.
 
@@ -17,7 +17,7 @@ Stages (every stage is one text_eval.py run; a re-run skips the settings whose r
      effect hold past the opening) and MIDI (+ MP3) of the finalists.
   L  the length axis on the pick's checkpoint: eval/compare/length_follow.py with eos_ramp {0, 0.5, 1} (the music
      knobs are independent of it by design; its temperature / top-p follow the pick).
---stage-a v2 (context/claude/gen_search_v2_2026-12-10.md, musicar-L-caption v2): STAGE_A_V2 instead, each row one change
+--stage-a v2 (context/text/decoding_search.md, musicar-L-caption v2): STAGE_A_V2 instead, each row one change
 from the shipped settings P (`preset`, noise floor `preset_s2`), which also replace `base` as the reference of the pick
 and stage B's control; GRID_V2 adds guidance 4. --rungs / --late-notes / --midi-* set stage B's halving and MIDI; the
 v2 night (logs/gen_search/v2_night.sh) runs the finalists' panel itself, so it passes --no-length --no-mp3.

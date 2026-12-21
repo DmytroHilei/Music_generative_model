@@ -1,5 +1,5 @@
 """
-Fake quantization for inference-quality checks (context/claude/inference_pi.md): weights, activations and the KV
+Fake quantization for inference-quality checks (context/inference/pi.md): weights, activations and the KV
 cache are rounded to the values int8 / int4 kernels on the Pi would hold, and the model keeps computing in its own
 dtype (use float32 so bf16 rounding doesn't blur the int8 comparison).
 

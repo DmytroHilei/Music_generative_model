@@ -1,5 +1,5 @@
 """
-Codec ceiling (sound ladder, level 3 gate; context/claude/future_directions_2026-10-30.md section 3): real song excerpts
+Codec ceiling (sound ladder, level 3 gate; context/archive/future_directions_2026-10-30.md section 3): real song excerpts
 and their Demucs stems go through a neural audio codec and back (encode -> tokens -> decode). A renderer that predicts
 codec tokens from notes cannot sound better than this round trip, so the check shows which codec, at how many tokens per
 second, keeps enough of our audio. Everything stays local: the songs are copyrighted.

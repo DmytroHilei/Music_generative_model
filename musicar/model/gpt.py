@@ -322,7 +322,7 @@ class MusicConfig:
     norm: str = 'layernorm'     # 'layernorm' | 'rmsnorm' (blocks and ln_f)
     mlp: str = 'gelu'           # 'gelu' (4x) | 'swiglu' (8/3x, same params)
     qk_norm: bool = False
-    # text control (context/claude/text_control.md, T1): a frozen text encoder's caption vector (text_dim wide, 0 =
+    # text control (context/archive/text_control.md, T1): a frozen text encoder's caption vector (text_dim wide, 0 =
     # off) -> Linear (zero init) -> added at every position like the style; the zero vector = no caption
     text_dim: int = 0
     # the text encoder's name (musicar.text.encoder.TextEncoder): '' = LaBSE, what every checkpoint before 2026-12 used

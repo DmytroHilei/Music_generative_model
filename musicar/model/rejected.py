@@ -1,7 +1,7 @@
 """
 Architecture options that were tested and rejected, kept for later reuse. Nothing in the training / sampling code
-imports this module; model.py has no hooks for these. Each entry lists its result (context/claude/agents.md
-experiment log) and what to wire up to use it again.
+imports this module; model.py has no hooks for these. Each entry lists its result (context/experiment_log.md)
+and what to wire up to use it again.
 
 Last commit where all of them were integrated in GPT (config fields, forward, train.py flags): 22dc6b9
 (`git show 22dc6b9:musicar/model/gpt.py`). Their checkpoints (ab_indep, ab_cascade, checkpoints/ckpt.pt,

@@ -1,5 +1,5 @@
 """
-MHA -> GQA conversion, layer by layer (context/claude/optimizations.md P4; the 107M pilot with mean-pooled K / V
+MHA -> GQA conversion, layer by layer (context/inference/optimizations.md P4; the 107M pilot with mean-pooled K / V
 started at held-out CE 10.15 vs 2.77 and was still 0.20 behind after 1,500 it).
 
 Stage 1 of the conversion runs in train.py (attn_transfer=True on a finetune that lowers n_kv_head): every GQA

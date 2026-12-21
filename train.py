@@ -158,7 +158,7 @@ n_programs = 0            # multi-instrument: 129 = GM programs + drums (needs a
 text_sink = False         # text_prefix position 0 = a learned sink vector (init from a BOS note), caption in the rest
 text_prefix_after = False  # the prefix after the window's first token (which keeps position 0, the base's sink) instead of in front
 heads = 'cascade'         # output heads: 'cascade' | 'independent' (no chain) | 'linear' (rejected.py); heads A/B only
-# text control (context/claude/text_control.md): a caption per window from the label tables in `captions`, encoded by
+# text control (context/text/text_control.md): a caption per window from the label tables in `captions`, encoded by
 # the frozen `text_encoder`, added at every position through the model's zero-init text_proj (text_dim = its width)
 text_encoder = ''         # e.g. 'sentence-transformers/LaBSE'; '' = off
 captions = ''             # labels dir, e.g. 'data/labels' (musicar/text/captions.py); store sources may end in '#labeled'
@@ -202,7 +202,7 @@ attn_transfer = False     # stage 1 of that conversion: only the linear layers t
 gqa_init = 'mean'         # GQA conversion start: 'mean' = K / V heads mean-pooled per group (load_expanded); 'pca' =
                           # data-aware merge from each layer's input moments on gqa_calib_batches (musicar.model.gqa)
 gqa_calib_batches = 16
-# section-caption forgetting (context/claude/roadmap.md P0): counterfactual loss with the previous section caption
+# section-caption forgetting (context/archive/roadmap.md P0): counterfactual loss with the previous section caption
 # (GPT.forward cf) on change / splice windows, a recognition head, spliced windows (NoteWindowDataset splice_frac)
 section_cf_weight = 0.0   # > 0: loss += weight * max(0, eta - (NLL with the previous caption - NLL with the true one))
 section_cf_eta = 0.05     # margin in nats per note (summed over the heads), over the changed section's first notes

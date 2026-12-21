@@ -1,5 +1,5 @@
 """
-Helpers of the v2 decoding-settings night (logs/gen_search/v2_night.sh, context/claude/gen_search_v2_2026-12-10.md):
+Helpers of the v2 decoding-settings night (logs/gen_search/v2_night.sh, context/text/decoding_search.md):
 the parts of the panel that are not a run of an existing tool.
 
     python tools/sweeps/gen_search_v2.py genset "cfg=2.5,temperature=1.1"   # head2head --set lines of a setting

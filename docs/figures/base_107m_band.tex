@@ -4,7 +4,7 @@
 % Sources: shapes and parameter counts from checkpoints/pilot_mi_grown/model_bf16.pt (model_args, state dict) and
 % musicar/model/gpt.py (n_programs, pos_emb 'rope', CASCADE_ORDER_PROGRAMS); growth from musicar/model/checkpoint.py
 % (load_expanded) and the run's log (logs/pilot_mi_grown.log: grown / new parameters, step-0 and final evaluations);
-% recipe from its stored config (config/pilots/pilot_mi.py); result from context/claude/agents.md (2026-10-02 row).
+% recipe from its stored config (config/pilots/pilot_mi.py); result from context/experiment_log.md (2026-10-02 row).
 % Build: pdflatex base_107m_band.tex  (TinyTeX: export PATH=$HOME/.local/bin:$PATH)
 % PNG / SVG: pdftoppm -r 200 -png -singlefile base_107m_band.pdf base_107m_band ; pdftocairo -svg base_107m_band.pdf base_107m_band.svg
 \documentclass[border=8pt]{standalone}

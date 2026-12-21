@@ -1,5 +1,5 @@
 """
-Decision gates of the 2026-11-20 scaling plan (context/claude/scaling_plan_inputs_2026-11-20/01_MASTER_PLAN_assembled.md
+Decision gates of the 2026-11-20 scaling plan (context/archive/scaling_plan_inputs_2026-11-20/01_MASTER_PLAN_assembled.md
 §8, K3b), called by cloud/run/plan_queue.sh from `gate=<name>` queue lines:
 
     plan_gates.py d1 [--resolve]  # §8.5 D1: w*, d*, REG, BEST -> logs/reg_arms.json, inserts D-R4*, D-E5*..D-E11;

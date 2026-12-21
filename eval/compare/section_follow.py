@@ -1,5 +1,5 @@
 """
-Do section captions steer a whole piece? (context/claude/text_control.md, "Section captions"). Generation from BOS,
+Do section captions steer a whole piece? (context/text/text_control.md, "Section captions"). Generation from BOS,
 --notes new notes, every measure per segment of --seg notes (eval/compare/text_follow.py's metrics):
   hold: the same section prompt for every section (no file caption) vs 'none': does the effect last to the end,
     unlike T2's file caption (text_follow drift)? Checkpoints without section captions get the prompt as their file

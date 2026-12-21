@@ -11,7 +11,7 @@ flash-linear-attention (fla-core) on CUDA instead; outputs and gradients agree t
 training with fp8 (2026-10-23): with tensorwise fp8 linears the gradient norm from the second step on is ~half the
 PyTorch path's (tiny model, eager and compiled), and the 107M 'all' recipe went NaN from step 2.
 
-Conversion from a trained attention layer (context/claude/optimizations.md, linear attention): c_attn / c_proj keep
+Conversion from a trained attention layer (context/inference/optimizations.md, linear attention): c_attn / c_proj keep
 the attention's names and weights; the short conv starts as the identity, the output gate near 1, so the layer starts
 from the attention's projections. Stage 1 (attention transfer, LoLCATs arXiv 2410.10254): attach_teacher() keeps a
 frozen copy of the attention; in training the layer returns the teacher's output (the next layers see the original

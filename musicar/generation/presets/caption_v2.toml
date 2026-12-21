@@ -1,5 +1,5 @@
 # musicar-L-caption v2 from captions (2026-12-11, musicar 0.3.7; DRY allowed 8 since 0.3.8): f1's options with the v2
-# decoding-settings search's winner b04 (results/gen_search/v2, context/claude/gen_search_v2_2026-12-10.md): guidance 4
+# decoding-settings search's winner b04 (results/gen_search/v2, context/text/decoding_search.md): guidance 4
 # on the first 32 notes, then none (cfg-end 1), T 1.1, top-p 0.9, DRY 3 on pitch-class chords. 0.3.8: DRY allows 8
 # repeated chords instead of 16 (results/gen_search/v2/fix, same 28 captions x 16 x 512 notes): copies 0.24 -> 0.01,
 # F 1.254 -> 1.245, minor vs major 0.73 / 0.00 -> 0.80 / 0.08; b04 at 60 s had copies 0.25 on the short captions.

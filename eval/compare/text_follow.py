@@ -1,5 +1,5 @@
 """
-Does a text-conditioned model keep following its prompt past the opening? (context/claude/text_control.md, "Where
+Does a text-conditioned model keep following its prompt past the opening? (context/text/text_control.md, "Where
 the caption acts"; text_eval.py only measures 512 notes from BOS, where the caption's effect sits.)
 
 Two parts, every measure per segment of --seg new notes:

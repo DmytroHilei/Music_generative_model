@@ -1,6 +1,6 @@
 """
 Section captions v2 (config/pilots/section_v2.py: change-aware section captions, the new label tables, Aria): a quick
-check of three arms on the same data and LR schedule, then the winner trained on to the end (context/claude/
+check of three arms on the same data and LR schedule, then the winner trained on to the end (context/text/
 text_control.md "Section captions").
 
   1. arms (one chunk of --arm-minutes each, enough for 1,000 iterations; evaluations every 500 write the weights),

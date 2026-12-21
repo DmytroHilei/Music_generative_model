@@ -8,7 +8,7 @@ caption mass equal for the true and the null caption says the same. Teacher-forc
     python eval/probes/prefix_attention.py checkpoints/f1_local checkpoints/v2_A0
     python eval/probes/prefix_attention.py checkpoints/long_450m_final      # base: the position-0 sink
 
-Reference (2026-10-25, 8 windows x 512 notes, context/claude/caption_450m_2026-10-25.md): long_450m_final puts
+Reference (2026-10-25, 8 windows x 512 notes, context/archive/caption_450m_2026-10-25.md): long_450m_final puts
 15-53% of the attention of layers 9-27 on position 0 (heads up to 99%, value norm 0.13-0.16x), the 107M bases <= 6%;
 f1_local (the 450M F1 rehearsal, it 2,399) puts 12-35% on the 16 caption slots in layers 9-27 (heads up to 86%,
 value norm 0.06-0.10x) with the true and the null caption alike; v2_A0 / text_t2_v3 (107M) 2-9% (0.23-0.5x).

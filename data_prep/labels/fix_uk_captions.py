@@ -1,6 +1,6 @@
 """
 Fix the Ukrainian MidiCaps translations (data_prep/labels/caption_bank.py, Qwen3 8B) with rules, drop the ones that stay
-broken (context/claude/text_control.md, caption review 2026-10-18).
+broken (context/archive/text_control.md, caption review 2026-10-18).
 
     python data_prep/labels/fix_uk_captions.py                      # every data/captions/*.uk.jsonl
     python data_prep/labels/fix_uk_captions.py --samples 30         # + before / after pairs for review

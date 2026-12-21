@@ -1,4 +1,4 @@
-# Text control pilot P1 (context/claude/text_control.md "Runs"): does the 107M follow captions, and does the trunk need
+# Text control pilot P1 (context/archive/text_control.md "Runs"): does the 107M follow captions, and does the trunk need
 # training? Base pilot_mi_grown (107M, 129 instruments, RoPE; grown to BOS/EOS here). Captions from the provisional
 # sampler (musicar/text/captions.py: MidiCaps, XMIDI, features, gated pseudo-labels; English only), LaBSE frozen.
 # Data: local tier 1 (labeled GigaMIDI replay files) 0.7 + the unlabeled rest 0.3; 2,400 it x 65,536 notes = 157M

@@ -1,4 +1,4 @@
-"""Text encoder for text control (context/claude/text_control.md): captions / prompts -> one vector each (T1) or
+"""Text encoder for text control (context/text/text_control.md): captions / prompts -> one vector each (T1) or
 token states (T2 prefix). LaBSE (frozen) is the default and what every checkpoint before 2026-12 was trained with;
 MusicConfig.text_encoder names the encoder of newer ones, and checkpoints whose top encoder layers were trained carry
 those layers as 'text_encoder_state' (train.py text_train_layers)."""

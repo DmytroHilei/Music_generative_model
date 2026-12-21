@@ -1,5 +1,5 @@
 """
-Attention -> linear attention conversion test on the 107M section model (context/claude/optimizations.md "Paper
+Attention -> linear attention conversion test on the 107M section model (context/inference/optimizations.md "Paper
 search before F1"; musicar/model/linear_attn.py). v2_A0's attention in 10 of its 14 blocks becomes a Gated DeltaNet
 (linear_attn='hybrid4': full attention stays in blocks 3, 7, 11, 13, as Qwen3-Next's 3 : 1), c_attn / c_proj carried
 over, then the forgetting-sweep recipe for 1,500 it (config/pilots/section_forget.py without cf / splice / repeat), so

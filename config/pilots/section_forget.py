@@ -1,4 +1,4 @@
-# Section-caption forgetting (context/claude/roadmap.md P0; v2_A0 holds the first section's style and ignores later
+# Section-caption forgetting (context/archive/roadmap.md P0; v2_A0 holds the first section's style and ignores later
 # section captions): short arms continuing v2_A0 (change-aware captions, new labels, Aria, A0) on the same data, each
 # testing one fix, plus all of them together. An overlay on text_pilot.py + section_pilot.py + section_long.py +
 # section_v2.py. 1,500 it x 65,536 notes = 98M notes per arm (WSD: constant LR 1e-4 to 1,200, cooldown after).

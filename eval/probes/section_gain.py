@@ -1,5 +1,5 @@
 """
-Where do section captions act? (context/claude/text_control.md, "Section captions"). Teacher-forced CE of held-out
+Where do section captions act? (context/text/text_control.md, "Section captions"). Teacher-forced CE of held-out
 labeled windows with the model's own section captions vs another file's (shuffled), vs none (null captions) and vs
 the previous section's caption of the same file (previous: what a section switch has to beat), the file caption kept
 in all four. Gain = CE(other) - CE(own) per predicted note, averaged per bucket of:

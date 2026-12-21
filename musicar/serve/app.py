@@ -1,5 +1,5 @@
 """
-The engine's HTTP API, the contract in context/claude/app_2026-10-27.md §2:
+The engine's HTTP API, the contract in context/inference/app.md "Engine API":
 
     GET    /v1/health               engine, model, loaded, busy, queue, notes/s, GPU memory, uptime
     GET    /v1/presets              the decoding presets (faithful / balanced / wild), ranges, allowed overrides

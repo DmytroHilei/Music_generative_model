@@ -1,5 +1,5 @@
 #!/bin/bash
-# The night of 2026-10-27/28 on the laptop (context/claude/gen_search_2026-10-27.md): pull the F1 weights from the Hub
+# The night of 2026-10-27/28 on the laptop (context/text/decoding_search.md): pull the F1 weights from the Hub
 # once the instance has finished, then run the decoding-settings search in its own systemd scope (the OOM killer
 # leaves it alone) with a wall-clock budget, so the morning finds results/gen_search/f1/summary.md.
 #   tools/sweeps/gen_search_night.sh              # pull + search, budget 390 min (-> done ~07:30 from a 01:00 start)

@@ -1,6 +1,6 @@
 """
 The long section arm (config/pilots/section_long.py: A256, change oversampling, 8,000 it) in chunks, with the
-teacher-forced probe around section changes after each chunk and an early stop. context/claude/text_control.md
+teacher-forced probe around section changes after each chunk and an early stop. context/text/text_control.md
 "Section captions".
 
 Each chunk: train.py for --minutes (resumes from <out_dir>/ckpt.pt when it exists), then eval/probes/section_gain.py

@@ -1,7 +1,7 @@
 """
 Section captions: short arms at the same notes seen (config/pilots/section_pilot.py: 480 it x 65,536 notes from
 text_t2_v3_long, ~15 min each), then the teacher-forced probe (eval/probes/section_gain.py) and optionally the
-generation test (eval/compare/section_follow.py). context/claude/text_control.md "Section captions".
+generation test (eval/compare/section_follow.py). context/text/text_control.md "Section captions".
 
 Stage 1 (mode, and current vs next = section_lead), section_len 256, 4 slots / cross-attention after every 2nd block:
     ctrl   no section captions (T2 continued on the same data: what the extra steps alone do)

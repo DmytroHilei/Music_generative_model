@@ -1,6 +1,6 @@
 # musicar web
 
-The chat page for musicar (design: `context/claude/app_2026-10-27.md` §3-4; look: the design canvas of 2026-10-28).
+The chat page for musicar (design: `context/inference/app.md` "UI decisions" and "Browser audio"; look: the design canvas of 2026-10-28).
 Next.js 15, App Router, plain CSS; chats in the browser's IndexedDB. Every engine call is in `lib/engine.ts`.
 
 ## Run

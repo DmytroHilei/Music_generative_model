@@ -1,4 +1,4 @@
-// Every call to the generation engine goes through this file (the /v1 contract, context/claude/app_2026-10-27.md §2).
+// Every call to the generation engine goes through this file (the /v1 contract, context/inference/app.md "Engine API").
 // The engine is the laptop (python -m musicar.serve), later the Pi; 'mock' replays docs/listen pieces (mock.ts).
 
 import type { Note } from './notes';

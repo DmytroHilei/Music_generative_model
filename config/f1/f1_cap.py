@@ -1,4 +1,4 @@
-# F1 caption phase, after the long run's cooldown (2026-10-27, context/claude/block512_plan_2026-10-26.md "CAP"):
+# F1 caption phase, after the long run's cooldown (2026-10-27, context/archive/block512_plan_2026-10-26.md "CAP"):
 # the full F1 flags at block 512, half the windows at piece starts, no splice / change windows, so ~60 captioned
 # openings per step (the long run: 13.8) rebuild the caption reading the long run wore down. CAP on the laptop (600 it
 # from f1_stage2: warmup 300 + 300 at 1e-4, no decay): notes 0-31 after BOS +0.076 vs stage 1 +0.071, text_eval above

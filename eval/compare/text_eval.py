@@ -1,5 +1,5 @@
 """
-Does a text-conditioned model follow its prompt? (context/claude/text_control.md, build step 10)
+Does a text-conditioned model follow its prompt? (context/archive/text_control.md, build step 10)
 
 Generates from BOS (no MIDI prompt, instruments sampled) for a fixed set of EN + UK prompts and measures what is
 measurable on the notes: notes/s, onsets/s, mean velocity, share of piano / drum / string / guitar notes, minor key
@@ -10,7 +10,7 @@ the contrast per pair next to the unconditioned rows ('' prompt), for every chec
     python eval/compare/text_eval.py --checkpoints checkpoints/f1_cap --out results/gen_search/stageA \\
         --setting base --setting "cfg2:cfg=2" --setting "open64:cfg=3,cfg_notes=64" --setting "dry:dry=3,dry_key=pitch_class"
 
-Decoding settings (context/claude/gen_search_2026-10-27.md): `--setting NAME[:key=value,...]`, repeatable; without
+Decoding settings (context/text/decoding_search.md): `--setting NAME[:key=value,...]`, repeatable; without
 it `--cfg 1,2` gives the settings cfg1, cfg2 (the old form). Keys (defaults in brackets): temperature [--temperature],
 top_p [--top-p, 'none' = off], top_k, min_p, cfg [1], cfg_notes / cfg_end / cfg_linear (the guidance schedule of
 musicar.generation.sampling.guidance_scale), neg [none] = what the unconditional half gets: 'pair' = the opposite
