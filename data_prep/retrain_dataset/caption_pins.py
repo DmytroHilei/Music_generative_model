@@ -1,7 +1,7 @@
 """
 Pin list: the files of the caption sets as md5s of the final list, so that no later dedup or selection step drops them.
 
-    .venv/bin/python data_prep/v1/caption_pins.py \
+    .venv/bin/python data_prep/retrain_dataset/caption_pins.py \
         --sets results/caption_pilot results/caption_census results/caption_census2 results/caption_census3 [--all]
 
 A row of a set's files.jsonl is pinned when it has a caption (its id is in the set's haiku.jsonl; --all: every row).

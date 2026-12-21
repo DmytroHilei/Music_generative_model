@@ -1,7 +1,7 @@
 """
 Final file list for the v1 retrain: census (7 sources, loose level) + the new Galaxy files, after MinHash.
 
-    PYTHONPATH=. .venv/bin/python data_prep/v1/final_list.py \
+    PYTHONPATH=. .venv/bin/python data_prep/retrain_dataset/final_list.py \
         [--census-work <usb>/census_work] [--galaxy-npz <usb>/v1/dedup/galaxy_minhash_files.npz] \
         [--out-dir <usb>/v1/final_list] [--rule t0.8_cap1]
 

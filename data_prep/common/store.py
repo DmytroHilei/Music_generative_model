@@ -6,7 +6,7 @@ Token stores of token format v0 (the layout musicar/data/loader.py reads): token
     Store(path)                           read-only view (memmap), store.file(i) -> (tokens, programs)
     StoreWriter(path, programs, resume)   streaming writer: add() per file, checkpoint(), close()
     write_store(path, tokens, programs, counts, meta)   one-shot writer from whole arrays, atomic
-(Token format v1 stores have their own writer: data_prep/v1/v1_stream.py.)
+(Token format v1 stores have their own writer: data_prep/retrain_dataset/v1_stream.py.)
 """
 
 import json

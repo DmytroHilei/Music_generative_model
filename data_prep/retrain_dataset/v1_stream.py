@@ -2,15 +2,15 @@
 Token format v1 stores straight from MIDI archives (Rust only, musicar_tok), for the retrain's dataset.
 
     # Galaxy, streamed from the Hub: only files the census doesn't have
-    PYTHONPATH=. .venv/bin/python data_prep/v1/v1_stream.py galaxy --out <dir>/galaxy_new --census <census_work>
+    PYTHONPATH=. .venv/bin/python data_prep/retrain_dataset/v1_stream.py galaxy --out <dir>/galaxy_new --census <census_work>
     # an archive or folder (GigaMIDI's zip with its inner zips): only the files a census source kept
-    PYTHONPATH=. .venv/bin/python data_prep/v1/v1_stream.py archive --input <zip | tar.gz | dir> --out <dir> \
+    PYTHONPATH=. .venv/bin/python data_prep/retrain_dataset/v1_stream.py archive --input <zip | tar.gz | dir> --out <dir> \
         --census <census_work> --keep-source gigamidi
     # Galaxy survivors from the local sources.zlib (no download), by the final list
-    PYTHONPATH=. .venv/bin/python data_prep/v1/v1_stream.py zlib --input <usb>/v1/galaxy_new --out <dir> \
+    PYTHONPATH=. .venv/bin/python data_prep/retrain_dataset/v1_stream.py zlib --input <usb>/v1/galaxy_new --out <dir> \
         --keep-list <final_list>/keep_galaxy.txt
-    # the same with the final list (MinHash + held-out rule, data_prep/v1/final_list.py)
-    PYTHONPATH=. .venv/bin/python data_prep/v1/v1_stream.py archive --input <archive> --out <dir> \
+    # the same with the final list (MinHash + held-out rule, data_prep/retrain_dataset/final_list.py)
+    PYTHONPATH=. .venv/bin/python data_prep/retrain_dataset/v1_stream.py archive --input <archive> --out <dir> \
         --keep-list <final_list>/keep_gigamidi.txt
 
 Per MIDI file, in batches (Rust threads):

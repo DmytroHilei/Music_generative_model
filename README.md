@@ -410,7 +410,7 @@ Other folders:
 |---|---|
 | `config/` | run configs: `pretrain/`, `pilots/`, `f1/`, `smoke.py` (stacks on any of them); `generate/` = generation presets (TOML); `serve/engine.toml` = the app engine's settings ([`config/README.md`](config/README.md)) |
 | `data/` | datasets, token stores and their metadata (see [`data/README.md`](data/README.md)) |
-| `data_prep/` | `sources/` (one script per dataset -> token stores), `stores/` (store operations), `census/` + `dedup/` + `v1/` (data census, MinHash, dataset v1), `labels/` + `captions/` (label and caption tables), `audio/` (audio -> MIDI), `common/` (shared store / hash code); [`data_prep/README.md`](data_prep/README.md) |
+| `data_prep/` | `sources/` (one script per dataset -> token stores), `stores/` (store operations), `census/` + `dedup/` + `retrain_dataset/` (data census, MinHash, the retrain dataset), `labels/` + `captions/` (label and caption tables), `audio/` (audio -> MIDI), `common/` (shared store / hash code); [`data_prep/README.md`](data_prep/README.md) |
 | `docs/` | experiment results (`experiments.md`), `head2head/` (raw comparison scores), `figures/` (the architecture and findings sheets, per-model diagrams, chart data), `model_cards/` (the Hugging Face model cards) |
 | `eval/` | `settings/` (sampling sweeps, settings search), `compare/` (seeded comparisons, text control, sample statistics, the head-to-head with other open models), `probes/` (hidden-state probes, label coverage) |
 | `tools/` | `status.py` (dashboard), `sweeps/` (training and decoding sweeps), `checkpoints/` (bf16 export, weight interpolation, checkpoint averaging) |
