@@ -5,8 +5,8 @@ writes `results/head2head/<task>/<system>/<prompt id>_<k>.mid`; `head2head.py sc
 way. Results and method: `docs/head2head/`.
 
 The weights and the authors' code are not in the repo. They go to `checkpoints/baselines/<model>/` (git-ignored),
-where the adapters look for them (`common.py`: `BASE`). The laptop copy was deleted after the comparison; set up
-only the systems you need.
+where the adapters look for them (`common.py`: `BASE`); a folder there can be a symlink to another disk. Set up only
+the systems you need.
 
 ## Systems
 
