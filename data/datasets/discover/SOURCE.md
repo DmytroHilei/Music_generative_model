@@ -1,6 +1,6 @@
 # discover
 
-Source: Discover MIDI (data_prep/datasets/prepare_discover.py). License: CC BY-NC-SA 4.0.
+Source: Discover MIDI (data_prep/sources/prepare_discover.py). License: CC BY-NC-SA 4.0.
 
 Here on the laptop: file list + progress; no MIDI. Full copy: Hub data repo (stores); USB census.
 

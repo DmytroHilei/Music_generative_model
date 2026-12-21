@@ -75,7 +75,7 @@ MOOD = {
     'x_romantic': dict(en=['romantic', 'tender'], uk=[('романтичний', 'романтична'), ('ніжний', 'ніжна')]),
     'x_sad': dict(en=['sad', 'melancholic'], uk=[('сумний', 'сумна'), ('меланхолійний', 'меланхолійна')]),
     'x_warm': dict(en=['warm', 'heartfelt'], uk=[('теплий', 'тепла'), ('щирий', 'щира')]),
-    # pseudo-label mood groups (data_prep/labels/pseudo_labels.py)
+    # pseudo-label mood groups (data_prep/labels/pseudo/pseudo_labels.py)
     'p_calm': dict(en=['calm', 'peaceful', 'relaxed'], uk=[('спокійний', 'спокійна'), ('умиротворений', 'умиротворена')]),
     'p_energetic': dict(en=['energetic', 'upbeat', 'lively'], uk=[('енергійний', 'енергійна'), ('бадьорий', 'бадьора'),
                                                                    ('жвавий', 'жвава')]),
@@ -167,7 +167,7 @@ GENRE = {
 ERAS = {'medieval', 'renaissance', 'baroque', 'romanticera', 'modernclassical'}  # replace 'classical', come first
 DECADES = {'50s', '60s', '70s', '80s', '90s', '2000s', '2010s'}  # come first, never joined with 'and'
 
-# ---------------------------------------------------------------- GigaMIDI v2 metadata (data_prep/labels/gigamidi_meta.py)
+# ---------------------------------------------------------------- GigaMIDI v2 metadata (data_prep/labels/source/gigamidi_meta.py)
 # style token (curated Musicmap genres, scraped site categories, audio-matched Discogs / Last.fm / Tagtraum classes,
 # normalized) -> GENRE / MOOD ids; checked against the top artists of each token (2026-10-20): 'romantic' and 'modern'
 # are classical eras, 'italian,french,spanish' is Italian pop, curated 'game' is video-game music

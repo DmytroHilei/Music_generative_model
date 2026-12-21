@@ -12,7 +12,7 @@ symlink-only upload staging folder data/hf_upload. Run from the repo root with t
   data/labels/<store>.<suffix>       -> data/labels/{source,computed,pseudo}/   (musicar/data/paths.py LABEL_KINDS)
   data/captions/<store>.<kind>.jsonl -> data/captions/<split>/                  (train / validation / test)
   data/captions/{templates_en,uk_labels}.json -> data/captions/bank/
-  data/dicts/*                       -> data_prep/labels/resources/
+  data/dicts/*                       -> data_prep/captions/resources/
   data/serve/*                       -> ~/.local/share/musicar/serve/   (the engine's tokens and admin key)
   data/hf_upload/manifest.json       -> logs/hf_upload_manifest.json; the rest of data/hf_upload (symlinks) removed
 """
@@ -64,7 +64,7 @@ def plan(data):
         else:
             print(f'leave {p} (no split in the name)')
     for p in sorted((data / 'dicts').glob('*')) if (data / 'dicts').is_dir() else []:
-        moves.append(('move', p, ROOT / 'data_prep' / 'labels' / 'resources' / p.name))
+        moves.append(('move', p, ROOT / 'data_prep' / 'captions' / 'resources' / p.name))
     serve = Path('~/.local/share/musicar/serve').expanduser()
     for p in sorted((data / 'serve').glob('*')) if (data / 'serve').is_dir() else []:
         moves.append(('move', p, serve / p.name))

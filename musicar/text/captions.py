@@ -4,13 +4,13 @@ Captions per file of a token store, for text control (context/archive/text_contr
 Per file it reads the label tables of the store (musicar/data/paths.py: data/labels/{source,computed,pseudo}/,
 or flat in data/labels/ on rented instances):
   .jsonl         MidiCaps fields + full caption, XMIDI (emotion, genre) labels, GigaMIDI v2 metadata (styles, artist,
-                 title; styles -> genre / mood ids through vocab.GIGAMIDI_STYLE)  (tier 1, data_prep/labels/build_labels.py);
-                 for Aria stores the genre / composer metadata (data_prep/labels/aria_labels.py). Artists and composers
+                 title; styles -> genre / mood ids through vocab.GIGAMIDI_STYLE)  (tier 1, data_prep/labels/source/build_labels.py);
+                 for Aria stores the genre / composer metadata (data_prep/labels/source/aria_labels.py). Artists and composers
                  known to musicar/text/artists.py are named ('a piece by Chopin', "п'єса Шопена", 'у стилі гурту Queen')
   .features.npz  key, onsets/s, register, velocity, length, instruments, drum share    (every file, song_features.py)
   .pseudo.npz    confident predicted mood group / genre (pseudo_labels.py), used only for files >= 20 s that are
                  not drum-only (out-of-distribution files get confident nonsense) and only without true labels
-and data/captions/<split>/<store>.uk.fixed.jsonl: Ukrainian translations of the MidiCaps captions (data_prep/labels/fix_uk_captions.py).
+and data/captions/<split>/<store>.uk.fixed.jsonl: Ukrainian translations of the MidiCaps captions (data_prep/captions/fix_uk_captions.py).
 With free_share > 0 also data/captions/<split>/<store>.free.jsonl: free-text captions that Haiku / Qwen wrote from the file's
 facts (tools/caption_pilot, merged by data_prep/labels/census_captions.py), English + Ukrainian, short / medium /
 long. A file that has one draws it with probability free_share (language as below, length uniform), untransposed like

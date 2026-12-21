@@ -4,7 +4,7 @@
 #   1. setup: packages, the replay + held-out stores, musicar-L's weights from the Hub (WEIGHTS)
 #   2. smoke: 40 iterations of every training arm
 #   3. SYNTH_NOTES notes of musicar-L continuations of real openings from different styles
-#      (data_prep/datasets/synth_store.py -> data/cache/synth_musicar_l_train)
+#      (data_prep/stores/synth_store.py -> data/cache/synth_musicar_l_train)
 #   4. that store -> the Hub data repo (cloud/sync/data.py upload --merge), then the synth25 smoke
 #   5. the sweep at 42M (control + fresh, the gate, the arms; synth25 runs even if the gate stops the others)
 #   6. fresh, control and synth25 at TREND (default 108M; empty = skip)
@@ -42,7 +42,7 @@ $PY tools/sweeps/aug_sweep.py --smoke --micro "$MICRO" | tee logs/aug_smoke.out
 smoke_ok || { echo "AUG_ALL FAILED at smoke $(date '+%F %T')"; finish; exit 1; }
 
 step "3/6 musicar-L continuations: $SYNTH_NOTES notes, $SYNTH_ROWS rows per batch"
-$PY data_prep/datasets/synth_store.py --notes "$SYNTH_NOTES" --rows "$SYNTH_ROWS" --out data/cache/synth_musicar_l \
+$PY data_prep/stores/synth_store.py --notes "$SYNTH_NOTES" --rows "$SYNTH_ROWS" --out data/cache/synth_musicar_l \
     2>&1 | tee -a logs/synth_store.log
 [ -f data/cache/synth_musicar_l_train/meta.json ] || { echo "AUG_ALL FAILED at generation $(date '+%F %T')"; finish; exit 1; }
 

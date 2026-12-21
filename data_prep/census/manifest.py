@@ -1,7 +1,7 @@
 """
 Per-source manifests of the census: <census>/manifests/<source>.csv, one row per listed file.
 
-    PYTHONPATH=.:data_prep/datasets:data_prep/census python data_prep/census/manifest.py --sources gigamidi [--tag T]
+    python data_prep/census/manifest.py --sources gigamidi [--tag T]
     ... manifest.py --sources gigamidi,discover,aria --verify      # counts only; exit 1 on a mismatch
 
 Columns: source, file_id, md5, split, status, n_notes, n_programs, exact, loose, loose_t, licence, then the
@@ -25,8 +25,9 @@ from pathlib import Path
 
 import numpy as np
 
-from global_index import EXCLUDED, FAILED, KEPT, index_path, load_tables
-from tables import LEVELS, TIERS, extras_fields, inputs_for, kv_list, licence_of, source_rows
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root: data_prep.* / musicar.* imports
+from data_prep.census.global_index import EXCLUDED, FAILED, KEPT, index_path, load_tables  # noqa: E402
+from data_prep.census.tables import LEVELS, TIERS, extras_fields, inputs_for, kv_list, licence_of, source_rows  # noqa: E402
 
 BASE = ['source', 'file_id', 'md5', 'split', 'status', 'n_notes', 'n_programs', 'exact', 'loose', 'loose_t', 'licence']
 

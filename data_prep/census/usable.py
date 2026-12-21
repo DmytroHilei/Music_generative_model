@@ -1,7 +1,7 @@
 """
 Usable notes at context 2048, as the training loader counts them, per source and scenario, from the global index.
 
-    PYTHONPATH=.:data_prep/datasets:data_prep/census python data_prep/census/usable.py [--tags ,aria-pruned,aria-deduped]
+    python data_prep/census/usable.py [--tags ,aria-pruned,aria-deduped]
 
 For every store of every source a real NoteWindowDataset is built (csv_path='store:<cache>/<prefix>', split, block_size
 2048, pack_short=True, min_notes=64, special_tokens=True, programs = the store has programs.u8). The loader's own kept
@@ -22,14 +22,16 @@ Shape stats over the notes of the files kept at the level (raw note counts, not 
 Writes <census>/usable[_<tag>].json per tag.
 """
 
+import sys
 import argparse
 import json
 from pathlib import Path
 
 import numpy as np
 
-from global_index import KEPT, index_path, load_tables
-from tables import LEVELS, kv_list
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root: data_prep.* / musicar.* imports
+from data_prep.census.global_index import KEPT, index_path, load_tables  # noqa: E402
+from data_prep.census.tables import LEVELS, kv_list  # noqa: E402
 
 REPORT_LEVELS = ['loose', 'loose_t']
 LONG = (2048, 4096, 8192)

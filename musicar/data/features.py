@@ -1,4 +1,4 @@
-"""Per-song note features (the caption tables' measures, data_prep/labels/song_features.py writes them for every store
+"""Per-song note features (the caption tables' measures, data_prep/labels/computed/song_features.py writes them for every store
 file): length, density, pitch statistics, velocity, key (Krumhansl-Schmuckler, musicar/eval/structure_eval.py),
 tempo (onset autocorrelation) and the instruments with >= 2% of the notes. Also used on generated notes
 (musicar/generation/caption_match.py), so both are measured the same way."""

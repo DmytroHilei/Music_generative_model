@@ -231,13 +231,13 @@ DISC_BAR = re.compile(r'discover:\s+(\d+)%\|[^|]*\|\s*(\d+)/(\d+) \[([\d:]+)<([\
 
 
 def gigamidi_row(t):
-    """data_prep/datasets/prepare_gigamidi.py: splits finished (from the progress file) and the one being tokenized (from its
+    """data_prep/sources/prepare_gigamidi.py: splits finished (from the progress file) and the one being tokenized (from its
     log)."""
     progress_path = ROOT / 'data/datasets/gigamidi/gigamidi_progress.json'
     if not progress_path.exists():
         return
     done = [split for split, st in json.loads(progress_path.read_text()).items() if st.get('done')]
-    is_running = running('data_prep/datasets/prepare_gigamidi.py')
+    is_running = running('data_prep/sources/prepare_gigamidi.py')
     text = tail_text(LOGS / 'prepare_gigamidi.log') or ''
     bars = GIGA_BAR.findall(text)
     stopped = 'STOP:' in text[-2000:]
@@ -258,13 +258,13 @@ def gigamidi_row(t):
 
 
 def discover_row(t):
-    """Discover MIDI: download (logs/download_discover.log) then data_prep/datasets/prepare_discover.py
+    """Discover MIDI: download (logs/download_discover.log) then data_prep/sources/prepare_discover.py
     (logs/prepare_discover.log)."""
     text = tail_text(LOGS / 'prepare_discover.log')
     if text is None:
         return
     tar = Path('/data/discover/Discover-MIDI-Dataset-CC-BY-NC-SA.tar.gz')
-    is_running = running('data_prep/datasets/prepare_discover.py')
+    is_running = running('data_prep/sources/prepare_discover.py')
     bars = DISC_BAR.findall(text)
     if 'prepare done' in text:
         done = re.findall(r'^(train|validation): ([\d,]+) files, ([\d,]+) notes', text, re.M)

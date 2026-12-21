@@ -1,7 +1,7 @@
 """
 Aria-MIDI tier membership: which files of the full tier are also in the pruned / deduped / unique tiers.
 
-    PYTHONPATH=.:data_prep/datasets:data_prep/census python data_prep/census/aria_tiers.py \
+    python data_prep/census/aria_tiers.py \
         --pruned raw/aria/aria-midi-v1-pruned-ext.tar.gz --deduped raw/aria/aria-midi-v1-deduped-ext.tar.gz \
         --unique raw/aria/aria-midi-v1-unique-ext.tar.gz
 
@@ -12,12 +12,14 @@ stem, in_pruned, in_deduped, in_unique (0/1), one row per stem in any listed tie
 deleted. Rebuild the aria table afterwards (global_index.py --rebuild aria; it also rebuilds when the csv is newer).
 """
 
+import sys
 import argparse
 import csv
 import tarfile
 from pathlib import Path
 
-from tables import TIERS
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root: data_prep.* / musicar.* imports
+from data_prep.census.tables import TIERS  # noqa: E402
 
 
 def list_stems(tar_path):

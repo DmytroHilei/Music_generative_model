@@ -7,7 +7,7 @@
 # Then: .venv/bin/python cloud/setup/preflight.py --hours <GPU hours>   and   cloud/run/launch.sh
 # DATA_STORES=a,b,c: download / verify only those stores (default: all in cloud/sync/hub.py)
 # WEIGHTS=a,b: also released model weights from the Hub (<hf user>/<name> or a full repo id) into checkpoints/<name>/,
-#   sha256-checked (cloud/sync/ckpt.py weights), e.g. WEIGHTS=musicar-L for data_prep/datasets/synth_store.py
+#   sha256-checked (cloud/sync/ckpt.py weights), e.g. WEIGHTS=musicar-L for data_prep/stores/synth_store.py
 # ENV_ONLY=1: steps 2-4 only (packages, venv, GPU check): no secrets, data or accounts (bench/hardware/h100.sh)
 set -euo pipefail
 cd "$(dirname "$0")/../.."

@@ -1,7 +1,7 @@
 """
 Global cross-source deduplication index of the census.
 
-    PYTHONPATH=.:data_prep/datasets:data_prep/census python data_prep/census/global_index.py \
+    python data_prep/census/global_index.py \
         --sources gigamidi,discover,aria [--aria-tier full|pruned|deduped|unique] [--tag NAME]
 
 Rule: first copy wins, by source order (--sources, = CLAUDE.md processing order), then by split inside a source (train,
@@ -26,13 +26,15 @@ Writes <census>/hashes/global_index[_<tag>].npz (per file, sources concatenated 
 Default tag: '' for --aria-tier full, else 'aria-<tier>'.
 """
 
+import sys
 import argparse
 import json
 from pathlib import Path
 
 import numpy as np
 
-from tables import LEVELS, TIERS, inputs_for, kv_list, licence_of, load_table
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root: data_prep.* / musicar.* imports
+from data_prep.census.tables import LEVELS, TIERS, inputs_for, kv_list, licence_of, load_table  # noqa: E402
 
 KEPT, FAILED, EXCLUDED = -1, -2, -3
 

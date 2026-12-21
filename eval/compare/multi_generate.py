@@ -8,7 +8,7 @@ best settings from the settings sweep) or the validation songs of a multi-track 
         --songs 12 --out-dir samples/multi_csv
 
 Songs: --per-style per style from style_eval.style_set on --store, default the held-out 10 % of the clean GigaMIDI
-test split (data_prep/datasets/split_store.py; the other 90 % is fine-tune replay, and the val store is not on the laptop). With
+test split (data_prep/stores/split_store.py; the other 90 % is fine-tune replay, and the val store is not on the laptop). With
 --csv: --songs validation songs of that CSV (style_eval.csv_set: evenly spaced over the ones long enough), with
 the settings of --csv-style (default ua_multi = style_eval.UA_MULTI; base model: --csv-style rock_pop); --match picks
 songs by name instead. Prompt = the first 128 notes with their instruments, then

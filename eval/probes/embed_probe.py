@@ -4,7 +4,7 @@ for cluster labels).
 
     python eval/probes/embed_probe.py --checkpoint checkpoints/long_450m_final --out results/embed_probe
 
-Files with labels come from data_prep/labels/build_labels.py (data/labels/<store>.jsonl); --train-store files fit the
+Files with labels come from data_prep/labels/source/build_labels.py (data/labels/<store>.jsonl); --train-store files fit the
 probes, --test-store files score them. Each file is embedded from its first --notes notes (BOS in front, the piece
 start), or with --windows 3 also from the middle and the end (no BOS), averaged: the hidden states of --layers (block outputs, 'final' = after ln_f) mean-pooled over positions >= --skip
 (early positions have little causal context). No style / instrument / density conditioning (cond 'none').

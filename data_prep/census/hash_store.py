@@ -1,7 +1,7 @@
 """
 Per-file hashes and shape stats of token stores, in store order, into census/hashes/<out>.npz.
 
-    PYTHONPATH=.:data_prep/datasets python data_prep/census/hash_store.py --stores gigamidi_train,gigamidi_validation,gigamidi_test --out gigamidi
+    python data_prep/census/hash_store.py --stores gigamidi_train,gigamidi_validation,gigamidi_test --out gigamidi
 
 Arrays (one entry per file, stores concatenated in the given order):
     store (uint8 index into `stores`), idx (index in its store), n_notes, n_programs, n_drum_notes, n_pitched_programs,
@@ -9,6 +9,7 @@ Arrays (one entry per file, stores concatenated in the given order):
     Stores without programs.u8 are piano: programs = 0. --workers 1 runs in this process (no pool).
 """
 
+import sys
 import argparse
 import os
 from pathlib import Path
@@ -17,7 +18,10 @@ from multiprocessing import Pool
 import numpy as np
 from tqdm import tqdm
 
-from common import CACHE, DRUMS, HASHES, Store, all_hashes
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root: data_prep.* / musicar.* imports
+from data_prep.census.common import CACHE, HASHES  # noqa: E402
+from data_prep.common.hashes import DRUMS, all_hashes  # noqa: E402
+from data_prep.common.store import Store  # noqa: E402
 
 _s = {}
 

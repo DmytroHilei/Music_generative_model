@@ -4,10 +4,10 @@ Near-duplicate skip list for the iso-FLOP pool: pool files with MinHash-verified
 continuation MIDIs of results/head2head/cont96). Writes their store file indices, one per line (train.py
 --one_pass_skip; isoflop.py uses data/cache/gigamidi_pool_skip.txt when it exists).
 
-    PYTHONPATH=.:data_prep/datasets:data_prep/census .venv/bin/python tools/data/iso_skiplist.py \\
+    .venv/bin/python tools/data/iso_skiplist.py \\
         [--pool data/cache/gigamidi_pool_train] [--workers 6] [--out data/cache/gigamidi_pool_skip.txt]
 
-Shingles, signatures and LSH as data_prep/census/minhash.py (4-grams per instrument stream of (pitch, onset delta),
+Shingles, signatures and LSH as data_prep/dedup/minhash.py (4-grams per instrument stream of (pitch, onset delta),
 one-permutation MinHash, 42 bands x 3 rows), on the first --cap notes of every file, twice: absolute pitch, and pitch
 minus the file's lowest pitched note (a transposed copy). Candidates with estimated J >= --min-est get the exact
 Jaccard of their shingle sets.
@@ -22,9 +22,10 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT), str(ROOT / 'data_prep/datasets'), str(ROOT / 'data_prep/census')]
-from minhash import DRUMS, band_keys, jaccard, oph, shingles  # noqa: E402
-from common import Store  # noqa: E402
+sys.path.insert(0, str(ROOT))
+from data_prep.common.hashes import DRUMS  # noqa: E402
+from data_prep.common.store import Store  # noqa: E402
+from data_prep.dedup.minhash import band_keys, jaccard, oph, shingles  # noqa: E402
 
 BANDS, ROWS = 42, 3
 G = {}

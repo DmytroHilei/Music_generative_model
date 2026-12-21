@@ -66,8 +66,7 @@ from musicar.data.midi_io import tokens_to_midi  # noqa: E402
 from musicar.generation.sampling import generate, prompt_inputs  # noqa: E402
 from musicar.text.encoder import model_encoder, release_encoders  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'data_prep' / 'labels'))
-from song_features import FIELDS, file_features  # noqa: E402
+from musicar.data.features import FIELDS, file_features  # noqa: E402
 
 # (name, prompt); pairs share a stem and differ in the attribute: <stem>+ should raise the metric over <stem>-
 PROMPTS = [

@@ -1,4 +1,4 @@
-"""data_prep/datasets/census_pool.py on a synthetic census tar: held-out twins (transposed copies) dropped, bytes of the
+"""data_prep/stores/census_pool.py on a synthetic census tar: held-out twins (transposed copies) dropped, bytes of the
 kept files intact, count == build, verify passes. Run: python tests/data/test_census_pool.py (or pytest tests/)."""
 
 import io
@@ -13,10 +13,10 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'data_prep' / 'datasets'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from helpers import make_store, notes, run  # noqa: E402
-import census_pool  # noqa: E402
+from data_prep.stores import census_pool  # noqa: E402
 
 
 def census_tar(d, parts):

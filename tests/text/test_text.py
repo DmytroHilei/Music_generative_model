@@ -512,8 +512,8 @@ def test_length_words_v2():
 
 
 def test_fix_uk_captions():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'data_prep' / 'labels'))
-    from fix_uk_captions import fix
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from data_prep.captions.fix_uk_captions import fix
     assert fix('Мелодійний поп-пісня')[0] == 'Мелодійна поп-пісня'
     assert fix('Щасливий і мотиваційний поп-пісня')[0] == 'Щаслива і мотиваційна поп-пісня'
     assert fix('цей різдвяний пісня')[0] == 'ця різдвяна пісня'
@@ -615,8 +615,8 @@ def test_artist_captions():
 
 def test_aria_rows():
     import pandas as pd
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'data_prep' / 'labels'))
-    from aria_labels import aria_rows
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from data_prep.labels.source.aria_labels import aria_rows
     meta = pd.DataFrame(dict(genre=['classical', '', ''], composer=['chopin', '', 'satie'], n_notes=['10', '5', '7']))
     assert aria_rows(meta, np.array([0, 10, 15, 22])) == [{'file': 0, 'aria': {'genre': 'classical', 'composer': 'chopin'}},
                                                          {'file': 2, 'aria': {'composer': 'satie'}}]
@@ -629,8 +629,8 @@ def test_aria_rows():
 
 
 def test_gigamidi_meta_styles():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'data_prep' / 'labels'))
-    from gigamidi_meta import _clean, styles_of
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from data_prep.labels.source.gigamidi_meta import _clean, styles_of
     row = {'music_styles_curated': float('nan'), 'music_style_scraped': 'italian%2cfrench%2cspanish,midi karaoke',
            'music_style_audio_text_Discogs': 'HEAVY_METAL', 'music_style_audio_text_Lastfm': 'HEAVY_METAL'}
     assert styles_of(row) == ['italian,french,spanish', 'midi karaoke', 'heavy metal']

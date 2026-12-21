@@ -2,7 +2,7 @@
 Write census/report.md from the census json outputs (counts*.json, usable*.json), so every number in the report is
 read from a measured file. Free text (findings, reconciliation) lives in census/report_notes.md and is appended.
 
-    PYTHONPATH=.:data_prep/datasets:data_prep/census python data_prep/census/report.py
+    python data_prep/census/report.py
 
 Scenario tags: '' = core three with the full Aria tar; store-pruned / store-deduped = core three with the Aria tier
 tars tokenized as their own stores (the tiers cut recordings into different segments than the full tar, so they are

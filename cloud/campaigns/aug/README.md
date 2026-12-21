@@ -9,7 +9,7 @@ One instance session, `cloud/campaigns/aug/aug_all.sh`:
    (`WEIGHTS=musicar-L`: `<user>/musicar-L` model_bf16.pt, 929 MB, sha256-checked, into `checkpoints/musicar-L`);
 2. a 40-iteration smoke of every training arm;
 3. 40M notes of musicar-L continuations of real 128-note openings drawn across 21 genre groups
-   (`data_prep/datasets/synth_store.py`) into `data/cache/synth_musicar_l_train`, then uploaded to the Hub data repo
+   (`data_prep/stores/synth_store.py`) into `data/cache/synth_musicar_l_train`, then uploaded to the Hub data repo
    (`--merge`) so later runs can reuse it;
 4. the 42M sweep: fresh, control, 6 augmentation arms and synth25 (a quarter of the windows from the synthetic
    store), 2 seeds each, 18 runs; synth25 runs even if the gate stops the augmentation arms;

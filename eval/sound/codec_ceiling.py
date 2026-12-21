@@ -332,7 +332,7 @@ def rms_db(x):
 def notes_of(path, drums):
     """Transcription of an audio file: (intervals, pitches) arrays; cached per path within one run."""
     import sys
-    sys.path.insert(0, str(ROOT / 'data_prep' / 'songs'))
+    sys.path.insert(0, str(ROOT / 'data_prep' / 'audio'))
     from audio_to_piano import transcribe, transcribe_drums
     notes = transcribe_drums(path, 'cuda') if drums else transcribe(path, 127.70)
     iv = np.array([[n.start, n.end] for n in notes]).reshape(-1, 2)

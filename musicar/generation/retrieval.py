@@ -36,7 +36,7 @@ class CaptionIndex:
         name = self.store.name
         self.caps = StoreCaptions(name, labels_dir=labels_dir, captions_dir=captions_dir)
         if self.caps.features is None:
-            raise FileNotFoundError(f"no {label_file(name, '.features.npz', labels_dir)} (data_prep/labels/song_features.py)")
+            raise FileNotFoundError(f"no {label_file(name, '.features.npz', labels_dir)} (data_prep/labels/computed/song_features.py)")
         self.offsets = np.load(self.store / 'offsets.npy')
         self.attrs = FileAttributes(self.caps.features, self.caps)
         self.encoder, self.device, self.batch_size = encoder, device, batch_size

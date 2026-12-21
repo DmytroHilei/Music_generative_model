@@ -71,7 +71,7 @@ from musicar.generation.caption_match import match, note_attributes, parse_capti
 from musicar.generation.repetition import copy_share  # noqa: E402
 from musicar.jobstatus import JobStatus  # noqa: E402
 import text_eval  # noqa: E402
-from song_features import HubStore  # noqa: E402  (text_eval puts data_prep/labels on the path)
+from data_prep.labels.computed.song_features import HubStore  # noqa: E402
 
 OUT = ROOT / 'results' / 'head2head'
 # sample_eval's selection and length (musicar/eval/sample_reference.json was written with rows 32, new_notes 1000)

@@ -35,5 +35,5 @@ or `captions/`) that the Hub data repo and rented instances use. `tools/data/rel
 the flat layout (2026-12-21).
 
 Not in `data/`: the app engine's tokens and admin key (`~/.local/share/musicar/serve/`), the Ukrainian spell-check
-dictionary of the caption fixer (`data_prep/labels/resources/`), the Hub upload staging (a temporary folder; its
+dictionary of the caption fixer (`data_prep/captions/resources/`), the Hub upload staging (a temporary folder; its
 manifest goes to `logs/hf_upload_manifest.json`).

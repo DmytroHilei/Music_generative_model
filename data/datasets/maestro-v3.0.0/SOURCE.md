@@ -1,6 +1,6 @@
 # maestro-v3.0.0
 
-Source: MAESTRO v3 (data_prep/datasets/download_maestro.py). License: CC BY-NC-SA 4.0.
+Source: MAESTRO v3 (data_prep/sources/download_maestro.py). License: CC BY-NC-SA 4.0.
 
 Here on the laptop: yes: 1,276 MIDI by year + metadata. Full copy: the download.
 

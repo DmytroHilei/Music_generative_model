@@ -40,8 +40,7 @@ from musicar.text.captions import StoreCaptions  # noqa: E402
 from musicar.text.encoder import TextEncoder  # noqa: E402
 from text_eval import row_metrics, slug  # noqa: E402
 
-sys.path.insert(0, str(ROOT / 'data_prep' / 'labels'))
-from song_features import FIELDS, file_features  # noqa: E402
+from musicar.data.features import FIELDS, file_features  # noqa: E402
 
 COMPOSERS = ('joplin', 'bach', 'chopin', 'satie', 'liszt', 'mozart', 'hisaishi', 'gershwin')
 BANDS = ('beatles', 'queen')

@@ -11,7 +11,7 @@ trained on the MidiCaps train rows. 500 captions, one file each from F1, Text2mi
 
 eligible  test_set rows F1 cannot have seen: in GigaMIDI's validation or test split, not in the store the 107M pilots and
   f1_local trained on (gigamidi_replay_train), and with notes that occur in no train file of GigaMIDI or Discover (F1
-  starts from long_450m, which pretrained on Discover). Both note hashes of prepare_discover.py count: exact, and loose =
+  starts from long_450m, which pretrained on Discover). Both note hashes of data_prep/common/hashes.py count: exact, and loose =
   the same onsets and pitches under other instruments, velocities or durations. Rows outside GigaMIDI have no hash and
   stay out. Order: sorted by md5, shuffled with --seed. `excluded` = rows of that order whose notes are in the replay
   store under another md5, found after generation started: they keep their place (a prompt's seed and file name go by
@@ -53,7 +53,6 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / 'data_prep' / 'datasets'))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from h2h_clamp3 import bootstrap, deranged, stat, win_table  # noqa: E402
@@ -61,7 +60,7 @@ from head2head import COPY_LEN, OUT, open_store, read_midi  # noqa: E402
 from musicar.data.features import DT, FIELDS, PITCH_CLASSES, file_features  # noqa: E402
 from musicar.generation.caption_match import match, note_attributes, parse_caption  # noqa: E402
 from musicar.generation.repetition import copy_share  # noqa: E402
-from prepare_discover import note_hashes  # noqa: E402
+from data_prep.common.hashes import note_hashes  # noqa: E402
 
 TASK_DIR = OUT / 'midicaps'
 SPARE_DIR = OUT / 'midicaps_spare'

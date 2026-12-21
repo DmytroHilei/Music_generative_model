@@ -16,7 +16,7 @@ for path in sorted(HERE.glob('*/test_*.py')):
     spec = importlib.util.spec_from_file_location(f'{path.parent.name}_{path.stem}', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    for name, fn in vars(module).items():
+    for name, fn in list(vars(module).items()):  # a test may add module globals
         if not name.startswith('test_') or not callable(fn) or pattern not in f'{path.relative_to(HERE)}::{name}':
             continue
         n += 1

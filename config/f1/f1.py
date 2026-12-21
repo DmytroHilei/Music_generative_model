@@ -18,7 +18,7 @@
 # the cooldown the caption phase (config/f1/f1_cap.py, run by cloud/campaigns/f1/f1_post.sh) rebuilds the reading.
 # Data = the cloud stores (cloud/sync/hub.py) in the text_control.md tiers: GigaMIDI labeled (MidiCaps, XMIDI,
 # GigaMIDI metadata, artists) 0.55, Aria labeled (genre / composer) 0.15, GigaMIDI unlabeled (feature captions) 0.30.
-# Needs on the instance: data/labels/gigamidi_train.features.npz (data_prep/labels/song_features.py; on the Hub since
+# Needs on the instance: data/labels/gigamidi_train.features.npz (data_prep/labels/computed/song_features.py; on the Hub since
 # 2026-10-25: without it the GigaMIDI captions have no instruments / pace / length words and the unlabeled tier none)
 # and checkpoints/f1_plain512_long/model_bf16.pt (from the laptop: cloud/run/f1_ship.sh).
 # Ran 2026-10-27 / 28 on one rented RTX 5090: 31,098 steps (2.04B notes; max_iters from f1_checks for 14 h), then

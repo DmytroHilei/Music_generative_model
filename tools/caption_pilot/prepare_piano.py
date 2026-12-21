@@ -201,7 +201,7 @@ def galaxy_store(args):
         assert np.array_equal(st[so[i]:so[i + 1]], ft[off[i]:off[i] + k]), f'file {i} differs from the sample store'
     print(f'wrote {out}: {len(rows):,} files, {int(off[-1]):,} notes (index says {int(src["notes"].sum()):,}); '
           f'first notes equal the sample store on every 97th file', flush=True)
-    subprocess.run([sys.executable, str(ROOT / 'data_prep/labels/song_features.py'), '--stores', str(out),
+    subprocess.run([sys.executable, str(ROOT / 'data_prep/labels/computed/song_features.py'), '--stores', str(out),
                     '--out-dir', args.labels_dir, '--workers', str(args.workers)], check=True, cwd=ROOT)
 
 

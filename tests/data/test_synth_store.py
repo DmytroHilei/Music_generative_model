@@ -1,4 +1,4 @@
-"""data_prep/datasets/synth_store.py (CPU, tiny model): genre groups and draws, shards, resume, merge, the store's
+"""data_prep/stores/synth_store.py (CPU, tiny model): genre groups and draws, shards, resume, merge, the store's
 contents. Run: python tests/data/test_synth_store.py (or pytest tests/)."""
 
 import json
@@ -10,11 +10,11 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'data_prep' / 'datasets'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from helpers import make_store, notes, run, tiny  # noqa: E402
 from musicar.data.loader import BOS_PITCH, NoteWindowDataset  # noqa: E402
-import synth_store  # noqa: E402
+from data_prep.stores import synth_store  # noqa: E402
 
 
 def setup(d):

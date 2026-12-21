@@ -56,7 +56,7 @@ probe genre only where it is confident (source and probability in `files.jsonl`)
 near-copy at 0.5 in either dedup pass are picked. A folder whose `prepare.log` has no `exit` line is still growing:
 the Haiku run waits for new rows.
 
-Captioned files are pinned in the final lists: `data_prep/census/caption_pins.py --sets results/caption_*` writes
+Captioned files are pinned in the final lists: `data_prep/v1/caption_pins.py --sets results/caption_*` writes
 `pinned_captioned.txt` next to them and `final_list.py` then keeps those files under any rule (rerun it after each
 caption run).
 

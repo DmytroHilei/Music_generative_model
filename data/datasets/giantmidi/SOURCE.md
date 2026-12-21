@@ -1,6 +1,6 @@
 # giantmidi
 
-Source: GiantMIDI-Piano (data_prep/datasets/prepare_giantmidi.py). License: check (GiantMIDI-Piano repo).
+Source: GiantMIDI-Piano (data_prep/sources/prepare_giantmidi.py). License: check (GiantMIDI-Piano repo).
 
 Here on the laptop: yes: MIDI + giantmidi.csv. Full copy: the download.
 

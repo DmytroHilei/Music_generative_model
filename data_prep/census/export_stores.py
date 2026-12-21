@@ -2,7 +2,7 @@
 Kept-only token stores for the laptop pull: for each source, the files kept at a dedup level (default loose, the
 headline level) in a global index, copied into a filtered store per split, then packed as export/stores_<src>.tar.zst.
 
-    PYTHONPATH=.:data_prep/datasets:data_prep/census python data_prep/census/export_stores.py --sources gigamidi,discover
+    python data_prep/census/export_stores.py --sources gigamidi,discover
 
 Each filtered store <src>_<split>/ has the repo's layout (tokens.u16, programs.u8 for multi-instrument sources,
 offsets.npy, meta.json) plus files.csv: one row per file in store order (file_id, md5, original store, original idx),
@@ -11,6 +11,7 @@ Later sources never change which earlier files are kept (first copy wins in sour
 as soon as they are indexed.
 """
 
+import sys
 import argparse
 import csv
 import json
@@ -20,9 +21,10 @@ from pathlib import Path
 
 import numpy as np
 
-from common import LEVELS
-from global_index import KEPT, index_path, load_tables
-from tables import inputs_for, source_rows
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root: data_prep.* / musicar.* imports
+from data_prep.common.hashes import LEVELS  # noqa: E402
+from data_prep.census.global_index import KEPT, index_path, load_tables  # noqa: E402
+from data_prep.census.tables import inputs_for, source_rows  # noqa: E402
 
 
 def kept_mask(status, level):

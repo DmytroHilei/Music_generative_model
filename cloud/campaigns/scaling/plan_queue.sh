@@ -53,7 +53,7 @@ export SYN="--train_file_frac=0.25,1 --csv_path=store:data/cache/gigamidi_replay
 export TB="$PY train.py config/pretrain/scale_ladder.py" FTL="--init_from=finetune --init_ckpt=checkpoints/musicar-L/model_bf16.pt"
 export AW="--optimizer_name=adamw8bit --learning_rate=1e-4 --min_lr=1e-5"
 export PE="--eval_only=True --pad_short=True --pack_short=False --compile=False --fp8=False --batch_size=8 --eval_iters=50"
-export SS="$PY data_prep/datasets/synth_store.py --notes 40e6"
+export SS="$PY data_prep/stores/synth_store.py --notes 40e6"
 export PANEL="--val_extra=disc_aria=store:data/cache/cdisc_va;disc_dense=store:data/cache/cdisc_vd;giga=store:data/cache/gigamidi_heldout"
 mkdir -p logs/members checkpoints/members checkpoints/keep results/aug_sweep/logs
 touch "$Q" "$DEF"

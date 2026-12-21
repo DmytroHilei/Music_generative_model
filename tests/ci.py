@@ -764,7 +764,7 @@ def sample_search(s):
 
 @test('audio', gpu=True)
 def audio(s):
-    """data_prep/songs/audio_to_piano.py --multi in .venv-audio (Demucs htdemucs_6s, basic-pitch, ADTOF) on a band
+    """data_prep/audio/audio_to_piano.py --multi in .venv-audio (Demucs htdemucs_6s, basic-pitch, ADTOF) on a band
     clip rendered with fluidsynth from a known MIDI (band_midi), scored against that MIDI with MIREX metrics: raw pitch
     accuracy of the melody and bass lines, frame-level multi-pitch F1 of the piano stem and of the piano reduction,
     drum onset F1 (50 ms); floors in AUDIO_MIN (OpenCV's accuracy tests)."""
@@ -779,7 +779,7 @@ def audio(s):
     src.write(str(d / 'in' / 'band.mid'))
     s.run([PY, '-c', RENDER, d / 'in' / 'band.mid', SOUNDFONT])
     (d / 'in' / 'band.mid').rename(d / 'band.mid')
-    s.run([AUDIO_PY, 'data_prep/songs/audio_to_piano.py', '--input', d / 'in', '--output', d / 'out', '--multi',
+    s.run([AUDIO_PY, 'data_prep/audio/audio_to_piano.py', '--input', d / 'in', '--output', d / 'out', '--multi',
            '--cpu-workers', 2])
     multi = {('drums' if i.is_drum else i.name): i.notes for i in pretty_midi.PrettyMIDI(str(d / 'out' / 'multi' / 'band.mid')).instruments}
     reduction = [n for i in pretty_midi.PrettyMIDI(str(d / 'out' / 'midi' / 'band.mid')).instruments for n in i.notes]

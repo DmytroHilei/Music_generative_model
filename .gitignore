@@ -21,7 +21,9 @@ data/datasets/*/*
 !data/datasets/maestro-v3.0.0/maestro-v3.0.0.csv
 !data/datasets/maestro-v3.0.0/maestro-v3.0.0.json
 # downloaded resources of the label scripts (the Ukrainian spell-check dictionary)
-data_prep/labels/resources/
+data_prep/captions/resources/
+# the C tokenizer port compiles itself here on first import
+data_prep/common/_build/
 data/*.zip
 giant_midis/
 *.mid
@@ -64,7 +66,7 @@ private/
 eval/compare/ua_song_captions.json
 # local only
 data_prep/songs/*
-!data_prep/songs/audio_to_piano.py
+!data_prep/audio/audio_to_piano.py
 config/finetune/
 eval/compare/seed_compare.py
 eval/settings/cluster_search.py

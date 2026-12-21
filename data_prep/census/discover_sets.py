@@ -20,7 +20,6 @@ are held in memory until the stream ends (a superset of t1 drawn before the dens
 """
 
 import argparse
-import io
 import json
 import sys
 import time
@@ -31,8 +30,10 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / 'data_prep/datasets')]
-from census_pool import CHUNK, tar_stream  # noqa: E402
-from data_prep.census.common import note_hashes  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root: data_prep.* / musicar.* imports
+from data_prep.common import archive, store  # noqa: E402
+from data_prep.common.archive import CHUNK, tar_stream  # noqa: E402
+from data_prep.common.hashes import note_hashes  # noqa: E402
 
 CACHE = ROOT / 'data/cache'
 PARTS = ('train', 'validation')
@@ -40,30 +41,13 @@ VAL_STORES = {'vn': 'not dense, not Aria-identical', 'va': 'not dense, Aria-iden
 DT = 0.02  # seconds per delta_time bin
 
 
-def member(name):
-    """'discover/discover_train/tokens.u16' -> ('train', 'tokens.u16')."""
-    parts = name.split('/')
-    return (parts[-2].removeprefix('discover_'), parts[-1]) if len(parts) >= 3 else (None, None)
-
-
 def read_small(tar):
-    """First pass: offsets.npy, files.csv, meta.json of both parts (they follow the part's tokens and programs)."""
-    proc, tf = tar_stream(tar)
-    small = {p: {} for p in PARTS}
-    for m in tf:
-        part, fname = member(m.name)
-        if part in small and fname in ('offsets.npy', 'files.csv', 'meta.json'):
-            small[part][fname] = tf.extractfile(m).read()
-        if all(len(v) == 3 for v in small.values()):
-            break
-    proc.kill()
+    """First pass: offsets, files.csv (header + rows) and meta.json of both parts."""
     out = {}
-    for p, v in small.items():
-        off = np.load(io.BytesIO(v['offsets.npy'])).astype(np.int64)
-        lines = v['files.csv'].decode().splitlines()
-        meta = json.loads(v['meta.json'])
-        assert meta['n_notes'] == int(off[-1]) and len(lines) - 1 == len(off) - 1, p
-        out[p] = dict(offsets=off, header=lines[0], rows=lines[1:], meta=meta)
+    for p, v in archive.read_small(tar, 'discover', PARTS).items():
+        lines = v['files'].decode().splitlines()
+        assert len(lines) - 1 == len(v['offsets']) - 1, p
+        out[p] = dict(offsets=v['offsets'], header=lines[0], rows=lines[1:], meta=v['meta'])
     return out
 
 
@@ -100,7 +84,7 @@ def stream(tar, small, keep):
     kept = {p: {'tokens.u16': [], 'programs.u8': []} for p in PARTS}
     t0, done = time.time(), set()
     for m in tf:
-        part, fname = member(m.name)
+        part, fname = archive.member(m.name, 'discover')
         if part not in small or fname not in ('tokens.u16', 'programs.u8'):
             continue
         off, f = small[part]['offsets'], tf.extractfile(m)
@@ -141,15 +125,9 @@ def stream(tar, small, keep):
 
 
 def write_store(out, tokens, programs, n, header, rows, meta):
-    out.mkdir(parents=True, exist_ok=True)
-    (out / 'meta.json').unlink(missing_ok=True)  # incomplete until written last
-    assert len(tokens) == len(programs) == int(n.sum()) and len(rows) == len(n)
-    np.ascontiguousarray(tokens, np.uint16).tofile(out / 'tokens.u16')
-    np.ascontiguousarray(programs, np.uint8).tofile(out / 'programs.u8')
-    np.save(out / 'offsets.npy', np.concatenate([[0], np.cumsum(n)]).astype(np.int64))
-    (out / 'files.csv').write_text('\n'.join([header] + list(rows)) + '\n')
-    meta = dict(n_files=len(n), n_notes=int(n.sum()), programs=True, usable_notes=int(n[n >= 64].sum()), **meta)
-    (out / 'meta.json').write_text(json.dumps(meta))
+    assert len(rows) == len(n)
+    meta = store.write_store(out, tokens, programs, n, dict(usable_notes=int(n[n >= 64].sum()), **meta),
+                             files_csv=(header, rows))
     print(f'{out.name}: {meta["n_files"]:,} files, {meta["n_notes"]:,} notes ({meta["usable_notes"]:,} usable), '
           f'{(out / "tokens.u16").stat().st_size * 9 / 8 / 1e9:.2f} GB', flush=True)
     return meta

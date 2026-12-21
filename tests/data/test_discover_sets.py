@@ -8,9 +8,9 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / 'data_prep/census'), str(ROOT / 'tools/sweeps')]
+sys.path[:0] = [str(ROOT), str(ROOT / 'tools/sweeps')]
 
-import discover_sets as D  # noqa: E402
+from data_prep.census import discover_sets as D  # noqa: E402
 from scale_ladder import parse  # noqa: E402
 
 OLD = ('step 4882: train loss 2.3011, val loss 2.5012 | gigamidi_heldout CE 2.426 (pit 0.811 vel 0.512 dur 0.701 '
