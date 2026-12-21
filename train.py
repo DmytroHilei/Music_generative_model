@@ -138,6 +138,10 @@ tables = ''               # a folder of <store>.tables.npz: per-file attribute v
 table_names = 'genre,key'  # which arrays of the file, in order
 table_dropout = 0.15      # training: probability of each table being 'unknown' (zeros) in a window
 n_tab = 0                 # set from the tables' widths
+grid = ''                 # token format v1 (musicar/data/v1.py): per-note input columns, e.g. 'beat,bar,tempo,meter,pedal'
+                          # (MusicConfig.grid; 'unknown' in v0 stores and where a file's grid fails); '' = off
+grid_threshold = 0.8      # v1 files with files.csv grid_share below this get 'unknown' beat / bar / tempo / meter
+v1_duration = 'dry'       # v1 stores' durations: 'dry' (as played) or 'pedal' (held to the sustain pedal's release)
 eval_cond = True          # False: every evaluation (val CE, text / section gains) with the conditions set to 'none'
 text_encoder_device = ''  # '' = the model's device; 'cpu': the frozen text encoder off the GPU (~0.9 GB for LaBSE)
 n_remain = 0              # length control: seconds-to-the-end levels per note (33 = 32 levels + none; 0 = off)
@@ -301,8 +305,8 @@ ctx = nullcontext() if device_type == 'cpu' else torch.amp.autocast(device_type=
 
 # -----------------------------------------------------------------------------
 # data
-extra_names = (['program'] if n_programs else []) + (['style'] if styles else []) + (['tab'] if tables else []) \
-    + (['text'] if captions else []) + (['sec_text', 'sec_pos'] if section_len else [])
+extra_names = (['program'] if n_programs else []) + (['grid'] if grid else []) + (['style'] if styles else []) \
+    + (['tab'] if tables else []) + (['text'] if captions else []) + (['sec_text', 'sec_pos'] if section_len else [])
 data_kw = dict(root_dir=root_dir, cache_dir=cache_dir, special_tokens=special_tokens, styles=styles,
                tables=tables or None, table_names=tuple(n for n in table_names.split(',') if n) if tables else (),
                programs=n_programs > 0, pad_short=pad_short, min_notes=min_notes, captions=captions or None,
@@ -310,7 +314,7 @@ data_kw = dict(root_dir=root_dir, cache_dir=cache_dir, special_tokens=special_to
                section_style=section_style, section_attrs=section_attrs, section_repeat=section_repeat,
                remain=n_remain > 0,
                elapsed=n_remain > 0 and (n_progress > 0 or remain_jitter > 0 or remain_slack > 0),
-               length_words=length_words)
+               length_words=length_words, grid=grid, grid_threshold=grid_threshold, v1_duration=v1_duration)
 assert not section_cf_weight or section_len, 'section_cf_weight needs section captions'
 cf_names = ['cf_text', 'cf_event', 'cf_start'] if section_cf_weight else []
 remain_names = (['remain'] + (['elapsed'] if data_kw['elapsed'] else [])) if n_remain else []  # last in an item
@@ -377,6 +381,8 @@ if init_from in ('resume', 'finetune'):
 else:
     print("Initializing a new model from scratch")
 
+assert model_args['grid'] == grid, \
+    f"grid: the model reads {model_args['grid']!r}, the data gives {grid!r} (set grid= to match)"
 model = GPT(MusicConfig(**model_args, dropout=dropout, label_smoothing=label_smoothing))
 assert model.config.n_remain == n_remain and model.config.n_progress == n_progress, \
     f"the data returns remain for n_remain={n_remain} / n_progress={n_progress}, the model has " \

@@ -16,6 +16,7 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset, Subset
 from tqdm import tqdm
 
+from musicar.data import v1 as V1
 from musicar.data.paths import label_file
 
 
@@ -225,6 +226,9 @@ class NoteWindowDataset(Dataset):
         table_names=(),
         table_dropout=0.0,
         table_mode='true',
+        grid=(),
+        grid_threshold=V1.GRID_THRESHOLD,
+        v1_duration='dry',
         one_pass=False,
         one_pass_epochs=1,
         one_pass_phase0=0.05,
@@ -329,6 +333,13 @@ class NoteWindowDataset(Dataset):
                      zeros with probability table_dropout; a 'key' table is rotated with the window's transposition.
                      table_mode (validation): 'true', 'none' (zeros) or 'shuffled' (a fixed other file's vector).
                      Not with pack_short, splice windows or one_pass (several files in one window).
+        grid:        token format v1 (musicar/data/v1.py): the per-note columns to return as one (block_size,
+                     len(grid)) input after the programs (MusicConfig.grid), e.g. ('beat', 'bar', 'tempo',
+                     'meter', 'pedal'). v1 stores read them from <column>.u16; the timing columns are 'unknown'
+                     in files whose files.csv grid_share < grid_threshold, and every column is 'unknown' in v0
+                     stores and on BOS / EOS rows. Not with aug_tempo (the tempo column would not move).
+        v1_duration: the duration column of v1 stores: 'dry' (tokens.u16, the notes as played) or 'pedal'
+                     (duration_pedal.u16, held to the sustain pedal's release: pedal mode 'extend').
         one_pass:    training only: item i = window i of a fixed plan (one_pass_plan) instead of a random window: every
                      target row of every kept file once per epoch (one_pass_epochs passes, each with its own phases and
                      order), long files tiled from a random phase (0 for one_pass_phase0 of them), heads, tails and short
@@ -385,6 +396,28 @@ class NoteWindowDataset(Dataset):
             file_styles.append(self._store_styles(store, meta['n_files']))
         self._tokens = None  # memmaps, opened lazily in each DataLoader worker
         self._programs = None
+        self._grid = None    # per store: {column: memmap} of a v1 store, else None
+        self.grid = V1.parse_grid(grid)
+        assert v1_duration in ('dry', 'pedal'), v1_duration
+        self.v1_duration = v1_duration
+        assert not (self.grid and aug_tempo), 'grid columns with aug_tempo: the tempo column would not move'
+        self.v1_stores = [V1.store_format(store) == 'v1' for store in self.store_dirs]
+        self.grid_unknown = np.array([V1.UNKNOWN[c] for c in self.grid], np.int64)
+        self.timing_cols = np.array([c in V1.TIMING for c in self.grid], bool)
+        self.grid_ok = []  # per store: bool per file (grid_share >= grid_threshold), None = every file / v0
+        for store, is_v1 in zip(self.store_dirs, self.v1_stores):
+            ok = None
+            if is_v1 and (self.grid or v1_duration == 'pedal'):
+                V1.check_store(store, self.grid + (('duration_pedal',) if v1_duration == 'pedal' else ()))
+            if is_v1 and self.grid:
+                shares = V1.grid_shares(store, len(np.load(store / 'offsets.npy')) - 1)
+                if shares is None:
+                    print(f'{store}: no files.csv, every file keeps its timing columns')
+                else:
+                    ok = shares >= grid_threshold
+                    print(f'{store}: timing columns kept in {ok.mean():.1%} of the files (grid_share >= '
+                          f'{grid_threshold:g})')
+            self.grid_ok.append(ok)
         self.caption_dropout = caption_dropout
         self.caption_mode = caption_mode
         self.captioners = None
@@ -665,6 +698,10 @@ class NoteWindowDataset(Dataset):
                 self._tokens.append(np.memmap(store / "tokens.u16", dtype=np.uint16, mode="r", shape=(n, 4)))
                 self._programs.append(np.memmap(store / "programs.u8", dtype=np.uint8, mode="r", shape=(n,))
                                       if has_programs else None)  # None = piano, program 0
+            self._grid = [{c: np.memmap(store / f"{c}.u16", dtype=np.uint16, mode="r", shape=(len(t),))
+                           for c in self.grid + (('duration_pedal',) if self.v1_duration == 'pedal' else ())}
+                          if is_v1 else None
+                          for store, t, is_v1 in zip(self.store_dirs, self._tokens, self.v1_stores)]
         return self._tokens
 
     def __getstate__(self):
@@ -672,6 +709,7 @@ class NoteWindowDataset(Dataset):
         state = self.__dict__.copy()
         state["_tokens"] = None
         state["_programs"] = None
+        state["_grid"] = None
         return state
 
     # ------------------------------------------------------------------ sampling
@@ -689,22 +727,36 @@ class NoteWindowDataset(Dataset):
 
     def _read(self, file_idx, v):
         """block_size + 1 rows of the file's virtual sequence ([BOS] + notes + [EOS] with special tokens) from v:
-        (rows, 4) tokens and, with programs, (rows,) instruments (BOS/EOS and piano stores = 0), else None."""
+        (rows, 4 + len(grid)) tokens (then the grid columns) and, with programs, (rows,) instruments (BOS/EOS and
+        piano stores = 0), else None."""
         store_id, start = int(self.store_ids[file_idx]), int(self.starts[file_idx])
         n = int(self.lengths[file_idx]) - 2 * self.pad
         tokens = self.tokens[store_id]
         lo, hi = v - self.pad, v - self.pad + self.block_size + 1  # real note range
         a, b = start + max(lo, 0), start + min(hi, n)
         rows = tokens[a:b].astype(np.int64)
+        cols = self._grid[store_id]
+        if cols is not None and self.v1_duration == 'pedal':
+            rows[:, 2] = cols['duration_pedal'][a:b]
+        if self.grid:  # v1 columns after the 4 token columns (unknown in v0 stores, and timing where the grid fails)
+            g = np.tile(self.grid_unknown, (b - a, 1))
+            if cols is not None:
+                ok = self.grid_ok[store_id]
+                timing = ok is None or bool(ok[int(self.file_ids[file_idx])])
+                for j, c in enumerate(self.grid):
+                    if timing or not self.timing_cols[j]:
+                        g[:, j] = cols[c][a:b]
+            rows = np.concatenate([rows, g], 1)
+        edge = np.concatenate([[0, 0, 0], self.grid_unknown])  # BOS / EOS rows: other attributes 0, grid unknown
         programs = None
         if self.programs:
             store_programs = self._programs[store_id]
             programs = store_programs[a:b].astype(np.int64) if store_programs is not None else np.zeros(b - a, np.int64)
         if lo < 0:
-            rows = np.concatenate([np.array([[BOS_PITCH, 0, 0, 0]]), rows])
+            rows = np.concatenate([np.concatenate([[BOS_PITCH], edge])[None], rows])
             programs = None if programs is None else np.concatenate([[0], programs])
         if hi > n:
-            rows = np.concatenate([rows, np.array([[EOS_PITCH, 0, 0, 0]])])
+            rows = np.concatenate([rows, np.concatenate([[EOS_PITCH], edge])[None]])
             programs = None if programs is None else np.concatenate([programs, [0]])
         return torch.from_numpy(rows), None if programs is None else torch.from_numpy(programs)
 
@@ -760,7 +812,8 @@ class NoteWindowDataset(Dataset):
             rows, program = self._read(file_idx, v)
             tail = self._tail_seconds(file_idx, v + self.block_size) if self.remain else 0.0
             head = self._head_seconds(file_idx, v) if self.elapsed else 0.0
-        pitch, velocity, duration, delta_time = rows.unbind(1)
+        pitch, velocity, duration, delta_time = rows[:, :4].unbind(1)
+        grid = rows[:, 4:] if self.grid else None
         drums = program == DRUM_PROGRAM if program is not None else None
         if drums is not None:
             duration = torch.where(drums, 0, duration)  # drum hits have no meaningful length
@@ -797,6 +850,10 @@ class NoteWindowDataset(Dataset):
             if drums is not None:
                 drums = F.pad(drums, (0, self.block_size + 1 - n_rows))
         x, y = tuple(t[:-1] for t in streams), tuple(t[1:] for t in streams)  # y = next note
+        if grid is not None:
+            if len(grid) < self.block_size + 1:  # padding after EOS: unknown
+                grid = torch.cat([grid, torch.from_numpy(self.grid_unknown).expand(self.block_size + 1 - len(grid), -1)])
+            x = x + (grid[:-1],)
         if drums is not None:
             y = (y[0], y[1], torch.where(drums[1:], -1, y[2])) + y[3:]  # no duration loss on drum notes
         if n_rows < self.block_size + 1:
@@ -1053,7 +1110,8 @@ class NoteWindowDataset(Dataset):
                 k += 1
             rows = torch.cat([r for r, _ in parts])
             program = torch.cat([p for _, p in parts]) if self.programs else None
-        pitch, velocity, duration, delta_time = rows.unbind(1)
+        pitch, velocity, duration, delta_time = rows[:, :4].unbind(1)
+        grid = rows[:, 4:] if self.grid else None
         drums = program == DRUM_PROGRAM if program is not None else None
         if drums is not None:
             duration = torch.where(drums, 0, duration)
@@ -1072,6 +1130,10 @@ class NoteWindowDataset(Dataset):
             if drums is not None:
                 drums = F.pad(drums, (0, T + 1 - n_rows))
         x, y = tuple(t[:-1] for t in streams), tuple(t[1:] for t in streams)
+        if grid is not None:
+            if len(grid) < T + 1:  # padding after EOS: unknown
+                grid = torch.cat([grid, torch.from_numpy(self.grid_unknown).expand(T + 1 - len(grid), -1)])
+            x = x + (grid[:-1],)
         if drums is not None:
             y = (y[0], y[1], torch.where(drums[1:], -1, y[2])) + y[3:]
         if n_rows < T + 1 or masked:

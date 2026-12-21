@@ -12,6 +12,7 @@ import torch
 import torch.utils.checkpoint
 from torch.nn import functional as F
 
+from musicar.data.v1 import UNKNOWN as GRID_UNKNOWN, parse_grid, table_size as grid_table_size
 from musicar.model.linear_attn import GatedDeltaNet, linear_layers
 from musicar.training.memory import sac_context
 
@@ -292,6 +293,10 @@ class MusicConfig:
     # tables (e.g. genre probabilities, key probabilities, a one-hot quality level; the loader's `tables`), times a
     # zero-init matrix, added at every position. A zero block = that attribute is unknown. 0 = off
     n_tab: int = 0
+    # token format v1 (plan B1, musicar/data/v1.py): per-note grid columns as inputs, comma-separated in input order
+    # (e.g. 'beat,bar,tempo,meter,pedal'), each from its own zero-init table (values + specials of the locked
+    # vocabulary) added at its note's position; 'unknown' where a file has no credible grid. '' = off
+    grid: str = ''
     # the 16 caption slots' own low-rank weights (plan R0 arm C1, the CogVLM idea): rank of a LoRA on every block's
     # q / k / v, attention output and MLP (SwiGLU) weights, used only at the caption-slot positions of a prefix forward
     # (the slots' keys / values are cached with it); b starts at zero = the model without it. 0 = off
@@ -622,6 +627,9 @@ class GPT(nn.Module):
             self.transformer['cond_progress'] = nn.Embedding(config.n_progress, config.n_embd)
         if config.n_programs:
             self.transformer['program'] = nn.Embedding(config.n_programs, config.n_embd)
+        self.grid_columns = parse_grid(config.grid)
+        for c in self.grid_columns:
+            self.transformer[f'grid_{c}'] = nn.Embedding(grid_table_size(c), config.n_embd)
         if config.text_prefix:
             assert config.text_dim and not config.text_center, 'text_prefix needs text_dim (and replaces T1)'
             assert config.pos_emb == 'rope', 'text_prefix shifts the notes by K positions: RoPE only'
@@ -670,7 +678,8 @@ class GPT(nn.Module):
         if config.n_programs:
             # zero: a piano model grown to programs starts with exactly its old input embedding
             torch.nn.init.zeros_(self.transformer['program'].weight)
-        for name in ('cond_inst', 'cond_density', 'cond_tab', 'cond_remain', 'cond_progress', 'text_proj'):
+        for name in ('cond_inst', 'cond_density', 'cond_tab', 'cond_remain', 'cond_progress', 'text_proj') + tuple(
+                f'grid_{c}' for c in self.grid_columns):
             if name in self.transformer:
                 torch.nn.init.zeros_(self.transformer[name].weight)  # starts as the unconditioned model
         if config.text_prefix:  # _init_weights re-drew its Linears; small gate, embedding-like null prefix
@@ -745,10 +754,11 @@ class GPT(nn.Module):
             torch.nn.init.normal_(module.weight, mean=0.0, std=0.02)
 
     def encode(self, pitch, velocity, duration, delta_time, style=None, program=None, cache=None, cond=None,
-               text=None, step=None, sections=None, remain=None, tab=None):
+               text=None, step=None, sections=None, remain=None, tab=None, grid=None):
         """The trunk: notes -> hidden states after ln_f, (B, T, C).
         tab (n_tab models): (B, n_tab) attribute vector of each row's file, or (B, T, n_tab) per position; None or
         zeros = every attribute unknown.
+        grid (MusicConfig.grid models): (B, T, len(grid columns)) v1 column ids of each input note; None = 'unknown'.
         cache=None: plain forward. With a KVCache: T > 1 = prefill from position 0, T == 1 = one step at cache.pos.
         text: (B, text_dim) caption vectors for models with text_dim (zeros / None = no caption); text_prefix models:
         (B, L, text_dim) token states (None = no caption), whose prefix goes in front of the notes (positions 0..K-1,
@@ -794,6 +804,11 @@ class GPT(nn.Module):
                 x = x + self.transformer['cond_density'](density).unsqueeze(1)
         elif self.config.n_density:  # None = 'none' as trained: the empty instrument set adds 0, density level 0 its row
             x = x + self.transformer['cond_density'](torch.zeros(b, dtype=torch.long, device=device)).unsqueeze(1)
+        if self.grid_columns:
+            if grid is None:
+                grid = torch.tensor([GRID_UNKNOWN[c] for c in self.grid_columns], device=device).expand(b, t, -1)
+            for j, c in enumerate(self.grid_columns):
+                x = x + self.transformer[f'grid_{c}'](grid[..., j])
         if tab is not None and self.config.n_tab:  # no bias: a zero vector (unknown) adds nothing
             v = self.transformer['cond_tab'](tab.to(x.dtype))
             x = x + (v.unsqueeze(1) if v.dim() == 2 else v)
@@ -927,7 +942,7 @@ class GPT(nn.Module):
 
     def forward(self, pitch, velocity, duration, delta_time, style=None, program=None, targets=None, cond=None,
                 text=None, sections=None, late_from=0, cf=None, remain=None, early_notes=0, open_weight=1.0,
-                open_notes=0, tab=None):
+                open_notes=0, tab=None, grid=None):
         """
         Returns (parts, loss). loss = sum of the per-head CEs with label smoothing (what we optimize),
         parts = dict name -> CE without label smoothing (detached, for honest logging / comparing runs).
@@ -959,7 +974,7 @@ class GPT(nn.Module):
         if sections is not None:
             sections = (self.section_vectors(sections[0]), sections[1])
         x = self.encode(pitch, velocity, duration, delta_time, style=style, program=program, cond=cond, text=text,
-                        sections=sections, remain=remain, tab=tab)
+                        sections=sections, remain=remain, tab=tab, grid=grid)
         assert len(targets) == len(self.head_names), f"{len(targets)} targets for heads {self.head_names}"
         tgt = dict(zip(self.head_names, targets))
         logits = self.cascade(x, tgt)
