@@ -95,12 +95,13 @@ dashboard() {
         last=$(tr '\r' '\n' 2>/dev/null < $d/train.log | grep -E '^step [0-9]+:' | tail -1)
         case $st in
             done)
-                t0=$(awk '$1 == "training" { t = $2 } END { print t }' $d/state)
+                # arms trained in this run only (a re-evaluated arm's training line is from an earlier run)
+                t0=$(awk -v s=$started '$1 == "training" && $2 >= s { t = $2 } END { print t }' $d/state)
                 [ -n "$t0" ] && { sum=$((sum + ts - t0)); n_done=$((n_done + 1)); } ;;
             pending) pending=$((pending + 1)) ;;
             skipped|failed) ;;
             *)
-                cur_start=$(awk '$1 == "training" { t = $2 } END { print t }' $d/state); cur_start=${cur_start:-$ts}
+                cur_start=$(awk -v s=$started '$2 >= s { print $2; exit }' $d/state); cur_start=${cur_start:-$ts}
                 if [ "$st" = training ]; then
                     prog=$(tr '\r' '\n' 2>/dev/null < $d/train.log | grep -oE '[0-9]+/[0-9]+ \[[0-9:]+<[0-9:?]+' | tail -1)
                     if [ -n "$prog" ]; then
