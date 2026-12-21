@@ -1,10 +1,10 @@
 """
-GigaMIDI v2 metadata -> data/gigamidi/gigamidi_meta.parquet, one row per file with an artist, title or style:
+GigaMIDI v2 metadata -> data/datasets/gigamidi/gigamidi_meta.parquet, one row per file with an artist, title or style:
 
     python data_prep/labels/gigamidi_meta.py
 
 Source: Final-Metadata-Extended-GigaMIDI-Dataset-updated.csv (1.25 GB) of the Hugging Face dataset Metacreation/GigaMIDI
-(v2.0.0, CC BY-NC 4.0), keyed by the md5 of the file bytes like data/gigamidi/gigamidi.csv.
+(v2.0.0, CC BY-NC 4.0), keyed by the md5 of the file bytes like data/datasets/gigamidi/gigamidi.csv.
 Columns: md5, artist, title, styles, curated, spotify, mbid, match_score. styles = the tokens of music_styles_curated
 (Musicmap), music_style_scraped (site categories) and the three audio-matched columns (Discogs / Last.fm / Tagtraum
 classes): lower case, '_' -> ' ', scraped values split on ',' / ';' before URL-decoding (so 'musical%2cfilm%2ctv' stays
@@ -32,8 +32,8 @@ STYLE_COLUMNS = ('music_styles_curated', 'music_style_scraped', 'music_style_aud
 
 def parse_args():
     p = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument('--csv', default='data/gigamidi/Final-Metadata-Extended-GigaMIDI-Dataset-updated.csv')
-    p.add_argument('--out', default='data/gigamidi/gigamidi_meta.parquet')
+    p.add_argument('--csv', default='data/datasets/gigamidi/Final-Metadata-Extended-GigaMIDI-Dataset-updated.csv')
+    p.add_argument('--out', default='data/datasets/gigamidi/gigamidi_meta.parquet')
     return p.parse_args()
 
 

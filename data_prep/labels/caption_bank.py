@@ -8,14 +8,14 @@ Caption text written by the local Qwen3 (Ollama), once, offline (text-control pl
 paraphrase: every base template in TEMPLATES gets --n rewrites (several calls at rising temperature); placeholders
 go to Qwen as [MOOD]-style tokens and come back as {mood}; families that already have --n rewrites in the output
 file are skipped. A rewrite is kept only with exactly the base template's placeholders, no other braces, at most 2.5x the base length, no
-non-Latin letters, and not a duplicate. -> data/captions/templates_en.json {family: {slots, base, paraphrases}}.
+non-Latin letters, and not a duplicate. -> data/captions/bank/templates_en.json {family: {slots, base, paraphrases}}.
 
 uk-labels: for each combination of a mood / emotion word and a genre (XMIDI emotion x XMIDI genre, 4 mood groups x
-XMIDI + MidiCaps genres, and each word alone), --n short Ukrainian descriptions. -> data/captions/uk_labels.json
+XMIDI + MidiCaps genres, and each word alone), --n short Ukrainian descriptions. -> data/captions/bank/uk_labels.json
 {"emotion=sad|genre=jazz": [...]}.
 
 translate: the MidiCaps caption of every labeled file of each store (data/labels/<store>.jsonl) into Ukrainian.
-Appends to data/captions/<store>.uk.jsonl ({"file", "uk"}), skips files already there, so it resumes after a stop.
+Appends to data/captions/<split>/<store>.uk.jsonl ({"file", "uk"}), skips files already there, so it resumes after a stop.
 
 Ukrainian checks (both): Cyrillic >= 60% of the letters, none of ы э ъ ё (Russian), no CJK, and for translations
 every number of the English caption present (tempo, time signature) and 0.6-2.2x its length in characters.
@@ -36,6 +36,7 @@ import requests
 from tqdm import tqdm
 
 from musicar.jobstatus import JobStatus
+from musicar.data.paths import caption_file, label_file
 
 OUT = Path('data/captions')
 
@@ -254,7 +255,8 @@ def run_paraphrase(args, qwen, out_dir):
     n = args.n or 24
     system = ('You write short English descriptions of pieces of music for a text-to-music model. '
               'Answer with JSON only.')
-    path = out_dir / 'templates_en.json'
+    path = out_dir / 'bank' / 'templates_en.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
     bank = json.loads(path.read_text()) if path.exists() else {}
     for v in bank.values():  # checks may have been tightened since the file was written
         v['paraphrases'] = [c for c in v['paraphrases'] if ok_paraphrase(c, v['base'])]
@@ -310,7 +312,8 @@ def run_uk_labels(args, qwen, out_dir):
     system = ('Ти пишеш короткі описи музичних творів українською мовою для моделі, що генерує музику з тексту. '
               'Пиши природною сучасною українською, без русизмів і без суржику. Відповідай лише JSON.')
     combos = label_combos()
-    path = out_dir / 'uk_labels.json'
+    path = out_dir / 'bank' / 'uk_labels.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
     bank = json.loads(path.read_text()) if path.exists() else {}
     todo = [k for k in combos if len(bank.get(k, [])) < n]
     bad = 0
@@ -357,10 +360,10 @@ def run_translate(args, qwen, out_dir):
               'Answer with JSON only: {"uk": "..."}.')
     for store in args.stores.split(','):
         name = Path(store).name
-        rows = [json.loads(line) for line in open(Path(args.labels_dir) / f'{name}.jsonl', encoding='utf-8')]
+        rows = [json.loads(line) for line in open(label_file(name, '.jsonl', args.labels_dir), encoding='utf-8')]
         rows = [r for r in rows if r.get('midicaps', {}).get('caption')]
         rows = rows[:args.max_files] if args.max_files else rows
-        path = out_dir / f'{name}.uk.jsonl'
+        path = caption_file(name, 'uk', out_dir, write=True)
         done = {json.loads(line)['file'] for line in open(path, encoding='utf-8')} if path.exists() else set()
         todo = [r for r in rows if r['file'] not in done]
         print(f'{name}: {len(rows)} MidiCaps captions, {len(done)} done, {len(todo)} to translate')

@@ -9,7 +9,7 @@ mean-pooled over positions >= --skip, plus the note statistics), standardized wi
 and scored by the --kind classifier of every task. Files are batched in order of length (less padding), results are
 written in store order.
 
-Writes data/labels/<store>.pseudo.npz, one row per store file: <task>_pred (class index), <task>_conf (top softmax
+Writes data/labels/pseudo/<store>.pseudo.npz, one row per store file: <task>_pred (class index), <task>_conf (top softmax
 probability), <task>_keep (conf >= the threshold that gave --precision on half A in the coverage file); and
 <store>.pseudo.json: classes per task, thresholds for every target precision of the coverage file, kept counts.
 --save-emb also writes the pooled vectors (float16) to <store>.emb.npz.
@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT / 'eval' / 'probes'))
 from embed_probe import embed, read_store  # noqa: E402
 from musicar.model.checkpoint import load_model  # noqa: E402
 from musicar.jobstatus import JobStatus  # noqa: E402
+from musicar.data.paths import label_file  # noqa: E402
 
 
 def parse_args():
@@ -113,12 +114,12 @@ def main():
                                        kept_per_class={c: int(k) for c, k in zip(classes, counts)})
             print(f'{name} {task:15s} kept {keep.mean():6.1%} at {key} (threshold {thr}): '
                   + ', '.join(f'{c} {k}' for c, k in zip(classes, counts)))
-        np.savez(out_dir / f'{name}.pseudo.npz', **out)
-        (out_dir / f'{name}.pseudo.json').write_text(json.dumps(meta, indent=1, ensure_ascii=False))
+        np.savez(label_file(name, '.pseudo.npz', out_dir, write=True), **out)
+        label_file(name, '.pseudo.json', out_dir, write=True).write_text(json.dumps(meta, indent=1, ensure_ascii=False))
         if args.save_emb:
-            np.savez(out_dir / f'{name}.emb.npz', **{k: v.astype(np.float16) for k, v in emb.items()},
+            np.savez(label_file(name, '.emb.npz', out_dir, write=True), **{k: v.astype(np.float16) for k, v in emb.items()},
                      stats=stats.astype(np.float32))
-        print(f'wrote {out_dir}/{name}.pseudo.npz')
+        print(f"wrote {label_file(name, '.pseudo.npz', out_dir)}")
     job.finish(f'pseudo-labels -> {out_dir}')
 
 

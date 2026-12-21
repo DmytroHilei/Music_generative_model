@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -72,14 +73,22 @@ def store_files(cache_dir, stores):
 
 
 def label_files(labels_dir, captions_dir, stores):
-    """{repo path: local file} of the label / caption tables the stores have (symlinks resolved)."""
+    """{repo path: local file} of the label / caption tables the stores have (symlinks resolved). Locally they may sit
+    in the sorted layout (musicar/data/paths.py); on the Hub they stay flat (labels/<file>, captions/<file>), the
+    layout the instances read."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from musicar.data.paths import caption_file, label_file
     files = {}
     for store in stores:
-        for d, top, suffixes in ((labels_dir, 'labels', LABEL_SUFFIXES), (captions_dir, 'captions', CAPTION_SUFFIXES)):
-            for suffix in suffixes:
-                p = Path(d) / f'{store}{suffix}'
-                if p.exists():
-                    files[f'{top}/{p.name}'] = p.resolve()
+        for suffix in LABEL_SUFFIXES:
+            p = label_file(store, suffix, labels_dir)
+            if p.exists():
+                files[f'labels/{p.name}'] = p.resolve()
+        for suffix in CAPTION_SUFFIXES:
+            p = caption_file(store, suffix[1:-len('.jsonl')], captions_dir)
+            if p.exists():
+                files[f'captions/{p.name}'] = p.resolve()
     return files
 
 

@@ -24,6 +24,7 @@ import torch.nn as nn
 
 sys.path.insert(0, '.')
 from musicar.data.features import FIELDS  # noqa: E402
+from musicar.data.paths import label_file  # noqa: E402
 
 LABELS = Path('data/labels')
 OUT = Path('results/genre')
@@ -44,10 +45,10 @@ def inputs(F):
 
 
 def load(split, classes=None):
-    z = np.load(LABELS / f'aria_{split}.features.npz')
+    z = np.load(label_file(f'aria_{split}', '.features.npz', LABELS))
     F = np.stack([z[k] for k in FIELDS], 1)
     g = {}
-    for line in open(LABELS / f'aria_{split}.jsonl'):
+    for line in open(label_file(f'aria_{split}', '.jsonl', LABELS)):
         r = json.loads(line)
         if r.get('aria', {}).get('genre'):
             g[r['file']] = r['aria']['genre']

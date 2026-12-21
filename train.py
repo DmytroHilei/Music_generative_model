@@ -164,7 +164,7 @@ text_encoder = ''         # e.g. 'sentence-transformers/LaBSE'; '' = off
 captions = ''             # labels dir, e.g. 'data/labels' (musicar/text/captions.py); store sources may end in '#labeled'
 caption_dropout = 0.15    # training: share of windows with no caption (keeps the unconditional model, enables guidance)
 caption_uk = 0.3          # share of Ukrainian captions (templates + fixed MidiCaps translations), train and val
-caption_free = 0.0        # share of Haiku / Qwen free-text captions (data/captions/<store>.free.jsonl), files with one
+caption_free = 0.0        # share of Haiku / Qwen free-text captions (data/captions/<split>/<store>.free.jsonl), files with one
 text_lr_mult = 1.0        # LR multiplier of the text adapter (own AdamW group, no weight decay)
 text_train_layers = 0     # > 0: train the text encoder's top layers too (+ its final norm, if any); their weights go
                           # into checkpoints as 'text_encoder_state'. 0 = frozen encoder (every run before 2026-12)

@@ -17,7 +17,7 @@ Writes data/cache/<name>_{train,validation,test}/ with
     tokens.u16    (n_notes, 4) pitch, velocity, duration, delta_time -- same layout as the other stores
     programs.u8   (n_notes,)   GM program 0-127, 128 = drums (all tracks are kept, unlike the piano stores)
     offsets.npy, meta.json (written last: a store without meta.json is incomplete)
-and data/gigamidi/<name>.csv with one row per file: md5 (the file name), split, category, n_notes, n_programs.
+and data/datasets/gigamidi/<name>.csv with one row per file: md5 (the file name), split, category, n_notes, n_programs.
 Notes of all tracks are merged and sorted by (onset, program, pitch); delta_time is onset-to-onset as usual.
 
 Resumable: progress (files done per split) is checkpointed every --checkpoint files and the stores are truncated
@@ -52,7 +52,7 @@ def parse_args():
     parser.add_argument('--zip', required=True, help='the downloaded outer archive')
     parser.add_argument('--name', default='gigamidi')
     parser.add_argument('--cache-dir', default='data/cache')
-    parser.add_argument('--work-dir', default='data/gigamidi', help='csv and progress file')
+    parser.add_argument('--work-dir', default='data/datasets/gigamidi', help='csv and progress file')
     parser.add_argument('--splits', default='validation,test,training', help='inner zips to process, in order')
     parser.add_argument('--categories', default=','.join(CATEGORIES))
     parser.add_argument('--max-files', type=int, default=None, help='per split (size probe)')

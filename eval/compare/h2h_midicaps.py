@@ -3,7 +3,7 @@ The MidiCaps test set in the head-to-head (eval/compare/head2head.py): the home 
 trained on the MidiCaps train rows. 500 captions, one file each from F1, Text2midi and MIDI-LLM.
 
     .venv/bin/python eval/compare/h2h_midicaps.py eligible    # results/head2head/midicaps/eligible.json
-    .venv/bin/python eval/compare/h2h_midicaps.py fetch --archive data/midicaps/archive/midicaps.tar.gz
+    .venv/bin/python eval/compare/h2h_midicaps.py fetch --archive data/datasets/midicaps/archive/midicaps.tar.gz
     .venv/bin/python eval/compare/h2h_midicaps.py prompts     # prompts.json, real/, real_all/
     .venv/bin/python eval/compare/h2h_midicaps.py score       # scores.md / scores.json
     .venv/bin/python eval/compare/h2h_midicaps.py prompts --spare 100    # midicaps_spare/: settings trials
@@ -65,7 +65,7 @@ from prepare_discover import note_hashes  # noqa: E402
 
 TASK_DIR = OUT / 'midicaps'
 SPARE_DIR = OUT / 'midicaps_spare'
-CAPTIONS = ROOT / 'data' / 'midicaps' / 'train.json'
+CAPTIONS = ROOT / 'data' / 'datasets' / 'midicaps' / 'train.json'
 ROWS, SECONDS = 500, 40.0
 TEMPO_EDGES = (40, 60, 70, 90, 110, 140, 160, 210)
 FLATS = dict(Db='C#', Eb='D#', Gb='F#', Ab='G#', Bb='A#')
@@ -179,12 +179,12 @@ def eligible_md5s(rows, hashes, seen_exact, seen_loose, replay):
 
 def eligible(args):
     rows = test_rows()
-    z = np.load(ROOT / 'data' / 'gigamidi' / 'gigamidi_hashes.npz')
+    z = np.load(ROOT / 'data' / 'datasets' / 'gigamidi' / 'gigamidi_hashes.npz')
     split, exact, loose = z['split'], z['exact'], z['loose']
     place = {m.tobytes().hex(): i for i, m in enumerate(z['md5'].astype('V16'))}  # S16 items lose trailing zero bytes
     hashes = {m: (int(split[place[m]]), int(exact[place[m]]), int(loose[place[m]])) for m in rows if m in place}
     seen_exact, seen_loose = set(exact[split == 0].tolist()), set(loose[split == 0].tolist())
-    with open(ROOT / 'data' / 'discover' / 'discover.csv', encoding='utf-8') as f:
+    with open(ROOT / 'data' / 'datasets' / 'discover' / 'discover.csv', encoding='utf-8') as f:
         columns = next(f).rstrip('\n').split(',')
         for line in f:
             c = dict(zip(columns, line.rstrip('\n').split(',')))

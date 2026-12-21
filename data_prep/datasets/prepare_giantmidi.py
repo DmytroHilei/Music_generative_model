@@ -6,12 +6,12 @@ Steps:
      instructions to get the MIDI zip file (the repo uses a form/request system).
   2. Run this script pointing at the downloaded zip:
 
-     python data_prep/datasets/prepare_giantmidi.py --zip /path/to/midis.zip --output data/giantmidi
+     python data_prep/datasets/prepare_giantmidi.py --zip /path/to/midis.zip --output data/datasets/giantmidi
 
   3. Combine with MAESTRO:
 
-     python data_prep/datasets/prepare_giantmidi.py --zip /path/to/midis.zip --output data/giantmidi \\
-         --combine data/maestro-v3.0.0/maestro-v3.0.0.csv
+     python data_prep/datasets/prepare_giantmidi.py --zip /path/to/midis.zip --output data/datasets/giantmidi \\
+         --combine data/datasets/maestro-v3.0.0/maestro-v3.0.0.csv
 
   4. Update train.py:
        csv_path = 'data/combined.csv'
@@ -29,10 +29,10 @@ def parse_args():
     parser = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     parser.add_argument("--zip", type=str, default=None,
                         help="Path to the downloaded GiantMIDI zip file")
-    parser.add_argument("--output", type=str, default="data/giantmidi",
+    parser.add_argument("--output", type=str, default="data/datasets/giantmidi",
                         help="Directory to extract MIDI files into")
     parser.add_argument("--combine", type=str, default=None,
-                        help="Path to an existing CSV (e.g. data/maestro-v3.0.0/maestro-v3.0.0.csv) "
+                        help="Path to an existing CSV (e.g. data/datasets/maestro-v3.0.0/maestro-v3.0.0.csv) "
                              "to merge with — writes data/combined.csv")
     parser.add_argument("--val-split", type=float, default=0.1,
                         help="Fraction of GiantMIDI files held out for validation")

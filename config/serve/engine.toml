@@ -15,10 +15,10 @@ default_preset = "balanced"
 
 # Access: every route but /v1/health needs "Authorization: Bearer <token>" (python -m musicar.serve.tokens add <name>)
 auth = true                              # false only for local development (--no-auth)
-tokens_db = "data/serve/tokens.sqlite"   # token hashes, relative to the repository (data/ is not in git)
+tokens_db = "~/.local/share/musicar/serve/tokens.sqlite"   # token hashes (the engine's state, outside the repo)
 per_token_jobs = 2                       # unfinished jobs one token may have; more get 429
 cors_origins = ["http://localhost:3000", "https://musicar-ivory.vercel.app"]  # pages that may call the engine
-admin_key_file = "data/serve/admin.key"  # the page's key for minting gh-<login> tokens at GitHub sign-in (made by
+admin_key_file = "~/.local/share/musicar/serve/admin.key"  # the page's key for minting gh-<login> tokens at GitHub sign-in (made by
                                          # python -m musicar.serve.tokens admin-key; no file = the route is off)
 
 # "Start from a real opening" (request opening: true): each candidate continues the first 128 notes of a real song

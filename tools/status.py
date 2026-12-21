@@ -233,7 +233,7 @@ DISC_BAR = re.compile(r'discover:\s+(\d+)%\|[^|]*\|\s*(\d+)/(\d+) \[([\d:]+)<([\
 def gigamidi_row(t):
     """data_prep/datasets/prepare_gigamidi.py: splits finished (from the progress file) and the one being tokenized (from its
     log)."""
-    progress_path = ROOT / 'data/gigamidi/gigamidi_progress.json'
+    progress_path = ROOT / 'data/datasets/gigamidi/gigamidi_progress.json'
     if not progress_path.exists():
         return
     done = [split for split, st in json.loads(progress_path.read_text()).items() if st.get('done')]
@@ -289,7 +289,7 @@ def discover_row(t):
 def hf_upload_row(t):
     """cloud/sync/data.py upload (logs/hf_upload.log): stores done of the manifest, GB, current store, final verification."""
     text = tail_text(LOGS / 'hf_upload.log', 1_000_000)
-    manifest_path = ROOT / 'data/hf_upload/manifest.json'
+    manifest_path = LOGS / 'hf_upload_manifest.json'  # written by cloud/sync/data.py upload
     if text is None or not manifest_path.exists():
         return
     text = text.replace('\r', '\n')

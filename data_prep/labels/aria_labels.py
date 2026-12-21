@@ -3,7 +3,7 @@ Label side table of the Aria stores from their metadata CSV (data_prep/datasets/
 store file, in store order per split):
 
     python data_prep/labels/aria_labels.py                                   # aria_train, aria_validation
-    python data_prep/labels/aria_labels.py --csv data/aria/aria_poprock.csv --name aria_poprock
+    python data_prep/labels/aria_labels.py --csv data/datasets/aria/aria_poprock.csv --name aria_poprock
 
 Writes data/labels/<name>_<split>.jsonl, one line per file with a genre or composer:
     {"file": index in the store, "aria": {"genre": ..., "composer": ...}}
@@ -13,15 +13,19 @@ musicar/text/artists.py. Aria (2026-10-20): 224,322 of 367,318 train files have 
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from musicar.data.paths import label_file  # noqa: E402
+
 
 def parse_args():
     p = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument('--csv', default='data/aria/aria.csv')
+    p.add_argument('--csv', default='data/datasets/aria/aria.csv')
     p.add_argument('--name', default='aria', help='store prefix: <cache-dir>/<name>_<split>')
     p.add_argument('--cache-dir', default='data/cache')
     p.add_argument('--out-dir', default='data/labels')
@@ -49,10 +53,10 @@ def main():
     for split in ('train', 'validation'):
         store = Path(args.cache_dir) / f'{args.name}_{split}'
         rows = aria_rows(meta[meta.split == split], np.load(store / 'offsets.npy'))
-        with open(out_dir / f'{store.name}.jsonl', 'w', encoding='utf-8') as f:
+        with open(label_file(store.name, '.jsonl', out_dir, write=True), 'w', encoding='utf-8') as f:
             f.writelines(json.dumps(r, ensure_ascii=False) + '\n' for r in rows)
         print(f"{store.name}: {len(rows):,} labeled files ({sum('genre' in r['aria'] for r in rows):,} genre, "
-              f"{sum('composer' in r['aria'] for r in rows):,} composer) -> {out_dir / f'{store.name}.jsonl'}")
+              f"{sum('composer' in r['aria'] for r in rows):,} composer) -> {label_file(store.name, '.jsonl', out_dir)}")
 
 
 if __name__ == '__main__':

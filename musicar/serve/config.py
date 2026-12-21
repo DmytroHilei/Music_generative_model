@@ -12,6 +12,13 @@ ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "config" / "serve" / "engine.toml"
 
 
+def _state_path(value):
+    """The engine's own state (token hashes, admin key) lives outside the repo by default; a relative path is taken
+    from the repository root."""
+    p = Path(value).expanduser()
+    return p if p.is_absolute() else ROOT / p
+
+
 @dataclass
 class EngineConfig:
     checkpoint: str = "checkpoints/f1"
@@ -27,20 +34,20 @@ class EngineConfig:
     default_preset: str = "balanced"
     presets: dict = field(default_factory=lambda: {"balanced": {}})  # name -> decoding options on top of `base`
     auth: bool = True  # False: no token needed (local development only)
-    tokens_db: str = "data/serve/tokens.sqlite"  # relative to the repository
+    tokens_db: str = "~/.local/share/musicar/serve/tokens.sqlite"  # absolute, ~ or relative to the repository
     per_token_jobs: int = 2  # unfinished jobs per token at most
     cors_origins: list = field(default_factory=lambda: ["http://localhost:3000"])  # pages allowed to call the engine
-    admin_key_file: str = "data/serve/admin.key"  # the page's server key for /v1/admin/invites; missing = route off
+    admin_key_file: str = "~/.local/share/musicar/serve/admin.key"  # the page's key for /v1/admin/invites; none = off
     opening_store: str = ""  # captioned token store for real openings (request opening: true); "" = none
     opening_strict: list = field(default_factory=lambda: ["genre", "mood"])  # categories an opening must meet
 
     @property
     def tokens_path(self):
-        return ROOT / self.tokens_db
+        return _state_path(self.tokens_db)
 
     @property
     def admin_key_path(self):
-        return ROOT / self.admin_key_file
+        return _state_path(self.admin_key_file)
 
     @classmethod
     def load(cls, path=CONFIG, **overrides):

@@ -3,7 +3,7 @@ Caption retrieval over a captioned token store (generate.py --retrieve): which r
 
 Every file with at least min_notes notes gets the mean LaBSE vector (musicar/text/encoder.py) of n_caps captions
 drawn by the training caption builder (StoreCaptions, English and Ukrainian in turn, so its attribute dropout and
-phrasing average out). The vectors are cached in <labels_dir>/<store>.retrieval.npz and rebuilt when the label
+phrasing average out). The vectors are cached in <labels_dir>/computed/<store>.retrieval.npz and rebuilt when the label
 tables, the features, the Ukrainian captions or the settings change. search() ranks by cosine similarity to the
 query plus attr_weight x how well each file matches what the query asks for (musicar/generation/caption_match.py:
 its measured attributes and its genre / mood labels), over the 50 x k (at least 1,000) files most similar
@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from musicar.data.paths import caption_file, label_file
 from musicar.generation.caption_match import FileAttributes, match, parse_caption
 from musicar.text.captions import StoreCaptions
 
@@ -27,7 +28,7 @@ VERSION = 1
 class CaptionIndex:
     def __init__(self, store, labels_dir='data/labels', captions_dir='data/captions', min_notes=512, n_caps=4,
                  max_files=60000, seed=0, encoder=None, device='cpu', batch_size=512):
-        """store: a token store directory (data/cache/<name>); its label tables are <labels_dir>/<name>.*.
+        """store: a token store directory (data/cache/<name>); its label tables are found by musicar/data/paths.py in labels_dir.
         encoder: anything with encode(list of str) -> (B, dim) unit vectors (default: LaBSE on `device`, made when
         the index has to be built or a query encoded). max_files: a random subset (fixed by seed) of the files with
         enough notes, for big stores."""
@@ -35,16 +36,16 @@ class CaptionIndex:
         name = self.store.name
         self.caps = StoreCaptions(name, labels_dir=labels_dir, captions_dir=captions_dir)
         if self.caps.features is None:
-            raise FileNotFoundError(f'no {labels_dir}/{name}.features.npz (data_prep/labels/song_features.py)')
+            raise FileNotFoundError(f"no {label_file(name, '.features.npz', labels_dir)} (data_prep/labels/song_features.py)")
         self.offsets = np.load(self.store / 'offsets.npy')
         self.attrs = FileAttributes(self.caps.features, self.caps)
         self.encoder, self.device, self.batch_size = encoder, device, batch_size
-        sources = [self.store / 'offsets.npy', Path(labels_dir) / f'{name}.jsonl',
-                   Path(labels_dir) / f'{name}.features.npz', Path(captions_dir) / f'{name}.uk.fixed.jsonl']
+        sources = [self.store / 'offsets.npy', label_file(name, '.jsonl', labels_dir),
+                   label_file(name, '.features.npz', labels_dir), caption_file(name, 'uk.fixed', captions_dir)]
         # sources by file name, so the cache holds whether the paths were given relative or absolute
         self.meta = dict(version=VERSION, n_caps=n_caps, min_notes=min_notes, max_files=max_files, seed=seed,
                          sources={p.name: [p.stat().st_size, p.stat().st_mtime_ns] for p in sources if p.exists()})
-        self.path = Path(labels_dir) / f'{name}.retrieval.npz'
+        self.path = label_file(name, '.retrieval.npz', labels_dir)
         if not self._load():
             self._build()
 
@@ -95,6 +96,7 @@ class CaptionIndex:
         keep = norm > 0
         self.files = files[keep].astype(np.int64)
         self.emb = (sums[keep] / norm[keep, None]).astype(np.float16)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         np.savez(self.path, files=self.files, emb=self.emb, meta=json.dumps(self.meta))
         print(f'  {len(self.files):,} files indexed in {time.time() - t0:.0f} s', flush=True)
 

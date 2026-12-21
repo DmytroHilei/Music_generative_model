@@ -287,7 +287,7 @@ def note_attributes(tok, prog):
 
 
 class FileAttributes:
-    """Attributes of store files for match(), from their feature table (data/labels/<store>.features.npz) and, with
+    """Attributes of store files for match(), from their feature table (data/labels/computed/<store>.features.npz) and, with
     caps (the store's StoreCaptions), their genre and mood labels."""
 
     def __init__(self, features, caps=None):

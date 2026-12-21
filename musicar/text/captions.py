@@ -1,7 +1,8 @@
 """
 Captions per file of a token store, for text control (context/archive/text_control.md, build step 5).
 
-Per file it reads data/labels/<store>.*:
+Per file it reads the label tables of the store (musicar/data/paths.py: data/labels/{source,computed,pseudo}/,
+or flat in data/labels/ on rented instances):
   .jsonl         MidiCaps fields + full caption, XMIDI (emotion, genre) labels, GigaMIDI v2 metadata (styles, artist,
                  title; styles -> genre / mood ids through vocab.GIGAMIDI_STYLE)  (tier 1, data_prep/labels/build_labels.py);
                  for Aria stores the genre / composer metadata (data_prep/labels/aria_labels.py). Artists and composers
@@ -9,8 +10,8 @@ Per file it reads data/labels/<store>.*:
   .features.npz  key, onsets/s, register, velocity, length, instruments, drum share    (every file, song_features.py)
   .pseudo.npz    confident predicted mood group / genre (pseudo_labels.py), used only for files >= 20 s that are
                  not drum-only (out-of-distribution files get confident nonsense) and only without true labels
-and data/captions/<store>.uk.fixed.jsonl: Ukrainian translations of the MidiCaps captions (data_prep/labels/fix_uk_captions.py).
-With free_share > 0 also data/captions/<store>.free.jsonl: free-text captions that Haiku / Qwen wrote from the file's
+and data/captions/<split>/<store>.uk.fixed.jsonl: Ukrainian translations of the MidiCaps captions (data_prep/labels/fix_uk_captions.py).
+With free_share > 0 also data/captions/<split>/<store>.free.jsonl: free-text captions that Haiku / Qwen wrote from the file's
 facts (tools/caption_pilot, merged by data_prep/labels/census_captions.py), English + Ukrainian, short / medium /
 long. A file that has one draws it with probability free_share (language as below, length uniform), untransposed like
 a full MidiCaps caption (they name the key in free text); the other draws are unchanged.
@@ -29,10 +30,10 @@ window that draws a full MidiCaps caption (key and chords in free text) is not t
 
 import json
 import random
-from pathlib import Path
 
 import numpy as np
 
+from musicar.data.paths import caption_file, label_file
 from musicar.text import artists as A
 from musicar.text import vocab as V
 
@@ -41,7 +42,7 @@ NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
 KEY_SPELLING = dict(major=NOTE_NAMES, minor=NOTE_NAMES[:8] + ['G#'] + NOTE_NAMES[9:])
 PITCH_CLASS = {**{n: i for i, n in enumerate(NOTE_NAMES)}, 'Db': 1, 'D#': 3, 'Gb': 6, 'G#': 8, 'A#': 10}
 MIDICAPS_FULL = 0.4
-FREE_LENGTHS = ('short', 'medium', 'long')  # the free-text captions' lengths (data/captions/<store>.free.jsonl)
+FREE_LENGTHS = ('short', 'medium', 'long')  # the free-text captions' lengths (data/captions/<split>/<store>.free.jsonl)
 UK_SHARE = 0.3
 P_ATTR = dict(mood=0.8, genre=0.8, drums=1.0, ballad=1.0, instruments=0.7, use=0.6, solo=1.0,
               no_drums=0.4)  # other attributes: 0.5
@@ -164,12 +165,13 @@ class StoreCaptions:
 
     def __init__(self, store_name, labels_dir='data/labels', uk_share=UK_SHARE, captions_dir='data/captions',
                  length_words='v1', free_share=0.0):
-        d = Path(labels_dir)
+        def lab(suffix):
+            return label_file(store_name, suffix, labels_dir)
         self.name = store_name
         self.uk_share = uk_share
         self.free_share = free_share
         self.free = {}  # file -> {'en': {short, medium, long}, 'uk': {...}}
-        free = Path(captions_dir) / f'{store_name}.free.jsonl'
+        free = caption_file(store_name, 'free', captions_dir)
         if free_share > 0 and free.exists():
             for line in free.read_text().splitlines():
                 row = json.loads(line)
@@ -177,8 +179,8 @@ class StoreCaptions:
         assert length_words in LENGTH_WORDS, length_words
         self.length_words = length_words
         self.labels = {}
-        if (d / f'{store_name}.jsonl').exists():
-            for line in (d / f'{store_name}.jsonl').read_text().splitlines():
+        if lab('.jsonl').exists():
+            for line in lab('.jsonl').read_text().splitlines():
                 row = json.loads(line)
                 self.labels[row['file']] = row
         self.gm_ids = {i: ids for i, row in self.labels.items()
@@ -192,17 +194,16 @@ class StoreCaptions:
             if artist:
                 self.artist[i] = artist
         self.uk_full = {}
-        uk = Path(captions_dir) / f'{store_name}.uk.fixed.jsonl'
+        uk = caption_file(store_name, 'uk.fixed', captions_dir)
         if uk.exists():
             for line in uk.read_text().splitlines():
                 row = json.loads(line)
                 self.uk_full[row['file']] = row['uk']
-        self.features = dict(np.load(d / f'{store_name}.features.npz')) \
-            if (d / f'{store_name}.features.npz').exists() else None
+        self.features = dict(np.load(lab('.features.npz'))) if lab('.features.npz').exists() else None
         self.pseudo, self.pseudo_classes = None, {}
-        if (d / f'{store_name}.pseudo.npz').exists():
-            self.pseudo = dict(np.load(d / f'{store_name}.pseudo.npz'))
-            meta = json.loads((d / f'{store_name}.pseudo.json').read_text())
+        if lab('.pseudo.npz').exists():
+            self.pseudo = dict(np.load(lab('.pseudo.npz')))
+            meta = json.loads(lab('.pseudo.json').read_text())
             self.pseudo_classes = {t: v['classes'] for t, v in meta['tasks'].items()}
         self.instruments = None
         if self.features is not None:

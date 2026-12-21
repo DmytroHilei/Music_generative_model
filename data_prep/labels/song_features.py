@@ -3,7 +3,7 @@ Per-song features of every file in a token store, for the caption builder (text-
 
     python data_prep/labels/song_features.py --stores data/cache/gigamidi_replay_train,data/cache/gigamidi_heldout_validation
 
-Writes data/labels/<store>.features.npz, one row per store file (labeled or not):
+Writes data/labels/computed/<store>.features.npz, one row per store file (labeled or not):
     seconds, n_notes, nps (notes/s), ops (onsets/s), notes_per_onset, pitch_mean, pitch_std, pitch_lo, pitch_hi
     (5th / 95th percentile), vel_mean, vel_std (velocity bins 0-31), key (0-11 major on that tonic, 12-23 minor,
     -1 = none), key_conf (correlation margin over the second-best key), tempo (BPM, 0 = none), tempo_conf,
@@ -37,6 +37,7 @@ import numpy as np
 from tqdm import tqdm
 
 from musicar.data.features import DT, FIELDS, PITCH_CLASSES, file_features, key_estimate, tempo_estimate  # noqa: F401
+from musicar.data.paths import label_file  # noqa: E402
 
 _store = {}
 
@@ -81,7 +82,7 @@ def _work(job):
 
 
 def check(out, store, labels_dir):
-    path = Path(labels_dir) / f'{Path(store).name}.jsonl'
+    path = label_file(Path(store).name, '.jsonl', labels_dir)
     if not path.exists():
         print(f'{path}: no label table, skipping the check')
         return
@@ -237,7 +238,7 @@ def main():
             else:
                 n = len(np.load(Path(store) / 'offsets.npy')) - 1
                 feats, bits = features(pool, store, n, desc=Path(store).name)
-            out = out_dir / f'{Path(store).name}.features.npz'
+            out = label_file(Path(store).name, '.features.npz', out_dir, write=True)
             save(out, feats, bits)
             if args.check:
                 check(out, store, args.out_dir)

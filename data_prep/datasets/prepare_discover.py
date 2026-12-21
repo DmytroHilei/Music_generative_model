@@ -11,11 +11,11 @@ bytes as its name, the same naming as GigaMIDI. Every file goes through three du
     exact  hash of the tokens + programs (the notes exactly as the loader sees them; catches re-saved files)
     loose  hash of the sorted (onset, pitch) pairs, drums kept apart from pitched notes: the same notes with other
            instruments, velocities or durations
-GigaMIDI's hashes are computed once from its stores (no re-tokenizing) and cached in data/gigamidi/<giga>_hashes.npz;
+GigaMIDI's hashes are computed once from its stores (no re-tokenizing) and cached in data/datasets/gigamidi/<giga>_hashes.npz;
 building that cache also prints GigaMIDI's own duplicate counts.
 
 Writes data/cache/<name>_{train,validation}/ (tokens.u16 + programs.u8 like the GigaMIDI stores, tokenized by the same
-function) and data/discover/<name>.csv with one row per MIDI file in the --keep-permille subset: md5, split, status
+function) and data/datasets/discover/<name>.csv with one row per MIDI file in the --keep-permille subset: md5, split, status
 (kept | dup_md5 | dup_exact | dup_loose | failed; dup_* also says whether the earlier copy was in GigaMIDI or Discover),
 n_notes, n_programs, exact, loose. Split: --val-permille of the files by md5 go to validation.
 
@@ -51,7 +51,7 @@ def parse_args():
     parser.add_argument('--name', default='discover')
     parser.add_argument('--giga', default='gigamidi', help='name of the GigaMIDI stores/csv to dedupe against')
     parser.add_argument('--cache-dir', default='data/cache')
-    parser.add_argument('--work-dir', default='data/discover', help='csv, progress and stats files')
+    parser.add_argument('--work-dir', default='data/datasets/discover', help='csv, progress and stats files')
     parser.add_argument('--val-permille', type=int, default=5)
     parser.add_argument('--keep-permille', type=int, default=1000,
                         help='random subset by md5 (decided before parsing), so the store fits on disk')
@@ -101,12 +101,12 @@ def _giga_hash(rng):
 
 def giga_index(args):
     """md5 names + exact/loose hashes of every GigaMIDI file (all splits), cached in an .npz."""
-    path = Path('data/gigamidi') / f'{args.giga}_hashes.npz'
+    path = Path('data/datasets/gigamidi') / f'{args.giga}_hashes.npz'
     if path.exists():
         z = np.load(path)
         return {k: z[k] for k in z.files}
     md5 = {}
-    with open(Path('data/gigamidi') / f'{args.giga}.csv', newline='', encoding='utf-8') as f:
+    with open(Path('data/datasets/gigamidi') / f'{args.giga}.csv', newline='', encoding='utf-8') as f:
         for row in csv.DictReader(f):
             md5.setdefault(row['split'], []).append(row['md5'])
     parts = {k: [] for k in ('md5', 'split', 'exact', 'loose')}
@@ -137,7 +137,7 @@ def giga_index(args):
         leak = sum(1 for h in index[kind][index['split'] > 0].tolist() if h in train)
         stats[kind] = dict(duplicate_files=int(dup), share=round(dup / len(index[kind]), 4), val_test_in_train=leak)
     print(f'{args.giga}: {len(index["md5"]):,} files, duplicates {json.dumps(stats)}', flush=True)
-    (Path('data/gigamidi') / f'{args.giga}_dupes.json').write_text(json.dumps(stats, indent=1))
+    (Path('data/datasets/gigamidi') / f'{args.giga}_dupes.json').write_text(json.dumps(stats, indent=1))
     return index
 
 

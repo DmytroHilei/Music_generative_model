@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from helpers import make_store, run  # noqa: E402
 from musicar.data.features import FIELDS, file_features  # noqa: E402
+from musicar.data.paths import label_file  # noqa: E402
 from musicar.generation.retrieval import CaptionIndex  # noqa: E402
 
 
@@ -65,7 +66,7 @@ def test_index_search_and_cache():
         kw = dict(labels_dir=labels, captions_dir=Path(d) / 'none', min_notes=64, encoder=enc)
         index = CaptionIndex(store, **kw)
         assert sorted(index.files.tolist()) == list(range(12)) and index.emb.shape == (12, 64)
-        assert (labels / 'toy_train.retrieval.npz').exists() and enc.n == 12 * 4
+        assert label_file('toy_train', '.retrieval.npz', labels).exists() and enc.n == 12 * 4
         piano = [h['file'] for h in index.search('a solo piano piece', k=4)]
         band = [h['file'] for h in index.search('a rock song with drums, electric guitar and bass', k=4)]
         assert all(f < 6 for f in piano) and all(f >= 6 for f in band), (piano, band)

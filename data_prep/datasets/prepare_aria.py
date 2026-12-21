@@ -1,11 +1,11 @@
 """
 Tokenize Aria-MIDI straight from the .tar.gz into token stores, without extracting 371k files to disk.
 
-    python data_prep/datasets/prepare_aria.py --tar data/aria/aria-midi-v1-deduped-ext.tar.gz --name aria
+    python data_prep/datasets/prepare_aria.py --tar data/datasets/aria/aria-midi-v1-deduped-ext.tar.gz --name aria
     python data_prep/datasets/prepare_aria.py --tar ... --name aria_poprock --genres pop,rock     # fine-tune stage subset
 
 Writes data/cache/<name>_train/ and data/cache/<name>_validation/ (same format NoteWindowDataset builds:
-tokens.u16 + offsets.npy + meta.json) and data/aria/<name>.csv with one row per MIDI segment:
+tokens.u16 + offsets.npy + meta.json) and data/datasets/aria/<name>.csv with one row per MIDI segment:
 file_id, segment, split, genre, composer, audio_score, n_notes.
 Use in training with csv_path='data/combined.csv,store:data/cache/aria'.
 

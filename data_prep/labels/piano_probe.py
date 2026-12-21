@@ -137,7 +137,8 @@ def head(args):
     dev = 'cuda' if torch.cuda.is_available() else 'cpu'
     layers = args.layers.split(',')
     t = np.load(args.train)
-    v = np.load(ROOT / 'data/labels/aria_validation.emb.npz')
+    from musicar.data.paths import label_file
+    v = np.load(label_file('aria_validation', '.emb.npz', ROOT / 'data/labels'))
     g = {}
     for line in open(ROOT / 'data/labels/aria_validation.jsonl'):
         r = json.loads(line)

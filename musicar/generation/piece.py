@@ -187,7 +187,7 @@ def build_parser():
                              "(--prompt-notes) of a file of this captioned store (a name under data/cache, e.g. "
                              "gigamidi_replay_train, or a store directory) whose captions best match --text. Works "
                              "with any checkpoint; models without text use the caption only to pick the openings. "
-                             "The index is built once (LaBSE) and cached in <labels-dir>/<store>.retrieval.npz")
+                             "The index is built once (LaBSE) and cached in <labels-dir>/computed/<store>.retrieval.npz")
     parser.add_argument("--retrieve-top", type=int, default=32,
                         help="--retrieve: rows take distinct openings from this many best matches")
     parser.add_argument("--retrieve-files", type=int, default=60000,
@@ -323,11 +323,11 @@ def val_pieces(source, genre=None):
         df = pd.read_csv("data/combined.csv")
         paths = [Path(f) for f in df.loc[df["split"] == "validation", "midi_filename"] if Path(f).exists()]
         return [(p.stem, lambda p=p: tokenize_midi(p).astype(np.int64)) for p in paths]
-    # Aria: store files are in the order of the validation rows of data/aria/aria.csv
+    # Aria: store files are in the order of the validation rows of data/datasets/aria/aria.csv
     store = Path("data/cache/aria_validation")
     offsets = np.load(store / "offsets.npy")
     tokens = np.memmap(store / "tokens.u16", dtype=np.uint16, mode="r", shape=(int(offsets[-1]), 4))
-    df = pd.read_csv("data/aria/aria.csv", dtype=str, keep_default_na=False)
+    df = pd.read_csv("data/datasets/aria/aria.csv", dtype=str, keep_default_na=False)
     df = df[df["split"] == "validation"].reset_index(drop=True)
     assert len(df) == len(offsets) - 1, "aria.csv and the validation store are out of sync"
     pieces = []

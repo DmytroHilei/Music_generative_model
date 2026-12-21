@@ -5,12 +5,12 @@ v2 metadata.
     python data_prep/labels/build_labels.py --stores data/cache/gigamidi_replay_train,data/cache/gigamidi_heldout_validation
 
 A store file is matched to its GigaMIDI md5 through the exact note hash (tokens + programs, `note_hashes` of
-prepare_discover.py) cached in data/gigamidi/gigamidi_hashes.npz, so it works for any store cut from GigaMIDI (the
+prepare_discover.py) cached in data/datasets/gigamidi/gigamidi_hashes.npz, so it works for any store cut from GigaMIDI (the
 full splits, gigamidi_clean_*, the split_store.py parts). --index-split takes a full GigaMIDI split store whose notes
 are not local (only offsets.npy, e.g. gigamidi_train for the cloud run): file i = the i-th row of that split in the
-hash index, the order giga_index hashed the store in. MidiCaps (data/midicaps/train.json) is keyed by the Lakh
-md5 = the GigaMIDI file name; XMIDI files (data/xmidi/XMIDI.zip) are matched by the md5 of their bytes; the GigaMIDI
-metadata (data/gigamidi/gigamidi_meta.parquet from gigamidi_meta.py) by md5.
+hash index, the order giga_index hashed the store in. MidiCaps (data/datasets/midicaps/train.json) is keyed by the Lakh
+md5 = the GigaMIDI file name; XMIDI files (data/datasets/xmidi/XMIDI.zip) are matched by the md5 of their bytes; the GigaMIDI
+metadata (data/datasets/gigamidi/gigamidi_meta.parquet from gigamidi_meta.py) by md5.
 
 Writes data/labels/<store name>.jsonl, one line per labeled file:
     {"file": index in the store, "md5": ..., "midicaps": {caption, genre, mood, key, time_signature, tempo,
@@ -33,6 +33,8 @@ from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'datasets'))
 from prepare_discover import note_hashes  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from musicar.data.paths import label_file  # noqa: E402
 
 MIDICAPS_FIELDS = ('caption', 'genre', 'mood', 'key', 'time_signature', 'tempo', 'tempo_word', 'duration_word',
                    'chord_summary', 'instrument_summary', 'test_set')
@@ -41,10 +43,10 @@ MIDICAPS_FIELDS = ('caption', 'genre', 'mood', 'key', 'time_signature', 'tempo',
 def parse_args():
     p = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p.add_argument('--stores', required=True, help='comma-separated store directories')
-    p.add_argument('--hashes', default='data/gigamidi/gigamidi_hashes.npz')
-    p.add_argument('--midicaps', default='data/midicaps/train.json')
-    p.add_argument('--xmidi', default='data/xmidi/XMIDI.zip')
-    p.add_argument('--meta', default='data/gigamidi/gigamidi_meta.parquet', help="GigaMIDI v2 metadata; '' = without")
+    p.add_argument('--hashes', default='data/datasets/gigamidi/gigamidi_hashes.npz')
+    p.add_argument('--midicaps', default='data/datasets/midicaps/train.json')
+    p.add_argument('--xmidi', default='data/datasets/xmidi/XMIDI.zip')
+    p.add_argument('--meta', default='data/datasets/gigamidi/gigamidi_meta.parquet', help="GigaMIDI v2 metadata; '' = without")
     p.add_argument('--out-dir', default='data/labels')
     p.add_argument('--index-split', default='', choices=['', 'train', 'validation', 'test'],
                    help='the stores are this full GigaMIDI split: md5 by file order from --hashes, no notes read')
@@ -111,7 +113,7 @@ def main():
             assert len(offsets) - 1 == len(split_md5), f'{store}: {len(offsets) - 1} files, index has {len(split_md5)}'
         counts = dict(files=len(offsets) - 1, md5=0, midicaps=0, xmidi=0, both=0, gigamidi=0, gigamidi_styles=0,
                       labeled_notes=0)
-        with open(out_dir / f'{store.name}.jsonl', 'w', encoding='utf-8') as f:
+        with open(label_file(store.name, '.jsonl', out_dir, write=True), 'w', encoding='utf-8') as f:
             for i, (a, b) in enumerate(tqdm(zip(offsets[:-1], offsets[1:]), total=counts['files'], desc=store.name)):
                 md5 = split_md5[i] if split_md5 is not None else md5_of.get(note_hashes(tokens[a:b], programs[a:b])[0])
                 if md5 is None:

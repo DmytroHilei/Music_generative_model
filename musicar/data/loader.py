@@ -16,6 +16,8 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset, Subset
 from tqdm import tqdm
 
+from musicar.data.paths import label_file
+
 
 BOS_PITCH, EOS_PITCH = 128, 129       # special "notes" when special_tokens=True (pitch vocab 130)
 DRUM_PROGRAM = 128                    # programs.u8 value of drum notes (GM programs are 0-127)
@@ -277,7 +279,7 @@ class NoteWindowDataset(Dataset):
                      caption_dropout (training): share of windows whose caption is ''. caption_mode (validation):
                      'true' = the file's own caption, 'shuffled' = another file's, 'none' = '' (for val/text_gain);
                      validation captions are fixed per file. caption_uk: share of Ukrainian captions. caption_free:
-                     share of the files' free-text captions (data/captions/<store>.free.jsonl) where a file has one.
+                     share of the files' free-text captions (data/captions/<split>/<store>.free.jsonl) where a file has one.
                      A store source may end in '#labeled' / '#unlabeled':
                      only its files with / without MidiCaps or XMIDI labels (tier 1 vs the rest)
         section_len: section captions (MusicConfig.section_len, needs captions): the virtual sequence of a file is cut
@@ -402,7 +404,7 @@ class NoteWindowDataset(Dataset):
             assert table_mode in ('true', 'none', 'shuffled'), table_mode
             self.tables = []
             for store in self.store_dirs:
-                z = np.load(Path(tables) / f'{store.name}.tables.npz')
+                z = np.load(label_file(store.name, '.tables.npz', tables))
                 parts = [np.asarray(z[n], dtype=np.float32) for n in self.table_names]
                 assert all(p.ndim == 2 and len(p) == len(parts[0]) for p in parts), f'{store.name}: table shapes'
                 widths = [p.shape[1] for p in parts]
@@ -572,11 +574,11 @@ class NoteWindowDataset(Dataset):
     # ------------------------------------------------------------------ storage
 
     def _store_styles(self, store, n_files):
-        """Per-file style names of a prebuilt store: 'genre' of the <split> rows of data/aria/<name>.csv."""
+        """Per-file style names of a prebuilt store: 'genre' of the <split> rows of data/datasets/aria/<name>.csv."""
         if self.style_ids is None:
             return None
         name = store.name[:-len(f"_{self.split}")]
-        meta_csv = Path("data/aria") / f"{name}.csv"
+        meta_csv = Path("data/datasets/aria") / f"{name}.csv"
         if not meta_csv.exists():
             return [DEFAULT_STORE_STYLE] * n_files
         import pandas as pd  # training-side only: generation runs without pandas

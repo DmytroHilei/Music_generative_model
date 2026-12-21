@@ -1,22 +1,39 @@
 # data/
 
-Datasets, token stores and their metadata. The scripts that build them live in `data_prep/`. Only the files marked
-*tracked* are in git; everything else is downloaded or generated (paths below are relative to the repo root, where all
-scripts run).
+Datasets, token stores and the tables built from them. Scripts that build them: `data_prep/`. Every path below is
+relative to the repo root, where all scripts run. Tracked in git: this README, `inventory.csv`, `combined.csv`,
+`styles.json`, one `SOURCE.md` per dataset folder and MAESTRO's metadata; everything else is downloaded or built.
 
-| Path | Contents | Made by |
-|---|---|---|
-| `combined.csv` (tracked) | MAESTRO + GiantMIDI-Piano file list (`split`, `midi_filename`); GiantMIDI split by composer | `data_prep/datasets/prepare_giantmidi.py --combine` |
-| `styles.json` (tracked) | Style vocabulary (index = id, 0 = none). Tied to trained checkpoints: only append, never reorder | by hand |
-| `maestro-v3.0.0/` | MAESTRO v3 MIDI (year folders); `maestro-v3.0.0.csv/.json`, `LICENSE`, `README` tracked | `data_prep/datasets/download_maestro.py` |
-| `giantmidi/` | GiantMIDI-Piano MIDI + `giantmidi.csv` | `data_prep/datasets/prepare_giantmidi.py` |
-| `aria/` | Aria-MIDI metadata per store (`<name>.csv`: file_id, segment, split, genre, ...) | `data_prep/datasets/prepare_aria.py`, `subset_aria.py` |
-| `gigamidi/` | GigaMIDI file list, note hashes and dedupe stats; v2 metadata `Final-Metadata-Extended-GigaMIDI-Dataset-updated.csv` (1.25 GB, CC BY-NC 4.0) and its label columns `gigamidi_meta.parquet` (md5, artist, title, style tokens, Spotify / MusicBrainz ids) | `data_prep/datasets/prepare_gigamidi.py`, `dedupe_val.py`; CSV from Hugging Face `Metacreation/GigaMIDI`, `data_prep/labels/gigamidi_meta.py` |
-| `discover/` | Discover MIDI file list and progress | `data_prep/datasets/prepare_discover.py` |
-| `midicaps/` | MidiCaps: `train.json` (168k captions + features, keyed by Lakh md5 = GigaMIDI file name), the Lakh MIDI tarball was deleted 2026-10-15 (all but 31 files are GigaMIDI files). CC-BY-SA 4.0 | download from Hugging Face `amaai-lab/MidiCaps` |
-| `xmidi/` | XMIDI: `XMIDI.zip` (108k `XMIDI_<emotion>_<genre>_<id>.midi`, not unpacked). No license stated: research use, don't redistribute | Google Drive link in `github.com/xmusic-project/XMIDI_Dataset` |
-| `pdmx/` | PDMX v9 (254k MuseScore scores): `mid.tar.gz` (score MIDI, not unpacked), `PDMX.csv` (genre, tags, title / composer, ratings, dedup and license subsets). CC BY 4.0 | Zenodo record 15571083 |
-| `piast/` | PIAST piano MIDI (transcribed recordings) + tags / captions: `piast_at/` (expert annotations), `piast_yt/`. CC BY-NC 4.0 | Hugging Face `Hayeonbang/PIAST` |
-| `labels/` | Per store: `<store>.jsonl`, one line per file with a MidiCaps caption / XMIDI labels / GigaMIDI v2 metadata (`file` = index in the store, `md5`), for Aria stores the genre / composer; `<store>.features.npz`, per-file features of every file (key, tempo, density, register, dynamics, instruments) | `data_prep/labels/build_labels.py`, `aria_labels.py`, `song_features.py` |
-| `cache/` | Token stores `<name>_<split>[_<hash>]/` (`tokens.u16`, `programs.u8`, `offsets.npy`, `meta.json`) | `musicar/data/loader.py` (CSVs), the `data_prep/prepare_*` scripts (stores) |
-| `hf_upload/` | Symlink staging folder + manifest for uploading stores to the Hugging Face Hub | `cloud/sync/data.py` |
+```
+data/
+  README.md, inventory.csv     this file; one row per dataset: source, license, what is here, where the full copy is,
+                               which models saw it in training and evaluation
+  combined.csv                 MAESTRO + GiantMIDI file list with splits (the first piano runs)
+  styles.json                  style vocabulary of the style-conditioned checkpoints: only append, never reorder
+  datasets/<name>/             one folder per dataset, as downloaded, with its SOURCE.md and license files; the folder
+                               exists (SOURCE.md) even when the data is elsewhere
+  cache/<store>/               token stores (tokens.u16, programs.u8, offsets.npy, meta.json); the store name ends in
+                               _train / _validation / _test
+  labels/source/               <store>.jsonl: labels that came with a dataset (MidiCaps captions + fields, XMIDI emotion /
+                               genre, GigaMIDI v2 metadata, Aria genre / composer), one row per store file
+  labels/computed/             computed from the notes: <store>.features.npz (key, tempo, density, register, dynamics,
+                               instruments), .emb.npz (pooled model vectors), .retrieval.npz (caption index cache),
+                               .tables.npz (per-file attribute tables)
+  labels/pseudo/               predicted by a model: <store>.pseudo.npz / .json (genre, mood with confidences)
+  captions/train/, validation/, test/
+                               caption text per store, by the store's split: <store>.uk.jsonl (Ukrainian translations of
+                               MidiCaps), .uk.fixed.jsonl (after the rule fixes), .free.jsonl (free-text captions)
+  captions/bank/               caption-bank outputs (templates_en.json, uk_labels.json)
+```
+
+What a model reads: its config names token stores (`csv_path = 'store:data/cache/<name>'`); the training split is the
+`_train` store, evaluation the `_validation` ones; the caption of a file comes from `labels/` + `captions/` of the same
+store (`musicar/text/captions.py`). `inventory.csv` says per dataset which released model saw it where.
+
+Paths in code go through `musicar/data/paths.py`, which also reads the flat layout (every table directly in `labels/`
+or `captions/`) that the Hub data repo and rented instances use. `tools/data/relayout_data.py` moved a checkout from
+the flat layout (2026-12-21).
+
+Not in `data/`: the app engine's tokens and admin key (`~/.local/share/musicar/serve/`), the Ukrainian spell-check
+dictionary of the caption fixer (`data_prep/labels/resources/`), the Hub upload staging (a temporary folder; its
+manifest goes to `logs/hf_upload_manifest.json`).

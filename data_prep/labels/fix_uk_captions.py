@@ -10,9 +10,9 @@ replacements for systematic errors (Russianisms, calques, garbled 'cinematic', '
 transliterated keys); a masculine adjective (or two, joined by і / та / ,) right before a feminine noun -> feminine,
 before фортепіано / піаніно -> neuter. A caption is dropped when it still has a word with Latin and Cyrillic letters,
 a blocklisted fragment (garbled words, chord names in Cyrillic), or 2+ words that neither the uk_UA Hunspell
-dictionary (data/dicts/uk_UA.aff / .dic from github.com/LibreOffice/dictionaries, uk_UA/; read with spylls) nor
+dictionary (data_prep/labels/resources/uk_UA.aff / .dic from github.com/LibreOffice/dictionaries, uk_UA/; read with spylls) nor
 the allowlist of music jargon knows.
-Writes data/captions/<store>.uk.fixed.jsonl (file, uk) and prints the counts.
+Writes data/captions/<split>/<store>.uk.fixed.jsonl (file, uk) and prints the counts.
 """
 
 import argparse
@@ -123,7 +123,7 @@ def problems(text, known):
 def main():
     p = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p.add_argument('--dir', default='data/captions')
-    p.add_argument('--dict', default='data/dicts/uk_UA')
+    p.add_argument('--dict', default='data_prep/labels/resources/uk_UA')
     p.add_argument('--samples', type=int, default=0, help='print this many before / after pairs (changed captions)')
     p.add_argument('--seed', type=int, default=0)
     args = p.parse_args()
@@ -139,7 +139,7 @@ def main():
         return cache[w]
 
     changed, dropped = [], []
-    for src in sorted(Path(args.dir).glob('*.uk.jsonl')):
+    for src in sorted(Path(args.dir).rglob('*.uk.jsonl')):  # captions/<split>/ or flat
         rows = [json.loads(line) for line in src.read_text().splitlines()]
         out, counts = [], {'kept': 0, 'changed': 0, 'dropped': 0}
         rule_counts = {}

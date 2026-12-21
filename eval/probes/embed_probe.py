@@ -25,6 +25,7 @@ import torch
 import torch.nn.functional as F
 from tqdm import tqdm
 
+from musicar.data.paths import label_file
 from musicar.model.checkpoint import load_model
 from musicar.jobstatus import JobStatus
 from musicar.generation.sampling import prompt_inputs
@@ -50,7 +51,7 @@ def parse_args():
 
 
 def labeled_files(labels_dir, store, max_files):
-    rows = [json.loads(line) for line in open(Path(labels_dir) / f'{Path(store).name}.jsonl', encoding='utf-8')]
+    rows = [json.loads(line) for line in open(label_file(Path(store).name, '.jsonl', labels_dir), encoding='utf-8')]
     return rows[:max_files] if max_files else rows
 
 

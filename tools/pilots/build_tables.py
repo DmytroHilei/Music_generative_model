@@ -26,6 +26,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from musicar.data.features import PROFILES  # noqa: E402
+from musicar.data.paths import label_file  # noqa: E402
 
 TIME_RESOLUTION = 0.02
 
@@ -71,7 +72,7 @@ def main():
     n = len(np.load(store / 'offsets.npy')) - 1
 
     genre_of, named = {}, {}  # Aria metadata genre; genre text of the other label sources
-    rows = lab / f'{name}.jsonl'
+    rows = label_file(name, '.jsonl', lab)
     if not rows.exists():  # e.g. gigamidi_clean_validation: no label table -> genre unknown for every file
         print(f'no {rows}: genre unknown for all {n} files, key from the notes')
     for line in rows.read_text().splitlines() if rows.exists() else []:
@@ -112,7 +113,7 @@ def main():
     info = {'genre': classes, 'key_tau': a.tau, 'n_files': n,
             'genre_known': float((genre.sum(1) > 0).mean()), 'key_known': float((best >= 0).mean()),
             'key_max_prob_mean': float(key.max(1)[best >= 0].mean())}
-    feats = lab / f'{name}.features.npz'
+    feats = label_file(name, '.features.npz', lab)
     if feats.exists():  # the same estimate as the feature table's key, up to the duration unit
         k = np.load(feats)['key']
         info['key_argmax_equals_features'] = float((k == best)[k >= 0].mean())

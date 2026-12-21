@@ -200,7 +200,7 @@ def main(argv=None):
     ap.add_argument('--aria-tier', default='full', choices=['full', *TIERS])
     ap.add_argument('--tag', default=None, help="output suffix (default '' for full, else aria-<tier>)")
     ap.add_argument('--census-dir', default='census')
-    ap.add_argument('--input', action='append', help='input override, e.g. aria.csv=data/aria/aria.csv, '
+    ap.add_argument('--input', action='append', help='input override, e.g. aria.csv=data/datasets/aria/aria.csv, '
                                                      'gigamidi.failed_csv=..., aria.tiers=...')
     ap.add_argument('--licence', action='append', help='licence tag override, e.g. pdmx=pd/cc0')
     ap.add_argument('--rebuild', default='', help='comma-separated sources whose cached table to rebuild')

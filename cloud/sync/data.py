@@ -12,15 +12,17 @@ The repo holds data/cache/<store>/... for the stores in cloud/sync/hub.py, their
 captions/ from --labels-dir / --captions-dir; on the instance data/labels and data/captions link to them) plus
 manifest.json (size + sha256 per file). A store that is no longer on the laptop keeps its entries from the manifest
 already on the Hub, so the tables can be re-uploaded without the 41 GB of notes.
-The upload goes through a staging folder of symlinks (data/hf_upload), so nothing is copied. One commit per store;
+The upload goes through a temporary staging folder of symlinks, so nothing is copied. One commit per store;
 a re-run skips stores already on the Hub with the right file sizes, and the Xet backend deduplicates chunks it
 already has, so an interrupted 17 GB file doesn't start from zero. manifest.json goes last.
 """
 
 import argparse
+import atexit
 import json
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -60,8 +62,12 @@ def upload(args):
     total = sum(e['size'] for e in manifest.values())
     print(f'{len(manifest)} files, {total / 1e9:.1f} GB -> {repo} (private dataset)', flush=True)
 
-    staging = Path(args.staging)
-    staging.mkdir(parents=True, exist_ok=True)
+    if args.staging:  # a kept folder (resumes reuse its links); default: a temporary one, removed at exit
+        staging = Path(args.staging)
+        staging.mkdir(parents=True, exist_ok=True)
+    else:
+        staging = Path(tempfile.mkdtemp(prefix='musicar_hf_upload_'))
+        atexit.register(shutil.rmtree, staging, True)
     for rel in manifest:
         if rel in kept:
             continue
@@ -73,6 +79,8 @@ def upload(args):
         link.unlink(missing_ok=True)
         link.symlink_to(target)
     (staging / hub.MANIFEST).write_text(json.dumps(manifest, indent=1))
+    (hub.ROOT / 'logs').mkdir(exist_ok=True)  # for the dashboard (tools/status.py hf_upload_row)
+    (hub.ROOT / 'logs' / 'hf_upload_manifest.json').write_text(json.dumps(manifest, indent=1))
 
     hf.create_repo(repo, repo_type='dataset', private=True, exist_ok=True)
 
@@ -172,7 +180,7 @@ def main():
     p.add_argument('--stores', default=','.join(hub.STORES))
     p.add_argument('--labels-dir', default=str(hub.ROOT / 'data' / 'labels'), help='upload: label tables')
     p.add_argument('--captions-dir', default=str(hub.ROOT / 'data' / 'captions'), help='upload: Ukrainian caption tables')
-    p.add_argument('--staging', default=str(hub.ROOT / 'data' / 'hf_upload'))
+    p.add_argument('--staging', default=None, help='upload: folder for the links (default: a temporary one)')
     p.add_argument('--workers', type=int, default=8)
     p.add_argument('--quick', action='store_true', help='verify: sizes only, no sha256')
     p.add_argument('--merge', action='store_true', help='upload: only the --stores given (all local) and their own '

@@ -2,7 +2,7 @@
 Download and extract the MAESTRO piano MIDI dataset (Hawthorne et al. 2019) into data/<version>/
 (year folders + maestro-<version>.csv/.json; the CSV's midi_filename is relative to that folder).
 
-    python data_prep/datasets/download_maestro.py --midi-only            # -> data/maestro-v3.0.0/
+    python data_prep/datasets/download_maestro.py --midi-only            # -> data/datasets/maestro-v3.0.0/
 """
 
 import argparse
@@ -63,7 +63,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output-dir",
         type=str,
-        default="data",
+        default="data/datasets",
         help="Root directory where the dataset folder will be created",
     )
     parser.add_argument(

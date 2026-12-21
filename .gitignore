@@ -10,10 +10,18 @@ wandb_logs/
 # weights: only checkpoints/README.md is tracked
 checkpoints*/*
 !checkpoints/README.md
+# data/ (data/README.md): tracked are the README, the inventory, the lists at its root, one SOURCE.md per dataset folder
+# and MAESTRO's metadata; everything else is downloaded or built
 data/*/
-# tracked inside data/: MAESTRO's metadata (not its MIDI folders)
-!data/maestro-v3.0.0/
-data/maestro-v3.0.0/*/
+!data/datasets/
+data/datasets/*/*
+!data/datasets/*/SOURCE.md
+!data/datasets/maestro-v3.0.0/LICENSE
+!data/datasets/maestro-v3.0.0/README
+!data/datasets/maestro-v3.0.0/maestro-v3.0.0.csv
+!data/datasets/maestro-v3.0.0/maestro-v3.0.0.json
+# downloaded resources of the label scripts (the Ukrainian spell-check dictionary)
+data_prep/labels/resources/
 data/*.zip
 giant_midis/
 *.mid

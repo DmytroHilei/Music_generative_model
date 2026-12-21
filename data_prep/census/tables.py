@@ -5,9 +5,9 @@ input is newer than the cache (or with --rebuild), so adding a later source neve
 
 Row order (the row order of the manifest; first-copy-wins inside a source uses split first (train, validation, test),
 then this order, see global_index.py):
-    gigamidi  rows of data/gigamidi/gigamidi.csv (validation, test, train: the processing order), then the rows of
+    gigamidi  rows of data/datasets/gigamidi/gigamidi.csv (validation, test, train: the processing order), then the rows of
               gigamidi_failed.csv (parse failures and oversized members)
-    discover  rows of data/discover/discover.csv (archive order; kept, dup_* and failed rows)
+    discover  rows of data/datasets/discover/discover.csv (archive order; kept, dup_* and failed rows)
     generic   (aria and sources 4-8) rows of the census csv: file_id[, segment], split, status (kept | failed), n_notes,
               md5, any further columns (kept as manifest extras). Without a status column every row is a kept file.
 In every csv the kept / stored rows of a split are in store order, so the k-th stored row of split s is file k of the
@@ -56,9 +56,9 @@ def kv_list(items):
 
 def default_inputs(src, census_dir):
     if src == 'gigamidi':
-        return dict(kind='gigamidi', csv='data/gigamidi/gigamidi.csv', failed_csv='data/gigamidi/gigamidi_failed.csv')
+        return dict(kind='gigamidi', csv='data/datasets/gigamidi/gigamidi.csv', failed_csv='data/datasets/gigamidi/gigamidi_failed.csv')
     if src == 'discover':
-        return dict(kind='discover', csv='data/discover/discover.csv')
+        return dict(kind='discover', csv='data/datasets/discover/discover.csv')
     d = dict(kind='generic', csv=f'data/{src}/{src}.csv')
     if src == 'aria':
         d['tiers'] = str(Path(census_dir) / 'aria_tiers.csv')

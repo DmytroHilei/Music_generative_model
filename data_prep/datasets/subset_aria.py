@@ -3,7 +3,7 @@ Cuts a genre subset out of the tokenized Aria store (the source archive isn't ne
 
     python data_prep/datasets/subset_aria.py --genres pop,rock --name aria_poprock
 
--> data/cache/<name>_{train,validation} (tokens.u16, offsets.npy, meta.json) and data/aria/<name>.csv (the matching
+-> data/cache/<name>_{train,validation} (tokens.u16, offsets.npy, meta.json) and data/datasets/aria/<name>.csv (the matching
 rows of aria.csv, same order as the store, so style labels line up).
 """
 
@@ -21,7 +21,7 @@ ap.add_argument('--source', default='aria')
 args = ap.parse_args()
 genres = set(args.genres.split(','))
 
-meta = pd.read_csv(f'data/aria/{args.source}.csv', dtype=str, keep_default_na=False)
+meta = pd.read_csv(f'data/datasets/aria/{args.source}.csv', dtype=str, keep_default_na=False)
 out_rows = []
 for split in ('train', 'validation'):
     src = Path(f'data/cache/{args.source}_{split}')
@@ -42,5 +42,5 @@ for split in ('train', 'validation'):
     (dst / 'meta.json').write_text(json.dumps(dict(n_files=len(keep), n_notes=new_offsets[-1], n_empty_or_failed=0)))
     out_rows.append(rows.loc[keep])
     print(f'{split}: {len(keep):,} files, {new_offsets[-1]:,} notes -> {dst}')
-pd.concat(out_rows).to_csv(f'data/aria/{args.name}.csv', index=False)
-print(f'metadata: data/aria/{args.name}.csv')
+pd.concat(out_rows).to_csv(f'data/datasets/aria/{args.name}.csv', index=False)
+print(f'metadata: data/datasets/aria/{args.name}.csv')
