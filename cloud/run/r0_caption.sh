@@ -45,6 +45,9 @@ R=${LORA_RANK:-16}
 F1=checkpoints/f1/model_bf16.pt
 INIT=checkpoints/f1_clamp3/model_bf16.pt
 TABLES="--tables=data/labels --table_names=genre,key"
+# the block-2048 eval reads config/f1/f1.py alone (section splices on), and the tables loader refuses splices; the
+# eval set does not use them, so they go off for the eval only
+TAB_EVAL="$TABLES --section_splice_frac=0"
 step() { echo "=== [r0 $(date +%T)] $*" | tee -a $OUT/steps.log; }
 ended() { echo "    exit $1 $(date +%T)" | tee -a $OUT/steps.log; }
 upload() { snap; $PY cloud/sync/ckpt.py results --run $RUN --post-run-dir $OUT >> $OUT/upload.log 2>&1; }
@@ -155,11 +158,11 @@ spec() {  # arm -> LAYERS EXTRA EVAL_EXTRA
         c2)  echo "c2 is not written yet (waits for the slot-distance probe)"; return 1 ;;
         c3a) LAYERS=6 ;;
         c3b) EXTRA+=" --text_prefix_layers=4" ;;
-        c4)  EXTRA+=" $TABLES"; EVAL_EXTRA="$TABLES" ;;
+        c4)  EXTRA+=" $TABLES"; EVAL_EXTRA="$TAB_EVAL" ;;
         c5)  EXTRA+=" --text_prefix=32" ;;
         c6)  echo "c6 can't run: train.py refuses hypotheses with trained encoder layers (deferred encoding)"; return 1 ;;
         cw)  EXTRA+=" ${WIN_EXTRA:?cw needs WIN_EXTRA}"; LAYERS=${WIN_LAYERS:-2}
-             [[ $WIN_EXTRA == *--tables=* ]] && EVAL_EXTRA="$TABLES" ;;
+             [[ $WIN_EXTRA == *--tables=* ]] && EVAL_EXTRA="$TAB_EVAL" ;;
         *)   echo "unknown arm $1"; return 1 ;;
     esac
     return 0
