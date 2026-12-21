@@ -1,0 +1,6 @@
+# env_text2midi (see README.md "Setup"): the versions Text2midi's REMI tokenizer pickle and model code need.
+# torch comes from the main .venv through a .pth file.
+transformers==4.47.*
+sentencepiece
+miditok==3.0.3
+symusic==0.5.5

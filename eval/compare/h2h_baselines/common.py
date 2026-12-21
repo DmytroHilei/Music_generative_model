@@ -1,7 +1,7 @@
 """
 Shared parts of the head-to-head adapters for other labs' models (eval/compare/head2head.py: each system writes
 results/head2head/<task>/<system>/<prompt id>_<k>.mid, then `head2head.py score` reads every folder the same way).
-The weights and the authors' code are in checkpoints/baselines/<model>/ (README there).
+The weights and the authors' code are in checkpoints/baselines/<model>/ (setup: README.md in this folder).
 
 A continuation file is the prompt MIDI as exported (its notes untouched) plus the model's new notes only: the
 models re-encode the prompt in their own token grids, so their full outputs would move the prompt notes.

@@ -1,6 +1,6 @@
 """
 Continuations of Alex's reference seeds (asigalov61/Giant-Music-Transformer, folder Seeds: 6 solo piano + 6
-multi-instrument MIDIs) for listening and seam numbers. Task and background: alex_seeds_CLAUDE.md.
+multi-instrument MIDIs) for listening and seam numbers. Task and background: tools/alex_seeds/TASK.md.
 
 Steps (each skips files that already exist, so a re-run continues):
     roundtrip  every seed tokenized as musicar-L reads it (tokenize_tracks, 20 ms grid, 32 velocity bins, durations

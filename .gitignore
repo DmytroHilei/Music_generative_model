@@ -7,7 +7,9 @@ build/
 venv/
 wandb/
 wandb_logs/
-checkpoints*/
+# weights: only checkpoints/README.md is tracked
+checkpoints*/*
+!checkpoints/README.md
 data/*/
 # tracked inside data/: MAESTRO's metadata (not its MIDI folders)
 !data/maestro-v3.0.0/
@@ -30,7 +32,7 @@ cloud/secrets.env
 cloud/.hash_cache.json
 .uv-cache/
 
-# private project notes (agents.md, architecture.md, optimizations.md): local only; the schedule is tracked
+# private project notes (context/README.md): local only
 context/*
 results/
 
