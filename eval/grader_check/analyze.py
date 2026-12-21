@@ -4,8 +4,10 @@ avoid easy-to-game note statistics?
 
     <grader venv>/bin/python eval/grader_check/analyze.py --run <run dir>
 
-Reads <run>/manifest.csv + scores.csv, writes <run>/summary.md. Gate per grader (decided 2026-12-21): Spearman with
-the tier order > 0.6, corrupted-vs-original pair accuracy > 90%, rank agreement across soundfonts > 0.7.
+Reads <run>/manifest.csv + scores.csv (+ tj_scores.csv when present), writes <run>/summary.md. Gate per grader
+(decided 2026-12-21): Spearman with the tier order A > B > C > D > F above 0.6, original-over-corrupted (E) pair
+accuracy above 90%, rank agreement across soundfonts above 0.7. E is judged only by its pairs (mild corruptions of A
+clips need not fall below D), P (same caption as a C_caption clip, worse settings) only by its pairs.
 """
 
 import argparse
@@ -16,8 +18,9 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import spearmanr
 
-LEVEL = {'A': 5, 'B': 4, 'C': 3, 'D': 2, 'E': 1, 'F': 0}  # expected order A > B > C > D > E > F
-GRADERS = ('muq_MI', 'abx_CE', 'abx_CU', 'abx_PC', 'abx_PQ')
+LEVEL = {'A': 4, 'B': 3, 'C': 2, 'D': 1, 'F': 0}  # expected order A > B > C > D > F
+GRADERS = ['muq_MI', 'abx_CE', 'abx_CU', 'abx_PC', 'abx_PQ']
+TJ = ['tj', 'tj_clap']
 STATS = ('density', 'n_programs', 'drums', 'mean_velocity', 'pitch_range')
 MAIN_FONT = 'fluidr3'
 
@@ -40,12 +43,20 @@ def main():
     scores = defaultdict(dict)  # (id, font) -> grader -> value
     for r in csv.DictReader(open(run / 'scores.csv')):
         scores[(r['id'], r['soundfont'])] = {g: float(r[g]) for g in GRADERS}
+    if (run / 'tj_scores.csv').exists():
+        for r in csv.DictReader(open(run / 'tj_scores.csv')):
+            if (r['id'], r['soundfont']) in scores:
+                scores[(r['id'], r['soundfont'])].update(
+                    {g: float(r[g]) if r[g] else np.nan for g in TJ + ['tj_cap']})
+        GRADERS.extend(TJ)
     fonts = sorted({f for _, f in scores})
-    ids = [i for i in clips if (i, MAIN_FONT) in scores]
+    ids = [i for i in clips if (i, MAIN_FONT) in scores and all(g in scores[(i, MAIN_FONT)] for g in GRADERS)]
     tiers = sorted({clips[i]['tier'] for i in ids})
     group = {t: t[0] for t in tiers}
+    ordered = [i for i in ids if group[clips[i]['tier']] in LEVEL]
     out = [f'# Grader check: {run.name}', '', f'{len(ids)} clips x {len(fonts)} soundfonts ({", ".join(fonts)}); '
-           f'tables on {MAIN_FONT} unless noted. Expected order A > B > C > D > E > F.', '']
+           f'tables on {MAIN_FONT} unless noted. Expected order A > B > C > D > F; E and P judged by their pairs.',
+           '']
 
     def col(g, sel, font=MAIN_FONT):
         return [scores[(i, font)][g] for i in sel]
@@ -58,12 +69,14 @@ def main():
         out.append(f'| {t} | {len(sel)} | ' + ' | '.join(cells) + ' |')
 
     # gate metrics
-    lv = [LEVEL[group[clips[i]['tier']]] for i in ids]
-    pairs = [(i, clips[i]['pair_of']) for i in ids if clips[i]['pair_of'] and (clips[i]['pair_of'], MAIN_FONT) in scores]
+    lv = [LEVEL[group[clips[i]['tier']]] for i in ordered]
+    all_pairs = [(i, clips[i]['pair_of']) for i in ids
+                 if clips[i]['pair_of'] and (clips[i]['pair_of'], MAIN_FONT) in scores]
+    pairs = [(c, o) for c, o in all_pairs if clips[c]['tier'].startswith('E_')]
     out += ['', '## Gate', '', '| grader | Spearman vs order | pair acc (orig > corrupted) | soundfont agreement | '
             'pass |', '|---|---|---|---|---|']
     for g in GRADERS:
-        rho = spearmanr(col(g, ids), lv).statistic
+        rho = spearmanr(col(g, ordered), lv).statistic
         acc = np.mean([scores[(o, MAIN_FONT)][g] > scores[(c, MAIN_FONT)][g] for c, o in pairs]) if pairs else np.nan
         sf = spearmanr(col(g, ids, fonts[0]), col(g, ids, fonts[-1])).statistic if len(fonts) > 1 else np.nan
         ok = rho > 0.6 and acc > 0.9 and (np.isnan(sf) or sf > 0.7)
@@ -73,21 +86,31 @@ def main():
     groups = sorted({group[t] for t in tiers})
     out += ['', '## AUC: P(higher group scores above lower group)', '',
             '| pair | ' + ' | '.join(GRADERS) + ' |', '|---|' + '---|' * len(GRADERS)]
-    for a, b in [('A', 'B'), ('B', 'C'), ('C', 'D'), ('D', 'E'), ('E', 'F'), ('A', 'C'), ('A', 'F')]:
+    for a, b in [('A', 'B'), ('B', 'C'), ('C', 'D'), ('D', 'F'), ('A', 'C'), ('A', 'F')]:
         if a in groups and b in groups:
             ha = [i for i in ids if group[clips[i]['tier']] == a]
             hb = [i for i in ids if group[clips[i]['tier']] == b]
             out.append(f'| {a} > {b} | ' + ' | '.join(f'{auc(col(g, ha), col(g, hb)):.2f}' for g in GRADERS) + ' |')
 
-    # pair accuracy per corruption
-    kinds = sorted({clips[c]['tier'] for c, _ in pairs})
-    out += ['', '## Pair accuracy per corruption', '', '| corruption | n | ' + ' | '.join(GRADERS) + ' |',
-            '|---|---|' + '---|' * len(GRADERS)]
+    # pair accuracy per corruption / per worse setting (P: caption_v2 piece > same caption + seed, worse settings)
+    pg = GRADERS + (['tj_cap'] if 'tj' in GRADERS else [])
+    kinds = sorted({clips[c]['tier'] for c, _ in all_pairs})
+    out += ['', '## Pair accuracy: original > corrupted (E), caption_v2 > worse settings (P)', '',
+            '| pair tier | n | ' + ' | '.join(pg) + ' |', '|---|---|' + '---|' * len(pg)]
     for k in kinds:
-        kp = [(c, o) for c, o in pairs if clips[c]['tier'] == k]
-        out.append(f'| {k} | {len(kp)} | ' + ' | '.join(
-            f'{np.mean([scores[(o, MAIN_FONT)][g] > scores[(c, MAIN_FONT)][g] for c, o in kp]):.0%}'
-            for g in GRADERS) + ' |')
+        kp = [(c, o) for c, o in all_pairs if clips[c]['tier'] == k]
+        cells = []
+        for g in pg:
+            d = [scores[(o, MAIN_FONT)][g] - scores[(c, MAIN_FONT)][g] for c, o in kp]
+            d = [x for x in d if not np.isnan(x)]  # tj_cap exists for captioned clips only
+            cells.append(f'{np.mean(np.array(d) > 0):.0%}' if d else '–')
+        out.append(f'| {k} | {len(kp)} | ' + ' | '.join(cells) + ' |')
+    for k in kinds:  # mean score gap and its spread, to see whether a pick is a clear call or a coin flip
+        kp = [(c, o) for c, o in all_pairs if clips[c]['tier'] == k]
+        if k.startswith('P_'):
+            out.append(f'| {k} gap (mean, sd) | | ' + ' | '.join(
+                '{:+.2f} ({:.2f})'.format(*(lambda d: (np.mean(d), np.std(d)))(
+                    [scores[(o, MAIN_FONT)][g] - scores[(c, MAIN_FONT)][g] for c, o in kp])) for g in pg) + ' |')
 
     # bias: note statistics
     real = [i for i in ids if group[clips[i]['tier']] in 'AB']

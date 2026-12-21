@@ -9,7 +9,9 @@ MuseScore General).
 |---|---|---|
 | tiers A (Lakh clean_midi top artists, MAESTRO famous composers, PDMX rated >= 4.5), B (XMIDI), E (corrupted A), F (random) | `build_tiers.py` | `.venv-cuda` (CPU) |
 | tiers C (musicar-L-caption v2, caption_v2, held-out MidiCaps captions; Showcase_songs), D (musicar-S, T 1.25) | `gen_musicar.py` | `.venv-cuda` + `logs/gen_search/textpkgs` (GPU) |
+| tier P: the C_caption captions + seeds without the preset at T 1.0 / 1.3 (pairs: can a grader pick the better one?) | `gen_pairs.py` | `.venv-cuda` + textpkgs (GPU) |
 | scores per clip and soundfont | `score.py` | grader venv (GPU) |
+| TuneJury scores (CLAP + MERT head, empty prompt / caption prompt; Apache CLAP-only head) | `score_tunejury.py` | grader venv + `laion_clap`, `torchlibrosa`, `pillow`, ... (GPU) |
 | tier means, gate, AUCs, pair accuracy, bias, agreement | `analyze.py` | grader venv |
 
 `run_gpu.sh RUN GRADER_VENV` chains the GPU steps once the GPU is idle. Gate per grader: Spearman with the order
