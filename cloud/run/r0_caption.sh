@@ -24,8 +24,10 @@
 #   c6    + hypothesis open_cf (counterfactual hinge on the first 128 notes): not runnable with trained encoder layers
 #         (train.py refuses hypotheses there); needs eager encoding in that path first
 #   cw    the winners: WIN_EXTRA (train.py options) and WIN_LAYERS (encoder layers trained, default 2)
+#   cwl   cw for ITERS_LONG iterations (default 3600, v2's caption phase)
+#   c0s2  c0 with another seed (data order): the arm-to-arm noise floor
 # env: ARMS, ITERS (1200), H2H_PROMPTS (200), MICRO, OUT (results/r0), RUN (r0), AUTO_STOP=1, LORA_RANK (16),
-# PRICE (USD per hour of the instance: the dashboard's cost line).
+# PRICE (USD per hour of the instance: the dashboard's cost line), ITERS_LONG (3600, arm cwl).
 # Dashboard (another SSH session; the run itself also writes it to $OUT/dashboard.txt every minute, and uploads it):
 #   bash cloud/run/r0_caption.sh status          # once
 #   bash cloud/run/r0_caption.sh watch [secs]    # refreshes every secs (default 30) until Ctrl-C
@@ -150,9 +152,10 @@ echo "$ARMS" > $OUT/arms
 ( while kill -0 $$ 2>/dev/null; do snap; sleep 60; done ) &
 
 spec() {  # arm -> LAYERS EXTRA EVAL_EXTRA
-    LAYERS=2; EXTRA="--aug_transpose=-5,5"; EVAL_EXTRA=""
+    LAYERS=2; EXTRA="--aug_transpose=-5,5"; EVAL_EXTRA=""; AI=$ITERS  # AI: this arm's iterations
     case $1 in
         c0)  ;;
+        c0s2) EXTRA+=" --seed=1338" ;;
         c1)  EXTRA+=" --slot_lora=$R --freeze_trunk=True --freeze_trunk_keep=transformer.text_prefix,transformer.section_prefix" ;;
         c1b) EXTRA+=" --slot_lora=$R" ;;
         c2)  echo "c2 is not written yet (waits for the slot-distance probe)"; return 1 ;;
@@ -163,6 +166,7 @@ spec() {  # arm -> LAYERS EXTRA EVAL_EXTRA
         c6)  echo "c6 can't run: train.py refuses hypotheses with trained encoder layers (deferred encoding)"; return 1 ;;
         cw)  EXTRA+=" ${WIN_EXTRA:?cw needs WIN_EXTRA}"; LAYERS=${WIN_LAYERS:-2}
              [[ $WIN_EXTRA == *--tables=* ]] && EVAL_EXTRA="$TAB_EVAL" ;;
+        cwl) spec cw || return 1; AI=${ITERS_LONG:-3600} ;;
         *)   echo "unknown arm $1"; return 1 ;;
     esac
     return 0
@@ -222,13 +226,13 @@ for a in $ARMS; do
     spec $a || { step "$a skipped"; mkdir -p $OUT/$a; mark $a skipped; continue; }
     D=checkpoints/r0_$a
     mkdir -p $OUT/$a
-    if [ ! -s $D/model_bf16.pt ] || ! grep -q "^step $((ITERS - 1)):" $OUT/$a/steps.txt 2>/dev/null; then
+    if [ ! -s $D/model_bf16.pt ] || ! grep -q "^step $((AI - 1)):" $OUT/$a/steps.txt 2>/dev/null; then
         rm -rf $D
         mark $a training
-        step "$a: encoder top $LAYERS, $ITERS it from $INIT, $EXTRA"
+        step "$a: encoder top $LAYERS, $AI it from $INIT, $EXTRA"
         # shellcheck disable=SC2086
         $PY train.py config/f1/f1.py config/f1/f1_cap.py config/f1/f1_enc.py --init_ckpt=$INIT --text_encoder=clamp3 \
-            --text_train_layers=$LAYERS --out_dir=$D --wandb_run_name=r0-$a --max_iters=$ITERS --lr_decay_iters=$ITERS \
+            --text_train_layers=$LAYERS --out_dir=$D --wandb_run_name=r0-$a --max_iters=$AI --lr_decay_iters=$AI \
             --batch_size=$MICRO --gradient_accumulation_steps=$((128 / MICRO)) --act_ckpt=0 \
             --eval_iters=$(( (400 + MICRO - 1) / MICRO )) $EXTRA > $OUT/$a/train.log 2>&1
         ended $?
