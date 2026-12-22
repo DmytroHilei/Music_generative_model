@@ -7,8 +7,9 @@ table and to the repeat weights.
     PYTHONPATH=. .venv/bin/python data_prep/labels/pseudo/genre_apply.py census --out <dir> [--sources gigamidi,...]
 
 Every file is read as genre_tune.py's predict reads it: the first --notes notes from the piece start (BOS in front),
-probability = softmax(logits / the checkpoint's temperature). torch.compile with length buckets by default: 48k notes/s
-on the laptop RTX 5060 vs 33k eager, same top-1 on 99.9% of the test files.
+probability = softmax(logits / the checkpoint's temperature). Default: torch.compile with length buckets + torchao float8
+(tensorwise, as in training; needs torchao): 94k notes/s on the laptop RTX 5060 vs 48k compiled bf16 and 33k eager,
+test accuracy 0.858 vs 0.856, same top-1 as the saved test predictions on 99.2% of the files.
 galaxy: the Galaxy files of galaxy_filter.npz's pool plus the captioned ones, MIDI from sources.zlib, Rust v0 tokens
 (multi-instrument, as galaxy_minhash.py).
 census: the census training files of the final lists (files.npz in_lists), store by store from the Hub export
@@ -42,9 +43,11 @@ BUCKET = 128   # compiled runs: lengths padded up to a multiple of this, the bat
 
 
 class Classifier:
-    def __init__(self, ck_path, batch, bf16=False, compile=False, mode=None):
+    def __init__(self, ck_path, batch, bf16=False, compile=False, mode=None, fp8=''):
         """bf16: the whole net in bfloat16 (the tuned blocks are float32 in the checkpoint recipe); compile:
-        torch.compile with padded shapes (lengths up to a multiple of BUCKET, full batches)."""
+        torch.compile with padded shapes (lengths up to a multiple of BUCKET, full batches); fp8: torchao float8
+        recipe for the trunk's Linears as in training (musicar.training.fp8, trunk padded to a multiple of 16), with
+        compile only."""
         import torch
         ck = torch.load(ck_path, map_location='cpu', weights_only=False)
         self.net = net_class()(ck['base'], len(ck['classes']), ck['freeze'], ck['last'])
@@ -53,6 +56,13 @@ class Classifier:
         self.net = self.net.cuda().eval()
         if bf16:
             self.net = self.net.to(torch.bfloat16)
+        from musicar.training.fp8 import convert_fp8, fp8_supported
+        if fp8 and not (compile and fp8_supported('cuda')):
+            print('fp8 off: needs compile and an sm_89+ GPU', flush=True)
+            fp8 = ''
+        if fp8:
+            convert_fp8(self.net.lm.transformer.h, fp8)
+            self.net.lm.pad_multiple = 16
         torch._dynamo.config.recompile_limit = 32          # one graph per length bucket (8 at 1024 notes)
         self.fwd = torch.compile(self.net, dynamic=False, mode=mode) if compile else self.net
         self.pad = compile
@@ -116,7 +126,7 @@ def mark_done(out, part):
 
 def check(args):
     """The test files of genre_tune.py's data.npz through this path; must equal tune8_14.test.npz."""
-    clf = Classifier(args.checkpoint, args.batch, compile=not args.eager)
+    clf = Classifier(args.checkpoint, args.batch, compile=not args.eager, fp8=args.fp8)
     z = np.load(args.data)
     ref = np.load(Path(args.checkpoint).with_suffix('.test.npz'))
     files = ref['files'][:args.check_n]
@@ -148,7 +158,7 @@ def galaxy(args):
     Nc = int(gz['n_census'])
     off, size = gz['off'], gz['size']
     src = f'{USB}/v1/galaxy_new/sources.zlib'
-    clf = Classifier(args.checkpoint, args.batch, compile=not args.eager)
+    clf = Classifier(args.checkpoint, args.batch, compile=not args.eager, fp8=args.fp8)
     w = Writer(out, 'galaxy', clf.classes)
     chunks = [sel[a:a + args.chunk] for a in range(0, len(sel), args.chunk)]
 
@@ -199,7 +209,7 @@ def census(args):
     assert int((f['source'] < len(SOURCES)).sum()) == Nc
     want_all = f['in_lists'][:Nc]
     done = done_parts(out)
-    clf = Classifier(args.checkpoint, args.batch, compile=not args.eager)
+    clf = Classifier(args.checkpoint, args.batch, compile=not args.eager, fp8=args.fp8)
     for source in (args.sources.split(',') if args.sources else SOURCES):
         mine = [s for s in stores if s.rsplit('_', 1)[0] == source and s.endswith('_train')]
         todo = [s for s in mine if f'census_{s}' not in done and want_all[cz['store'] == stores.index(s)].any()]
@@ -312,6 +322,7 @@ def main():
     ap.add_argument('--notes', type=int, default=1024)
     ap.add_argument('--batch', type=int, default=64)
     ap.add_argument('--eager', action='store_true', help='no torch.compile (compiled: +45%% on the RTX 5060)')
+    ap.add_argument('--fp8', default='tensorwise', help="torchao float8 recipe, '' = bf16 (tensorwise: 2x compiled bf16)")
     ap.add_argument('--chunk', type=int, default=4096)
     ap.add_argument('--limit', type=int, default=0, help='galaxy: only the first N files (a test; not marked done)')
     ap.add_argument('--check-n', type=int, default=2000)
