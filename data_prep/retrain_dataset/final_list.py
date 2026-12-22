@@ -20,6 +20,12 @@ left out of the md5 lists too, so no near-copy of an evaluation file is trained 
 --pitch-t T (default 0.8 when <galaxy dir>/galaxy_pitch6.npz exists, 0 = off): Galaxy files with a timing-blind
 (pitch-sequence) match >= T to an earlier Galaxy file are left out too (tempo-scaled copies, re-transcriptions).
 
+--pitch-full NPZ (census_pitch.py lsh: pitch matches over the whole census + the filtered Galaxy files, combined
+order): replaces the Galaxy-only pitch file. --pitch-scope galaxy (default) drops Galaxy files with a pitch match
+>= --pitch-t to ANY earlier file (census or Galaxy); all = census training files too. Held-out trees are built from
+the pitch links as well (training files in a tree with a held-out file at >= --heldout-t leave the lists).
+--galaxy-filter NPZ (galaxy_filter.py): Galaxy files outside its keep leave the lists (pinned files stay).
+
 --pin FILE (default <out-dir>/pinned_captioned.txt when it is there, 'none' = off; written by caption_pins.py): md5s
 of training files that stay in the lists whatever the rules say (the captioned files). So that no near-copy pair
 enters with them, the other side goes instead: in a MinHash tree at the rule's threshold the pinned files count
@@ -76,6 +82,9 @@ def main():
     ap.add_argument('--heldout-t', type=float, default=0.8)
     ap.add_argument('--galaxy-pitch', default=None, help='default: galaxy_pitch6.npz next to --galaxy-npz')
     ap.add_argument('--pitch-t', type=float, default=0.8)
+    ap.add_argument('--pitch-full', default=None, help='census_pitch.py pitch_full.npz (replaces --galaxy-pitch)')
+    ap.add_argument('--pitch-scope', choices=['galaxy', 'all'], default='galaxy')
+    ap.add_argument('--galaxy-filter', default=None, help='galaxy_filter.py galaxy_filter.npz')
     ap.add_argument('--pin', default=None, help="md5 list of files to keep whatever the rules say; default "
                                                 "<out-dir>/pinned_captioned.txt if present, 'none' = off")
     ap.add_argument('--pin-vs-heldout', choices=['pin', 'heldout'], default='pin',
@@ -146,11 +155,36 @@ def main():
             leak_free = ~tr_in
     if args.heldout_t == 0:
         leak_free = np.ones(len(src), bool)
+    pz = np.load(args.pitch_full) if args.pitch_full else None
+    if pz is not None:
+        bpf, preff = pz['best_est'], pz['best_ref']             # combined order, like best / ref
+        assert len(bpf) == len(src) and int(pz['n_census']) == Nc
+        rp = roots(preff, bpf, args.heldout_t or 0.8)
+        badp = np.zeros(len(rp), bool)
+        badp[rp[held]] = True
+        tr_in_p = train & badp[rp]
+        leak['pitch_heldout_trees'] = dict(
+            t=args.heldout_t or 0.8, files=int(tr_in_p.sum()), notes=int(notes[tr_in_p].sum()),
+            new_beyond_timing_trees=int((tr_in_p & leak_free).sum()),
+            new_notes_kept_under_rule=int(notes[tr_in_p & leak_free & keep[args.rule]].sum()),
+            by_source={names[s]: int(notes[tr_in_p & leak_free & keep[args.rule] & (src == s)].sum())
+                       for s in range(len(names))})
+        if args.heldout_t > 0:
+            leak_free = leak_free & ~tr_in_p
     summary['leak'] = leak
     summary['rule_for_lists'] = args.rule
     pitch_ok = np.ones(len(src), bool)
     gp = Path(args.galaxy_pitch or Path(args.galaxy_npz).with_name('galaxy_pitch6.npz'))
-    if args.pitch_t > 0 and gp.exists():
+    gal = src == len(SOURCES)
+    scope = gal if args.pitch_scope == 'galaxy' else np.ones(len(src), bool)
+    if args.pitch_t > 0 and pz is not None:
+        pitch_ok = ~(scope & (bpf >= args.pitch_t) & (preff >= 0))
+        tr = keep[args.rule] & train & leak_free
+        summary['pitch'] = dict(file=args.pitch_full, t=args.pitch_t, scope=args.pitch_scope,
+                                dropped_files=int((tr & ~pitch_ok).sum()), dropped_notes=int(notes[tr & ~pitch_ok].sum()),
+                                dropped_notes_by_source={names[s]: int(notes[tr & ~pitch_ok & (src == s)].sum())
+                                                         for s in range(len(names))})
+    elif args.pitch_t > 0 and gp.exists():
         pz = np.load(gp)
         bp, pref = pz['best_est'], pz['best_ref']              # best_ref: position among the Galaxy files
         assert len(bp) == Ng
@@ -160,6 +194,14 @@ def main():
                                 dropped_notes=int(notes[tr & ~pitch_ok].sum()))
     else:
         args.pitch_t = 0
+    if args.galaxy_filter:
+        gf = np.load(args.galaxy_filter)
+        assert np.array_equal(gf['md5'], md5[Nc:])
+        g_ok = np.concatenate([np.ones(Nc, bool), gf['keep']])
+        tr = keep[args.rule] & train & leak_free & pitch_ok
+        summary['galaxy_filter'] = dict(file=args.galaxy_filter, dropped_files=int((tr & ~g_ok).sum()),
+                                        dropped_notes=int(notes[tr & ~g_ok].sum()))
+        pitch_ok = pitch_ok & g_ok
     kp = keep[args.rule] & train & leak_free & pitch_ok
 
     pinned = np.zeros(len(src), bool)
@@ -176,7 +218,11 @@ def main():
         rk = np.empty(N, np.int64)
         rk[o] = np.arange(N) - np.maximum.accumulate(np.where(start, np.arange(N), 0))
         ok_p = pitch_ok.copy()
-        if args.pitch_t > 0:
+        if args.pitch_t > 0 and pz is not None:
+            hit = np.flatnonzero(pinned & scope & (bpf >= args.pitch_t) & (preff >= 0))
+            twin = preff[hit]
+            ok_p[twin[~pinned[twin]]] = False                  # the earlier file of the pitch pair goes instead
+        elif args.pitch_t > 0:
             hit = np.flatnonzero(pinned[Nc:] & (bp >= args.pitch_t))
             twin = pref[hit]
             ok_p[Nc + twin[~pinned[Nc + twin]]] = False        # the earlier file of the pitch pair goes instead
@@ -186,6 +232,10 @@ def main():
             has_pin = np.zeros(N, bool)
             has_pin[rh[pinned]] = True
             twins = held & has_pin[rh] if args.heldout_t > 0 else np.zeros(N, bool)
+            if pz is not None and args.heldout_t > 0:
+                pin_tree = np.zeros(N, bool)
+                pin_tree[rp[pinned]] = True
+                twins |= held & pin_tree[rp]
         else:
             kp_pin = (((rk < k) & ok_p) | pinned) & leak_free & train
             twins = np.zeros(N, bool)
@@ -206,7 +256,8 @@ def main():
         kp = kp_pin
     np.savez(out / 'files.npz', source=src, source_names=np.array(names), split=split, md5=md5, notes=notes,
              best_est=best, best_ref=ref, pinned=pinned, in_lists=kp, **{f'keep_{r}': v for r, v in keep.items()})
-    summary['lists'] = dict(rule=args.rule, heldout_t=args.heldout_t, pitch_t=args.pitch_t, files=int(kp.sum()), notes=int(notes[kp].sum()),
+    summary['lists'] = dict(rule=args.rule, heldout_t=args.heldout_t, pitch_t=args.pitch_t,
+                            pitch_full=args.pitch_full, pitch_scope=args.pitch_scope, galaxy_filter=args.galaxy_filter, files=int(kp.sum()), notes=int(notes[kp].sum()),
                             notes_by_source={names[s]: int(notes[kp & (src == s)].sum()) for s in range(len(names))})
     (out / 'summary.json').write_text(json.dumps(summary, indent=1))
     for s in range(len(names)):
