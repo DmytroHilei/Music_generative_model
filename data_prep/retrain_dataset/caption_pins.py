@@ -4,7 +4,8 @@ Pin list: the files of the caption sets as md5s of the final list, so that no la
     .venv/bin/python data_prep/retrain_dataset/caption_pins.py \
         --sets results/caption_pilot results/caption_census results/caption_census2 results/caption_census3 [--all]
 
-A row of a set's files.jsonl is pinned when it has a caption (its id is in the set's haiku.jsonl; --all: every row).
+A row of a set's files.jsonl is pinned when it has a caption (its id is in the set's haiku.jsonl or qwen.jsonl; --all:
+every row).
 Each row is resolved to its file in final_list's files.npz:
   census_row    the row of the census store of the same name -> that store's files.csv md5
   md5           as it is (Galaxy: the MIDI file's md5; GigaMIDI pilot rows)
@@ -49,7 +50,7 @@ def kept_by_loose(census, sources):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--sets', nargs='+', required=True, help='caption folders (files.jsonl + haiku.jsonl)')
+    ap.add_argument('--sets', nargs='+', required=True, help='caption folders (files.jsonl + haiku.jsonl / qwen.jsonl)')
     ap.add_argument('--all', action='store_true', help='pin every row of files.jsonl, captioned or not')
     ap.add_argument('--census-work', default='/media/dmytro-hilei/40B0-A677/musicar/data/datasets/census')
     ap.add_argument('--final-list', default='/media/dmytro-hilei/40B0-A677/musicar/data/datasets/v1/final_list')
@@ -63,7 +64,10 @@ def main():
     for d in map(Path, args.sets):
         done = None
         if not args.all:
-            done = {json.loads(line)['id'] for line in open(d / 'haiku.jsonl')} if (d / 'haiku.jsonl').exists() else set()
+            done = set()                               # captioned by Haiku or by the local Qwen
+            for name in ('haiku.jsonl', 'qwen.jsonl'):
+                if (d / name).exists():
+                    done |= {json.loads(line)['id'] for line in open(d / name) if line.strip()}
         n = 0
         for line in open(d / 'files.jsonl'):
             row = json.loads(line)
