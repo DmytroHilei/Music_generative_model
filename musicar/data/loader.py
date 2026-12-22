@@ -445,6 +445,7 @@ class NoteWindowDataset(Dataset):
             assert self.table_names and not self.csv_paths, 'tables: table_names and store sources only'
             assert not (self.pack_short or splice_frac), 'tables: one file per window (no pack_short, no splices)'
             assert table_mode in ('true', 'none', 'shuffled'), table_mode
+            assert not (aug_tempo and 'tempo' in self.table_names), 'the tempo table does not follow aug_tempo'
             self.tables = []
             for store in self.store_dirs:
                 z = np.load(label_file(store.name, '.tables.npz', tables))

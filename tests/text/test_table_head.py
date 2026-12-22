@@ -12,7 +12,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from helpers import run  # noqa: E402
-from musicar.text.table_head import (ARIA_GENRES, KEY_NAMES, CaptionTableHead, key_templates, noisy,  # noqa: E402
+from musicar.text.table_head import (ARIA_GENRES, KEY_NAMES, CaptionTableHead, describe, key_templates, noisy,  # noqa: E402
                                      parse_genres, parse_keys)
 
 
@@ -139,6 +139,28 @@ def test_generation_fills_tables_from_the_caption():
         tab, none = seen
         assert tab.shape == (1, n_genre + 24) and none is None
         assert not tab[0, :n_genre].any() and torch.isclose(tab[0, n_genre:].sum(), torch.tensor(1.0))
+
+
+def test_tempo_table():
+    """tempo_table: weights on the two nearest log-spaced centres, back to the tempo; captions fill it from their own words, the
+    other blocks stay the head's."""
+    from musicar.text.table_head import TEMPO_BINS, table_from_captions, table_tempo, tempo_table
+    bpm = np.array([40, 61.5, 96, 120, 200, 240, 0, np.nan, 300])
+    rows = tempo_table(bpm)
+    assert rows.shape == (9, TEMPO_BINS) and np.allclose(rows.sum(1), [1] * 6 + [0, 0, 1]) and ((rows > 0).sum(1) <= 2).all()
+    assert np.allclose([table_tempo(r) for r in rows[:6]], bpm[:6], rtol=5e-3) and table_tempo(rows[6]) is None
+    assert abs(table_tempo(rows[8]) - 240) < 1
+
+    class Encoder:
+        def encode(self, texts):
+            return torch.zeros(len(texts), 16)
+    head, names, widths = CaptionTableHead(dim=16, hidden=8), ['genre', 'key', 'tempo'], [len(ARIA_GENRES), 24, TEMPO_BINS]
+    caps = ['A jazz piece at 96 bpm.', 'Allegro for strings', 'a sad song', 'повільна балада']
+    got = table_from_captions(head, Encoder(), caps, names, widths)
+    tempo = [table_tempo(r) for r in got[:, -TEMPO_BINS:]]
+    assert abs(tempo[0] - 96) < 1 and abs(tempo[1] - 120) < 1 and tempo[2] is None and 60 < tempo[3] < 80, tempo
+    assert torch.equal(got[:, :-TEMPO_BINS], table_from_captions(head, Encoder(), caps, names[:2], widths[:2]))
+    assert 'tempo 96 bpm' in describe(got[0], names, widths, ARIA_GENRES)
 
 
 if __name__ == '__main__':

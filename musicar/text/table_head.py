@@ -132,6 +132,30 @@ def noisy(text, rate=0.04, rng=None):
     return ''.join(out)
 
 
+TEMPO_BINS, TEMPO_RANGE = 24, (40.0, 240.0)  # the 'tempo' table: log-spaced centres, 8% apart
+
+
+def tempo_table(bpm):
+    """(n, TEMPO_BINS) float32 rows of tempos in bpm: weight on the two nearest centres, linear in log tempo, clipped to
+    TEMPO_RANGE; 0 or nan = a zero row (unknown)."""
+    bpm = np.atleast_1d(np.asarray(bpm, dtype=np.float64))
+    known = np.nan_to_num(bpm) > 0
+    lo, hi = np.log(TEMPO_RANGE)
+    pos = (np.log(np.clip(np.where(known, bpm, lo), *TEMPO_RANGE)) - lo) / (hi - lo) * (TEMPO_BINS - 1)
+    left = np.clip(np.floor(pos).astype(int), 0, TEMPO_BINS - 2)
+    out, i = np.zeros((len(bpm), TEMPO_BINS), np.float32), np.arange(len(bpm))
+    out[i, left], out[i, left + 1] = 1 - (pos - left), pos - left
+    out[~known] = 0
+    return out
+
+
+def table_tempo(row):
+    """The tempo (bpm) a tempo_table row stands for, None for a zero row."""
+    row = np.asarray(row, dtype=np.float64)
+    lo, hi = np.log(TEMPO_RANGE)
+    return float(np.exp(lo + (row @ np.arange(len(row))) / row.sum() / (len(row) - 1) * (hi - lo))) if row.sum() > 0 else None
+
+
 class CaptionTableHead(nn.Module):
     """caption vector (dim) -> per block a presence logit and class logits."""
 
@@ -188,9 +212,17 @@ class CaptionTableHead(nn.Module):
 
 
 def table_from_captions(head, encoder, captions, names, widths, threshold=0.5):
-    """Table vectors (B, sum(widths)) for a list of captions: the model's table input, no numbers by hand."""
+    """Table vectors (B, sum(widths)) for a list of captions: the model's table input, no numbers by hand. Genre and key come
+    from the head, 'tempo' from the caption's own words (caption_match.caption_bpm: "96 bpm", Allegro, slow, EN / UK)."""
     vec = encoder.encode(list(captions))
-    return head.table(vec.to(next(head.parameters()).device), names, widths, threshold)
+    out = head.table(vec.to(next(head.parameters()).device), names, widths, threshold)
+    if 'tempo' in names:
+        from musicar.generation.caption_match import caption_bpm  # imports musicar.text
+        i = list(names).index('tempo')
+        assert widths[i] == TEMPO_BINS, f'tempo: {TEMPO_BINS} numbers, the model takes {widths[i]}'
+        start = sum(widths[:i])
+        out[:, start:start + TEMPO_BINS] = torch.from_numpy(tempo_table([caption_bpm(c) or 0 for c in captions])).to(out)
+    return out
 
 
 # the head of a checkpoint with tables lives next to it, with the model's table layout: generation finds it there,
@@ -233,6 +265,8 @@ def describe(table, names, widths, genres):
             out.append(f'{name} unknown')
         elif name == 'key':
             out.append(f'key {KEY_NAMES[int(v.argmax())]} ({float(v.max()):.2f})')
+        elif name == 'tempo' and w == TEMPO_BINS:
+            out.append(f'tempo {table_tempo(v.tolist()):.0f} bpm')
         elif name == 'genre' and len(genres) == w:
             out.append(f'genre {genres[int(v.argmax())]} ({float(v.max()):.2f})')
         else:

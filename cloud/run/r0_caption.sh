@@ -36,6 +36,7 @@
 #   pf    pw + the cleaned Haiku / Qwen free-text captions at FREE_SHARE (data/captions/train, cloud/run/enc_ship.sh copies them)
 #   pt    + genre / key tables;  ptw = pt + pw's window captions;  ptf = pt + pf's window + free-text captions
 #   pc    the winners together (PLAIN_EXTRA, PLAIN_ITERS, default ITERS_LONG);  pcs2  another seed
+#   px    ptf + a tempo table (the tempo of the notes; at generation from the caption's words), tables in data/tables_tempo
 #   ph    the finishing pass (config/f1/f1_heal.py: 300 it at block 2048, low LR) from the weights of arm HEAL_FROM (default pc,
 #         trained before it, same OUT), with PLAIN_EXTRA; micro-batch MICRO_HEAL (4)
 # Arms on the 108M base (config/pretrain/cap108.py -> checkpoints/m108, trained first): ptf's options, when does the caption phase start?
@@ -76,6 +77,7 @@ TABLES="--tables=data/labels --table_names=genre,key"
 # the block-2048 eval reads config/f1/f1.py alone (section splices on), and the tables loader refuses splices; the
 # eval set does not use them, so they go off for the eval only
 TAB_EVAL="$TABLES --section_splice_frac=0"
+TABLES_T="--tables=data/tables_tempo --table_names=genre,key,tempo"  # arm px
 step() { echo "=== [r0 $(date +%T)] $*" | tee -a $OUT/steps.log; }
 ended() { echo "    exit $1 $(date +%T)" | tee -a $OUT/steps.log; }
 upload() { snap; $PY cloud/sync/ckpt.py results --run $RUN --post-run-dir $OUT >> $OUT/upload.log 2>&1; }
@@ -210,7 +212,7 @@ free_captions() {  # the free-text captions are there (flat or under captions/tr
 }
 spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), WIN (windows per step), MB (micro-batch), EVW (eval windows)
     LAYERS=2; EXTRA="--aug_transpose=-5,5"; EVAL_EXTRA=""; AI=$ITERS  # AI: this arm's iterations
-    BASE=$INIT; CFG=""; WIN=128; MB=${MICRO:-32}; EVW=400
+    TAB_DIR=data/labels; TAB_NAMES=genre,key; BASE=$INIT; CFG=""; WIN=128; MB=${MICRO:-32}; EVW=400
     [[ $1 == p* ]] && { BASE=$PLAIN; AI=${ITERS_LONG:-3600}; EXTRA+=" --end_row_min=64 --save_every=0"; }
     [[ $1 == m[abc] ]] && { AI=3600; BASE=checkpoints/m108/pre_cooldown.pt; EVAL_EXTRA="$TAB_EVAL"
         EXTRA+=" --end_row_min=64 --save_every=0 --caption_window=True --caption_free=${FREE_SHARE:-0.75} $TABLES"; }
@@ -231,6 +233,8 @@ spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), 
              [[ $PLAIN_EXTRA != *--caption_free=* ]] || free_captions $1 || return 1
              [[ $PLAIN_EXTRA == *--tables=* ]] && EVAL_EXTRA="$TAB_EVAL"
              [ $1 = pcs2 ] && EXTRA+=" --seed=1338" ;;
+        px)  spec pf || return 1
+             EXTRA+=" $TABLES_T"; EVAL_EXTRA="$TABLES_T --section_splice_frac=0"; TAB_DIR=data/tables_tempo; TAB_NAMES=genre,key,tempo ;;
         ph)  BASE=checkpoints/r0_${HEAL_FROM:-pc}/model_bf16.pt; CFG=config/f1/f1_heal.py; AI=300; WIN=32; MB=${MICRO_HEAL:-4}; EVW=100
              EXTRA+=" ${PLAIN_EXTRA:-}"
              [[ ${PLAIN_EXTRA:-} != *--caption_free=* ]] || free_captions $1 || return 1
@@ -294,8 +298,18 @@ if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || 
     done
 fi
 
+if [[ " $ARMS " == *" px "* ]]; then
+    for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation gigamidi_clean_validation; do
+        [ -s data/tables_tempo/$s.tables.npz ] && continue
+        step "tables of $s, with tempo"
+        $PY tools/pilots/build_tables.py --store data/cache/$s --labels data/labels --classes-from aria --tempo --out data/tables_tempo \
+            >> $OUT/tables.log 2>&1
+        ended $?
+    done
+fi
+
 # 1. the micro-batch: the largest that runs 10 steps of the heaviest arm (all arms use it: same batches)
-HEAVY=$(for a in ma mb mc c3a c3b c1b c4 c0 ptf ptw pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
+HEAVY=$(for a in px ma mb mc c3a c3b c1b c4 c0 ptf ptw pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
 [ -n "$HEAVY" ] || HEAVY=$([ $need_f1 = 1 ] && echo c0 || echo p0)
 spec ${HEAVY:-c0} || { step "${HEAVY:-c0}: can't start"; exit 1; }
 MICRO=${MICRO:-}
@@ -341,7 +355,7 @@ for a in $ARMS; do
     [ "$WEIGHTS" = all ] && ln -f $D/model_bf16.pt $OUT/$a/model_bf16.pt
     if [ -n "$EVAL_EXTRA" ] && [ -s results/caption_head/head.pt ]; then
         $PY tools/caption_head/attach.py $D --head results/caption_head/head.pt \
-            --tables data/labels/gigamidi_train.tables.npz --table-names genre,key >> $OUT/$a/attach.log 2>&1
+            --tables $TAB_DIR/gigamidi_train.tables.npz --table-names $TAB_NAMES >> $OUT/$a/attach.log 2>&1
     fi
 
     mark $a eval2048

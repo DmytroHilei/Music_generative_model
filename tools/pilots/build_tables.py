@@ -6,6 +6,9 @@
   key    (n_files, 24): softmax(r / tau) over the 24 Krumhansl correlations r of the file's duration-weighted pitch
          classes (musicar.data.features.key_estimate's profile and index order: tonic pitch class, + 12 for minor);
          a zero row = no pitched notes.
+  tempo  (n_files, 24), with --tempo: the tempo of the notes (the feature table's autocorrelation estimate, the one the MidiCaps
+         eval uses) as table_head.tempo_table; a zero row = no clear beat (confidence under --tempo-conf) or no feature table.
+         Not the tempo MidiCaps states: it agrees with the notes for 53% of 133k files and is the MIDI default 120 for 13%.
 
     .venv-cuda/bin/python tools/pilots/build_tables.py --store data/cache/aria_train
     .venv-cuda/bin/python tools/pilots/build_tables.py --store data/cache/ariafrac_validation \
@@ -62,12 +65,17 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--store', required=True)
     p.add_argument('--labels', default='data/labels')
+    p.add_argument('--out', default=None, help='folder of the .tables.npz (default: --labels)')
+    p.add_argument('--tempo', action='store_true', help='add the tempo table')
+    p.add_argument('--tempo-conf', type=float, default=0.36, help='least confidence (0.36 = the lowest quarter of GigaMIDI unknown)')
     p.add_argument('--classes-from', default=None, help="a <store>.tables.json whose genre class list (and key tau) "
                    "to reuse, or 'aria' = table_head.ARIA_GENRES with tau 0.09 (the head's layout)")
     p.add_argument('--min-files', type=int, default=500)
     p.add_argument('--tau', type=float, default=0.05)
     a = p.parse_args()
     store, lab = Path(a.store), Path(a.labels)
+    out = Path(a.out) if a.out else lab
+    out.mkdir(parents=True, exist_ok=True)
     name = store.name
     n = len(np.load(store / 'offsets.npy')) - 1
 
@@ -109,15 +117,23 @@ def main():
                 genre[i, [classes.index(g) for g in gs]] = 1.0 / len(gs)
 
     key, best = key_probabilities(store, a.tau)
-    np.savez(lab / f'{name}.tables.npz', genre=genre.astype(np.float16), key=key.astype(np.float16))
+    feats, extra = label_file(name, '.features.npz', lab), {}
+    if a.tempo:
+        from musicar.text.table_head import TEMPO_BINS, tempo_table
+        extra['tempo'] = np.zeros((n, TEMPO_BINS), np.float16)
+        if feats.exists():
+            f = np.load(feats)
+            extra['tempo'] = tempo_table(np.where(f['tempo_conf'] >= a.tempo_conf, f['tempo'], 0)).astype(np.float16)
+    np.savez(out / f'{name}.tables.npz', genre=genre.astype(np.float16), key=key.astype(np.float16), **extra)
     info = {'genre': classes, 'key_tau': a.tau, 'n_files': n,
             'genre_known': float((genre.sum(1) > 0).mean()), 'key_known': float((best >= 0).mean()),
             'key_max_prob_mean': float(key.max(1)[best >= 0].mean())}
-    feats = label_file(name, '.features.npz', lab)
+    if a.tempo:
+        info['tempo_known'] = float((extra['tempo'].sum(1) > 0).mean())
     if feats.exists():  # the same estimate as the feature table's key, up to the duration unit
         k = np.load(feats)['key']
         info['key_argmax_equals_features'] = float((k == best)[k >= 0].mean())
-    (lab / f'{name}.tables.json').write_text(json.dumps(info, indent=1))
+    (out / f'{name}.tables.json').write_text(json.dumps(info, indent=1))
     print(name, json.dumps({k: v for k, v in info.items() if k != 'genre'}), 'genres:', ' '.join(classes))
     print('genre shares:', {c: round(float(genre[:, i].mean()), 3) for i, c in enumerate(classes)})
 
