@@ -89,10 +89,58 @@ systemctl --user stop caption-qwen               # stop (also stops the server);
 ```
 
 A file's captions are in `haiku.jsonl` or in `qwen.jsonl` (`captioner` field); read both when joining a set.
-Qwen runs with `--uk-cyrillic`: the output grammar keeps Latin letters and the Russian-only letters out of the
-Ukrainian captions, except the chord symbols of the batch's facts and artist names that have no Ukrainian form.
-Without it 27 of the first 69 solo-piano files had Latin pieces in a Ukrainian caption ("soli фортепіано",
-"passage"); Haiku: 4 of 401, all artist names.
+Qwen runs with `--uk-cyrillic`: the output grammar lets only Ukrainian letters, digits and punctuation into the
+Ukrainian captions, plus the Latin pieces of the batch's facts: chord symbols, the note names of the register and
+artist names that have no Cyrillic form. Without it 27 of the first 69 solo-piano files had Latin pieces in a
+Ukrainian caption ("soli фортепіано", "passage"); Haiku: 4 of 401, all artist names.
+The first version of the grammar (until 2026-12-19 14:08) only shut out Latin and Russian-only letters and did not
+allow artist names whose Ukrainian form is Latin. In set 4 that gave Chinese or Devanagari characters in 61 of
+2,681 files ("у стилі 皇后" for Queen) and mangled band names or note names built from chord symbols in 32 more
+("Gайтвейш", "між Ab4 та Ab5" for A4-A5). Those rows and every row of a file with a Latin artist name were taken
+out and captioned again (228 in set 4, 34 in set 3).
+
+Haiku with a part of the Max usage kept free for other work: set `FIVE_MAX` (and / or `WEEK_DAY_RESERVE`) in front of
+the start. `run_all.sh` then runs `usage_hold.sh` next to the queue: it reads the usage once a minute (`usage.py`:
+the `rate_limit_event` the CLI prints for one tiny Haiku request) and holds the queue with
+`results/caption_all.pause` while a level is reached. During a hold no new requests are sent, the ones in flight
+finish, and the queue goes on by itself when the hold ends.
+
+- `FIVE_MAX=60`: hold at 60% of the 5-hour window until the window resets, so 40 points of every window stay free.
+  Haiku alone at 10 requests at once uses ~13 points per hour (at most ~65 in a window): at 60 it loses ~8% of its
+  time, and any other use of the account moves the hold earlier.
+- `WEEK_DAY_RESERVE=10`: hold while the weekly usage is at or above 100 - 10 x days left until the weekly reset
+  (`WEEK_MAX`, default 90, caps the line). The line rises 10 points a day; Haiku gets what the other work leaves
+  under it. Haiku costs ~0.35 weekly points per 1,000 files (~16 points for a set of 45,000).
+- No usage reading 5 times in a row: held until the next good reading.
+- By hand: `touch results/caption_all.pause` holds (only while no `usage_hold.sh` runs, which would remove it),
+  `touch results/caption_all.stop` ends the queue cleanly.
+
+```bash
+ON_AC=1 FIVE_MAX=60 WEEK_DAY_RESERVE=10 tools/caption_pilot/detached.sh caption-all \
+    tools/caption_pilot/run_all.sh results/caption_census5
+grep -E 'HOLD|GO' results/caption_usage.log      # the holds so far
+```
+
+Haiku up to a level of the 5-hour usage, then no more (the earlier way): start `usage_stop.sh` after the run. One
+point below the level it creates `results/caption_all.stop`. `run_all.sh` then sends no new requests, lets the ones
+in flight finish and ends; it does not start again when the window resets. Log: `results/caption_usage.log`.
+
+```bash
+ON_AC=1 tools/caption_pilot/detached.sh caption-all tools/caption_pilot/run_all.sh
+systemd-run --user --unit=caption-all-usage --collect --working-directory="$PWD" -E "PATH=$PATH" \
+    tools/caption_pilot/usage_stop.sh 90
+```
+
+Charger only: `ON_AC=1` in front of a `detached.sh` start. The run is refused on battery and stopped about 30 s
+after the charger is unplugged (a desktop notification says so). It does not restart by itself; the same command
+resumes it. A folder argument limits the run to that folder:
+
+```bash
+ON_AC=1 tools/caption_pilot/detached.sh caption-qwen tools/caption_pilot/run_qwen_all.sh results/caption_census4
+```
+
+A stop loses only the batches in flight (Qwen: up to 40 files, ~3 min of work); a last output line cut short by
+the kill is removed at the next start.
 
 Lid closed or terminal closed: start either command through `detached.sh` (a user service that blocks the lid
 switch and sleep until the run ends, then lets the laptop suspend), with the charger plugged in:
@@ -145,3 +193,18 @@ captions would take ~2.5 s per file. VRAM 6.3 of 8.2 GB at this split.
 - Genre / mood: every label of the file (MidiCaps tagger, GigaMIDI styles, XMIDI, Aria); the prompt tells the
   captioner to drop noisy ones.
 - MidiCaps test rows excluded; train splits only.
+
+## Rule pass (no LLM)
+
+```bash
+tools/caption_pilot/lt_server.sh start                 # LanguageTool 6.6 on localhost:8099 (Java; ~/.local/share/languagetool)
+.venv/bin/python tools/caption_pilot/clean.py --sets results/caption_census*      # -> <captioner>.clean.jsonl + .clean.md
+tools/caption_pilot/lt_server.sh stop
+.venv/bin/python data_prep/labels/census_captions.py --sets results/caption_census* --out data/captions --clean
+```
+
+`clean.py` fixes misspellings and calques, checks Ukrainian grammar with LanguageTool and every caption against its facts,
+drops a wrong sentence of a long caption, and writes a template from the facts where that is not enough. The originals are
+not changed. Qwen's Ukrainian is always written from the facts (`--template-uk`, default qwen). `.clean.md` has the counts,
+reasons and samples; rerun the pass when a set grows. Rules: `clean_rules.py`, templates: `fact_templates.py`, tests:
+`tests/text/test_caption_clean.py`.

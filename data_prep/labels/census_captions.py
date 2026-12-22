@@ -9,7 +9,10 @@ or missing short / medium / long in either language, and files whose md5 is in t
 (results/head2head/midicaps/eligible.json: the 500 head-to-head prompts are drawn from it), so no training caption
 describes an evaluation file.
 
-    python data_prep/labels/census_captions.py --sets results/caption_census* --out data/captions
+    python data_prep/labels/census_captions.py --sets results/caption_census* --out data/captions [--clean]
+
+--clean reads <captioner>.clean.jsonl, the output of the rule pass (tools/caption_pilot/clean.py); it stops when a set
+lacks the file and prints how many captions the file does not have.
 """
 import argparse
 import json
@@ -32,6 +35,7 @@ def main():
     p.add_argument('--out', default='data/captions')
     p.add_argument('--eligible', default='results/head2head/midicaps/eligible.json',
                    help='MidiCaps evaluation pool (md5 list); "" = no exclusion')
+    p.add_argument('--clean', action='store_true', help='read the rule pass (<captioner>.clean.jsonl)')
     a = p.parse_args()
     eval_md5 = set(json.loads(Path(a.eligible).read_text())['md5']) if a.eligible else set()
     rows = defaultdict(dict)  # store -> file -> row
@@ -45,6 +49,13 @@ def main():
             path = d / f'{by}.jsonl'
             if not path.exists():
                 continue
+            if a.clean:
+                raw, path = path, d / f'{by}.clean.jsonl'
+                if not path.exists():
+                    raise SystemExit(f'{path} is missing: run tools/caption_pilot/clean.py --sets {d} --captioners {by}')
+                n_raw, n_clean = (sum(1 for _ in q.open()) for q in (raw, path))
+                if n_clean < n_raw:                     # captions written after the rule pass, or rows it left out
+                    print(f'{path}: {n_raw - n_clean} rows of {raw.name} are not in it')
             for line in path.read_text().splitlines():
                 r = json.loads(line)
                 f = files.get(r['id'])

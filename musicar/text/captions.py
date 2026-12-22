@@ -24,6 +24,10 @@ musicar/text/vocab.py: a noun phrase (adjectives in a fixed order, at most 3, Uk
 gender), the same after a request ('Play ...', 'Зіграй ...' with the accusative), led by the instruments, or tags.
 In training the loader transposes windows (aug_transpose): caption_shifted moves the key name with the notes, and a
 window that draws a full MidiCaps caption (key and chords in free text) is not transposed.
+Every source above describes the whole file, while a training window can be a small part of it. With the loader's
+caption_window, caption_shifted gets the window's notes and the caption claims nothing they contradict (_fit_window,
+_text_fits): instruments, pace, dynamics and register come from the window; the key stays the file's, unless the window is
+clearly in another one; full and free-text captions are used only when the window has the instruments they name.
 
     python -m musicar.text.captions gigamidi_replay_train --n 40 --lang uk     # samples for review
 """
@@ -44,6 +48,8 @@ PITCH_CLASS = {**{n: i for i, n in enumerate(NOTE_NAMES)}, 'Db': 1, 'D#': 3, 'Gb
 MIDICAPS_FULL = 0.4
 FREE_LENGTHS = ('short', 'medium', 'long')  # the free-text captions' lengths (data/captions/<split>/<store>.free.jsonl)
 UK_SHARE = 0.3
+# caption_window: from this share of the file's notes on, a window counts as the whole file (its captions stay as they are)
+WHOLE_FILE = 0.9
 P_ATTR = dict(mood=0.8, genre=0.8, drums=1.0, ballad=1.0, instruments=0.7, use=0.6, solo=1.0,
               no_drums=0.4)  # other attributes: 0.5
 NOT_ALONE = {'ballad', 'solo'}  # don't count as the one kept attribute: 'ballad' only sets the noun, 'solo' needs
@@ -246,22 +252,34 @@ class StoreCaptions:
         'uk' with probability uk_share)."""
         return self.caption_shifted(i, 0, rng, lang)[0]
 
-    def caption_shifted(self, i, shift, rng=random, lang=None):
+    def caption_shifted(self, i, shift, rng=random, lang=None, window=None):
         """caption() of a window whose notes the loader transposes by shift semitones: the key name moves with them
         (shift_key). The full MidiCaps captions and their Ukrainian translations name the key and the chords in free
         text, so a window that draws one is not transposed. Returns (caption, the shift to apply). Draws the same
-        random numbers as caption() for any shift."""
+        random numbers as caption() for any shift.
+        window: (tokens (n, 4), programs (n,), share of the file's notes) of the window before the transposition: the
+        caption then fits those notes (loader caption_window): a full caption or a short / medium free text only when
+        _text_fits, a long free text never (it tells the whole piece), attributes through _fit_window. None, or a
+        window of >= WHOLE_FILE of the file: the file's caption."""
         i = int(i)
+        if window is not None and (window[2] >= WHOLE_FILE or not len(window[0])):
+            window = None
         lang = lang or ('uk' if rng.random() < self.uk_share else 'en')
         free = self.free.get(i)
         if free and rng.random() < self.free_share:
-            return free[lang][rng.choice(FREE_LENGTHS)], 0
+            if window is None:
+                return free[lang][rng.choice(FREE_LENGTHS)], 0
+            fits = [t for t in (free[lang][n] for n in FREE_LENGTHS[:2]) if _text_fits(t, window)]
+            if fits:
+                return rng.choice(fits), 0
         row = self.labels.get(i, {})
         mc = row.get('midicaps')
         full = (mc or {}).get('caption') if lang == 'en' else self.uk_full.get(i)
-        if full and rng.random() < MIDICAPS_FULL:
+        if full and rng.random() < MIDICAPS_FULL and (window is None or _text_fits(full, window)):
             return full, 0
         attrs = self._attributes(i, row, rng)
+        if window is not None:
+            attrs = _fit_window(attrs, window, rng)
         if lang == 'uk' and 'artist' in attrs and not A.named_in_uk(attrs['artist']):
             del attrs['artist']  # English-only name
         if not attrs:
@@ -373,6 +391,74 @@ class StoreCaptions:
             if 'key' not in a and key >= 0 and f['key_conf'][i] >= KEY_CONF_MEDIAN:
                 a['key'] = (NOTE_NAMES[key % 12], 'minor' if key >= 12 else 'major')
         return a
+
+
+def _window_key(window):
+    """The key (tonic pitch class, 'major' / 'minor') the window's pitched notes point to, None when unsure."""
+    from musicar.data.features import key_estimate  # features imports the loader, which imports this module
+    tok, prog = window[:2]
+    pitched = prog != DRUM_PROGRAM
+    if not pitched.any():
+        return None
+    key, conf = key_estimate(tok[pitched, 0], tok[pitched, 2].astype(np.float64))
+    return (key % 12, 'minor' if key >= 12 else 'major') if key >= 0 and conf >= KEY_CONF_MEDIAN else None
+
+
+def _keys_clash(a, b):
+    """Two keys (tonic pitch class, mode) that are neither the same nor neighbours. Neighbours = a fifth up or down, the
+    relative or the parallel key: the estimate mixes those up, so they don't count as a contradiction."""
+    if a is None or b is None or a == b or a[0] == b[0]:
+        return False
+    step = (b[0] - a[0]) % 12
+    return step not in ((5, 7) if a[1] == b[1] else (9,) if a[1] == 'major' else (3,))
+
+
+def _text_fits(text, window):
+    """Whether a free-text caption of the file also holds for the window: every instrument it names plays there (>= 4
+    notes), it doesn't deny drums that do, and its key is not clearly another one than the window's."""
+    from musicar.generation.caption_match import parse_caption  # imports this module
+    counts = np.bincount(window[1], minlength=129)
+    present = set(np.flatnonzero(counts >= 4).tolist())
+    wants = parse_caption(text)
+    if any(not programs & present for _, programs in wants['instruments']) or \
+            wants['drums'] and DRUM_PROGRAM not in present or wants['no_drums'] and DRUM_PROGRAM in present:
+        return False
+    key = wants['key']
+    return key is None or key[0] is None or not _keys_clash(key, _window_key(window))
+
+
+def _fit_window(a, window, rng):
+    """The attributes `a` of a file (StoreCaptions._attributes) made to fit a window of it: instruments, pace, dynamics
+    and register are read from the window's notes (section_attributes, the file captions' thresholds); 'solo' and 'without
+    drums' stay only when both the file and the window are so (the piece goes on after the window); the key is dropped
+    when the window is clearly in another one. Mood, genre, use, artist, tempo, time signature and length stay."""
+    own = section_attributes(window[0], window[1])
+    out = {k: v for k, v in a.items()
+           if k not in ('instruments', 'solo', 'no_drums', 'drums', 'pace', 'dynamics', 'register', 'key')}
+    if own.get('dynamics'):
+        out['dynamics'] = own['dynamics']
+    if own.get('pace') and 'tempo' not in out:  # as for files: the tempo word already says it
+        out['pace'] = own['pace']
+    if own.get('drums'):
+        return {**out, 'drums': True}
+    ids = own.get('instruments')
+    if ids:
+        if len(ids) <= 3 and rng.random() < FULL_LIST:
+            out['instruments'] = rng.sample(ids, len(ids))
+        else:
+            pick = rng.sample(ids, min(len(ids), rng.randint(1, 3)))
+            if 'drums' in ids and 'drums' not in pick and rng.random() < KEEP_DRUMS:
+                pick[-1] = 'drums'
+            out['instruments'] = pick
+        if own.get('solo') and a.get('solo'):
+            out['solo'] = True
+        elif 'drums' not in ids and (a.get('no_drums') or a.get('solo')):
+            out['no_drums'] = True
+    if own.get('register'):
+        out['register'] = own['register']
+    if 'key' in a and not _keys_clash((PITCH_CLASS[a['key'][0]], a['key'][1]), _window_key(window)):
+        out['key'] = a['key']
+    return out
 
 
 def section_attributes(tok, prog, version='v1'):

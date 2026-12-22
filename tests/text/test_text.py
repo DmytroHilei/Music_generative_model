@@ -453,6 +453,67 @@ def test_free_captions(monkeypatch):
         assert seen == {'1', '4'}, seen
 
 
+def test_window_captions(monkeypatch):
+    """caption_window: a file that starts with 60 bass notes and goes on with 140 piano notes and drums. Training captions of
+    a window name only what plays in it; the full caption (piano) and the free texts are used where they hold, the long one
+    never; whole-file windows, validation and the default draw as before."""
+    from musicar.generation.caption_match import parse_caption
+    from musicar.text.captions import _keys_clash
+    major, minor = 'major', 'minor'
+    assert not any(_keys_clash((0, major), k) for k in [None, (0, major), (7, major), (5, major), (9, minor), (0, minor)])
+    assert all(_keys_clash((0, major), k) for k in [(2, major), (6, major), (4, minor), (3, minor)])
+    assert not _keys_clash((9, minor), (0, major)) and _keys_clash((9, minor), (5, major))
+    with tempfile.TemporaryDirectory() as d:
+        root = make_store(Path(d), n_files=2, notes=200)
+        prog = np.concatenate([np.full(60, 33), np.tile([0, 0, 0, 128], 35)] * 2).astype(np.uint8)
+        prog.tofile(root / 'cache' / 'toy_train' / 'programs.u8')
+        labels = root / 'labels'
+        (labels / 'toy_train.jsonl').write_text(json.dumps(dict(file=0, md5='a', midicaps=dict(
+            caption='A sad jazz piece with piano and drums.', genre=['jazz'], mood=['sad'], key='D minor'))) + '\n')
+        z = dict(np.load(labels / 'toy_train.features.npz'))
+        bits = np.zeros((2, 136), np.uint8)
+        bits[:, [0, 33, 128]] = 1
+        np.savez(labels / 'toy_train.features.npz', **{**z, 'programs': np.packbits(bits, axis=1, bitorder='little')})
+        caps = root / 'captions'
+        caps.mkdir()
+        texts = dict(short='Short text with bass.', medium='Medium text with piano.', long='Long text with bass.')
+        (caps / 'toy_train.free.jsonl').write_text(json.dumps(dict(file=1, en=texts, uk=texts)) + '\n')
+        monkeypatch.chdir(d)
+        (Path(d) / 'data').mkdir()
+        (Path(d) / 'data' / 'captions').symlink_to(caps)
+        kw = dict(root_dir=d, split='train', special_tokens=True, programs=True, captions=str(labels),
+                  cache_dir=str(root / 'cache'))
+        src = f"store:{root / 'cache' / 'toy'}"
+        fit = NoteWindowDataset(src, block_size=48, augment=True, caption_dropout=0.0, caption_free=0.5, caption_window=True,
+                                boundary_start=0.5, boundary_end=0.25, **kw)
+        plain = NoteWindowDataset(src, block_size=48, augment=True, caption_dropout=0.0, caption_free=0.5,
+                                  boundary_start=0.5, boundary_end=0.25, **kw)
+        seen, wrong = set(), 0
+        for t in range(1500):
+            random.seed(t)
+            x, _ = fit[t % len(fit)]
+            here = {p for p, n in zip(*np.unique(x[4][x[0] < 128].numpy(), return_counts=True)) if n >= 1}
+            text = x[-1]
+            assert text and not text.startswith('Long'), text
+            w = parse_caption(text)
+            assert all(ps & here for _, ps in w['instruments']) and (not w['drums'] or 128 in here), (text, here)
+            assert not w['solo'] and not (w['no_drums'] and 128 in here), text  # the file has more than one instrument
+            seen.add(text)
+            random.seed(t)
+            w = parse_caption(plain[t % len(plain)][0][-1])
+            wrong += any(not ps & here for _, ps in w['instruments'])
+        assert {'A sad jazz piece with piano and drums.', texts['short'], texts['medium']} <= seen and wrong > 100, wrong
+        c = StoreCaptions('toy_train', labels, captions_dir=caps, free_share=0.5)
+        tok, whole = np.zeros((200, 4), np.int64), prog[:200].astype(np.int64)
+        for i in range(2):
+            for seed in range(60):  # a window of the whole file (or no window): the file's caption, the same draws
+                a, b = random.Random(seed), random.Random(seed)
+                assert c.caption_shifted(i, 2, a) == c.caption_shifted(i, 2, b, window=(tok, whole, 0.95))
+                assert a.random() == b.random()
+        val = [NoteWindowDataset(src, block_size=48, eval_stride=48, caption_window=on, **kw) for on in (True, False)]
+        assert [val[0][i][0][-1] for i in range(len(val[0]))] == [val[1][i][0][-1] for i in range(len(val[1]))]
+
+
 def test_caption_vocab_and_uk_rendering():
     from musicar.text import vocab as V
     from musicar.text.captions import render_uk

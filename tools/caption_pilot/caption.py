@@ -9,7 +9,8 @@ medium / long). Both captioners get the same system prompt (prompt.md), the same
     .venv/bin/python tools/caption_pilot/caption.py qwen --url http://localhost:8080/v1 --model qwen --limit 1000
     .venv/bin/python tools/caption_pilot/caption.py qwen --backend ollama --url http://localhost:11434 --model <tag>
 
-Resumable: ids already in the output file are skipped, so rerun the same command after a stop or a rate limit.
+Resumable: ids already in the output file are skipped, so rerun the same command after a stop or a rate limit. A
+last line cut short by a kill is removed at the next start; only batches that were in flight are done again.
 Two captioners on one folder: give each the other's name in --also-done (its rows count as done, also the ones it
 writes during the run) and start one of them with --reverse, so they work towards each other.
 Output: <dir>/<name>.jsonl, one row per file: id, en {short, medium, long}, uk {...}, batch, seconds per file, usage.
@@ -104,6 +105,24 @@ def load_jsonl(path):
     return rows
 
 
+def drop_partial_tail(path):
+    """Cuts an unfinished last line off an output file (a run killed in the middle of a write), so that the next row
+    starts on its own line; returns the bytes removed. That file's row is captioned again."""
+    p = Path(path)
+    if not p.exists() or p.stat().st_size == 0:
+        return 0
+    with open(p, 'rb+') as f:
+        size = f.seek(0, 2)
+        back = min(size, 1 << 20)
+        f.seek(size - back)
+        tail = f.read()
+        if tail.endswith(b'\n'):
+            return 0
+        cut = tail.rfind(b'\n') + 1
+        f.truncate(size - back + cut)
+        return back - cut
+
+
 class OtherDone:
     """Ids in other output files of the folder (another captioner's rows); refresh() reads what was appended."""
 
@@ -114,6 +133,8 @@ class OtherDone:
         for p in self.paths:
             if not p.exists():
                 continue
+            if p.stat().st_size < self.pos.get(p, 0):   # rewritten shorter (rows taken out to be redone): read anew
+                self.pos[p] = 0
             with open(p, 'rb') as f:
                 f.seek(self.pos.get(p, 0))
                 data = f.read()
@@ -121,7 +142,7 @@ class OtherDone:
             for line in data[:end].splitlines():
                 try:
                     self.ids.add(json.loads(line)['id'])
-                except (json.JSONDecodeError, KeyError, TypeError):
+                except (ValueError, KeyError, TypeError):      # also a read that starts inside a character
                     pass
             self.pos[p] = self.pos.get(p, 0) + end
         return self.ids
@@ -211,9 +232,11 @@ def post(url, body, timeout):
         raise Transient(f'server connection lost: {e}') from e
 
 
-# a character of a Ukrainian caption: no Latin letters, no Russian-only letters; '"', '\\' and control characters
-# would break the JSON string
-UK_CHAR = '[^A-Za-zыэъёЫЭЪЁ"\\\\\\x00-\\x1F]'
+# a character of a Ukrainian caption: Ukrainian letters, digits and punctuation ('"' and '\\' would break the JSON
+# string). The first version only shut out Latin and Russian-only letters, and the model went to other scripts for
+# the names it could not write: 'у стилі 皇后' for Queen, 'оकारीною'; 63 of 2,631 files of set 4.
+UK_CHAR = "[А-ЩЬЮЯа-щьюяЄІЇєіїҐґ0-9 .,;:!?()'’ʼ«»/#%&+=№…♯♭–—-]"
+NOTE = re.compile(r'(?<![A-Za-z#])[A-G][b#]?-?[0-9](?![0-9])')      # 'A4', 'F#5' in "high (mostly A4-F#5)"
 
 
 def pattern_literal(text):
@@ -223,17 +246,42 @@ def pattern_literal(text):
     return ''.join('[.]' if c == '.' else '\\' + c if c in '[](){}|*+?' else c for c in text)
 
 
+def uk_latin(facts):
+    """The Latin pieces a Ukrainian caption of this file may hold: its chord symbols, the note names of its register,
+    and its artist name when that has no Cyrillic form ('the Beatles' also as 'Beatles' / 'The Beatles')."""
+    allowed = set(map(str, facts.get('chords') or [])) | set(NOTE.findall(str(facts.get('register') or '')))
+    name, name_uk = facts.get('composer_or_artist'), facts.get('composer_or_artist_uk')
+    if name and (not name_uk or re.search('[A-Za-z]', str(name_uk))):
+        for x in {str(name), str(name_uk or name)}:
+            bare = re.sub(r'^the\s+', '', x, flags=re.I)
+            allowed |= {x, bare} | ({'The ' + bare, 'the ' + bare} if bare != x else set())
+    return allowed
+
+
 def uk_pattern(batch, n):
-    """Regex for one Ukrainian caption of up to n characters: Cyrillic text in which the only Latin pieces are the
-    ones prompt.md allows, taken from the batch's facts: chord symbols, and artist names without a Ukrainian form."""
-    allowed = set()
-    for r in batch:
-        f = r['facts']
-        allowed.update(map(str, f.get('chords') or []))
-        if f.get('composer_or_artist') and not f.get('composer_or_artist_uk'):
-            allowed.add(str(f['composer_or_artist']))
+    """Regex for one Ukrainian caption of up to n characters: UK_CHAR text plus the Latin pieces of the batch's files
+    (uk_latin). Without the artist names 4 in 10 of them came out mangled ('у стилі Gайтвейш', 'зьотлз'), and note
+    names were built from other files' chord symbols ('між Ab4 та Ab5' for A4-A5)."""
+    allowed = set().union(*(uk_latin(r['facts']) for r in batch))
     lits = sorted({x for x in map(pattern_literal, allowed) if x}, key=lambda x: (-len(x), x))
     return f"^({'|'.join([UK_CHAR] + lits)}){{1,{n}}}$" if lits else f'^{UK_CHAR}{{1,{n}}}$'
+
+
+def uk_clean(facts, row):
+    """The file's Ukrainian captions hold only UK_CHAR text and the file's own Latin pieces (uk_latin), and none is
+    under 0.4 of its English caption. The grammar allows the Latin pieces of the whole batch, and a Latin word that
+    starts like one of them is forced to end as it: 'Тиха Radioheadthe Alan Parsons Project' / 'A' / 'A' for an
+    R&B track of Take That. Such a file is captioned again, at the end of the run on its own."""
+    lits = sorted(uk_latin(facts), key=len, reverse=True)
+    for k in LEVELS:
+        text = row['uk'][k]
+        if len(text) < 0.4 * len(row['en'][k]):
+            return False
+        for x in lits:
+            text = text.replace(x, ' ')
+        if not re.fullmatch(UK_CHAR + '*', text):
+            return False
+    return True
 
 
 def qwen_schema(schema, batch, uk_cyrillic=False):
@@ -335,6 +383,10 @@ def main():
                         'every 20 min) instead of stopping')
     p.add_argument('--stop-at', default=None, help="no new requests after this local time: 'HH:MM' (next one) or "
                                                    "'YYYY-MM-DD HH:MM'")
+    p.add_argument('--stop-file', default=None,
+                   help='no new requests once this file exists; the requests in flight finish and are written')
+    p.add_argument('--pause-file', default=None,
+                   help='no new requests while this file exists; the run goes on when it is removed (usage_hold.sh)')
     p.add_argument('--follow', default=None,
                    help="prepare.py's log: facts.jsonl is still growing; keep taking new rows until the log has its "
                         "'exit' line")
@@ -363,6 +415,12 @@ def main():
         return
     if not facts:
         sys.exit(f'no {d}/facts.jsonl: run tools/caption_pilot/prepare.sh first')
+    if not args.dry_run:
+        for path in (out_path, err_path):
+            cut = drop_partial_tail(path)
+            if cut:
+                print(f'{path}: unfinished last line removed ({cut} bytes)', flush=True)
+        own = OtherDone([out_path]).refresh()
     done = own | other.refresh()
     todo = [r for r in facts if r['id'] not in done]
     if args.captioner == 'haiku' and os.environ.get('ANTHROPIC_API_KEY'):
@@ -379,6 +437,10 @@ def main():
     stop = threading.Event()
     stats = dict(files=0, failed=0, skipped=0, t0=time.time(), pause_until=0.0, paused_s=0.0)
     stop_at = parse_stop_at(args.stop_at)
+    stop_file = Path(args.stop_file) if args.stop_file else None
+    pause_file = Path(args.pause_file) if args.pause_file else None
+    hold = dict(on=False, t0=0.0)
+    uk_check = args.captioner == 'qwen' and args.uk_cyrillic
     if stop_at:
         print(f'no new requests after {time.strftime("%a %H:%M", time.localtime(stop_at))}', flush=True)
 
@@ -387,14 +449,35 @@ def main():
             stop.set()
             print(f'\nstop time {time.strftime("%H:%M", time.localtime(stop_at))} reached: no new requests '
                   f'(rerun the same command to resume)', flush=True)
+        if stop_file and not stop.is_set() and stop_file.exists():
+            stop.set()
+            print(f'\n{time.strftime("%H:%M")} {stop_file} exists: no new requests, the ones in flight finish '
+                  f'(rerun the same command to resume)', flush=True)
         return stop.is_set()
+
+    def held():
+        """True while the pause file exists; the time on hold counts as paused."""
+        on = bool(pause_file and pause_file.exists())
+        with lock:
+            if on and not hold['on']:
+                hold.update(on=True, t0=time.time())
+                print(f'\n{time.strftime("%H:%M")} {pause_file} exists: no new requests until it is removed',
+                      flush=True)
+            elif hold['on'] and not on:
+                hold['on'] = False
+                stats['paused_s'] += time.time() - hold['t0']
+                print(f'\n{time.strftime("%H:%M")} {pause_file} removed: going on', flush=True)
+        return on
 
     def wait_pause():
         while not past_stop():
             left = stats['pause_until'] - time.time()
-            if left <= 0:
+            if held():
+                time.sleep(15)
+            elif left > 0:
+                time.sleep(min(left, 60))
+            else:
                 return
-            time.sleep(min(left, 60))
 
     def run(batch, k):
         attempt = 0
@@ -448,7 +531,7 @@ def main():
             with open(out_path, 'a') as fo:
                 for r in batch:
                     c = rows.get(r['id'])
-                    if c and valid(c):
+                    if c and valid(c) and (not uk_check or uk_clean(r['facts'], c)):
                         fo.write(json.dumps(dict(id=r['id'], en={x: c['en'][x].strip() for x in LEVELS},
                                                  uk={x: c['uk'][x].strip() for x in LEVELS}, batch=k,
                                                  seconds=round(secs, 2), usage=usage, captioner=name),

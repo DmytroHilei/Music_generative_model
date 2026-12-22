@@ -94,6 +94,7 @@ style_dropout = 0.1       # training: probability of dropping the style to 'none
 boundary_frac = 0.1       # with special_tokens: share of train windows placed at a piece's start/end
 boundary_start = -1.0     # with special_tokens: share of train windows placed at a piece's start (-1 = boundary_frac / 2)
 boundary_end = -1.0       # ... at a piece's end (-1 = boundary_frac / 2); the other windows are uniform over the pieces
+end_row_min = 0           # > 0: a piece-end window's EOS at a random row from this one to block_size (0: always the last)
 aug_tempo = 0.0           # training: time stretch up to x(1+aug_tempo) either way per window (0 = off)
 aug_transpose = '-5,5'    # training: lowest,highest transposition in semitones per window; '-5,6' = all 12 keys
 aug_stores = ''           # e.g. '1,0': which train stores get tempo aug (same order as source_weights); '' = all
@@ -169,6 +170,7 @@ captions = ''             # labels dir, e.g. 'data/labels' (musicar/text/caption
 caption_dropout = 0.15    # training: share of windows with no caption (keeps the unconditional model, enables guidance)
 caption_uk = 0.3          # share of Ukrainian captions (templates + fixed MidiCaps translations), train and val
 caption_free = 0.0        # share of Haiku / Qwen free-text captions (data/captions/<split>/<store>.free.jsonl), files with one
+caption_window = False    # training: captions fit the window's own notes instead of the whole file (validation unchanged)
 text_lr_mult = 1.0        # LR multiplier of the text adapter (own AdamW group, no weight decay)
 text_train_layers = 0     # > 0: train the text encoder's top layers too (+ its final norm, if any); their weights go
                           # into checkpoints as 'text_encoder_state'. 0 = frozen encoder (every run before 2026-12)
@@ -323,7 +325,8 @@ cf_from_iter = int(section_cf_from * lr_decay_iters)
 train_dataset = NoteWindowDataset(csv_path, split='train', block_size=block_size, augment=True, **data_kw,
                                style_dropout=style_dropout, boundary_frac=boundary_frac, aug_tempo=aug_tempo,
                                boundary_start=None if boundary_start < 0 else boundary_start,
-                               boundary_end=None if boundary_end < 0 else boundary_end,
+                               boundary_end=None if boundary_end < 0 else boundary_end, end_row_min=end_row_min,
+                               caption_window=caption_window,
                                pack_short=pack_short, caption_dropout=caption_dropout, section_dropout=section_dropout,
                                table_dropout=table_dropout if tables else 0.0, change_frac=section_change_frac, change_min=section_change_min,
                                counterfactual=section_cf_weight > 0, splice_frac=section_splice_frac,

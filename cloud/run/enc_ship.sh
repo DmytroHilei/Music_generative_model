@@ -2,13 +2,14 @@
 # Laptop -> the rented instance, for the encoder comparison (cloud/campaigns/encoders/enc_all.sh): the long run's final weights
 # (checkpoints/f1/model_bf16.pt, on the USB disk since the laptop cleanup; F1_WEIGHTS), sha256 compared on both sides,
 # and the MidiCaps eval files of the head-to-head (results/head2head/midicaps: prompts, real files, the published
-# systems' files; git-ignored), and the caption -> table head results/caption_head/head.pt if present. The code goes
+# systems' files; git-ignored), the caption -> table head results/caption_head/head.pt and the cleaned free-text captions
+# data/captions/train/{gigamidi,aria}_train.free.jsonl if present. The code goes
 # first with cloud/run/f1_ship.sh code. Since 2026-12-17 the USB disk has no copy of the weights: F1_WEIGHTS=hub skips
 # them (cloud/run/r0_caption.sh pulls them from the Hub, f1-ckpt-a, and checks the sha256).
 #   F1_WEIGHTS=hub cloud/run/enc_ship.sh -p PORT root@HOST
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-[ $# -ge 1 ] || { sed -n 8p "$0"; exit 1; }
+[ $# -ge 1 ] || { grep -m1 "^#   F1_WEIGHTS" "$0"; exit 1; }
 SSH=(ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 "$@")
 R=${REMOTE_DIR:-music}
 W=${F1_WEIGHTS:-/media/$USER/40B0-A677/musicar/checkpoints/f1/model_bf16.pt}
@@ -19,6 +20,16 @@ echo "MidiCaps eval files:"
 tar cf - --exclude=clamp3_emb --exclude=clamp3_tmp -C . results/head2head/midicaps | "${SSH[@]}" "cd $R && tar xf - && du -sh results/head2head/midicaps"
 if [ -s results/caption_head/head.pt ]; then
     tar cf - -C . results/caption_head/head.pt | "${SSH[@]}" "cd $R && tar xf - && ls -l results/caption_head/head.pt"
+fi
+# the cleaned free-text captions (git-ignored; data_prep/labels/census_captions.py --clean), for the arms with --caption_free
+FREE=()
+for s in gigamidi_train aria_train; do [ -s data/captions/train/$s.free.jsonl ] && FREE+=(data/captions/train/$s.free.jsonl); done
+if [ ${#FREE[@]} -gt 0 ]; then
+    echo "free-text captions: ${FREE[*]}"
+    LOCAL=$(sha256sum "${FREE[@]}")
+    tar czf - -C . "${FREE[@]}" | "${SSH[@]}" "cd $R && tar xzf -"
+    REMOTE=$("${SSH[@]}" "cd $R && sha256sum ${FREE[*]}")
+    [ "$LOCAL" = "$REMOTE" ] && echo "free-text captions: sha256 ok" || { echo "sha256 differs"; exit 1; }
 fi
 [ "$W" = hub ] && { echo "weights: not shipped (F1_WEIGHTS=hub)"; exit 0; }
 

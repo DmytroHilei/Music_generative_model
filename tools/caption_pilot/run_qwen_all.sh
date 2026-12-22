@@ -41,7 +41,7 @@ while :; do
         [ -f "$d/facts.jsonl" ] || continue
         read -r facts done fin < <(status "$d")
         { [ "$done" -ge "$facts" ] || [ -n "${STUCK[$d]:-}" ]; } && continue
-        if ps -eo args | grep -F "caption.py haiku --dir $d --" | grep -v -- --reverse | grep -qv grep; then
+        if ps -eo args | grep -F "caption.py haiku --dir $d --" | grep -v -- --reverse | grep -v -- --status | grep -qv grep; then
             [ -z "${SAID[$d]:-}" ] && echo "$(date '+%T') $d: a Haiku run is on this folder, left to it" | tee -a $LOG
             SAID[$d]=1; busy=1; continue
         fi

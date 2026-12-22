@@ -28,9 +28,21 @@
 #   c0s2  c0 with another seed (data order): the arm-to-arm noise floor
 #   c7    c4 + the Haiku / Qwen free-text captions (data/captions/<store>.free.jsonl from
 #         data_prep/labels/census_captions.py) at --caption_free=FREE_SHARE (0.75) where a file has one
+# Arms from the plain base (context/retrain/caption_phase_todo.md, 2026-12-22): musicar-L, no F1 stage, a fresh text adapter, as
+# Polyhymnia's caption phase will start. All: ITERS_LONG iterations, encoder top 2, EOS of the piece-end windows at a
+# random row (--end_row_min=64)
+#   p0    the recipe;  p0s2  another seed;  p0l  ITERS_XL iterations (default 7200)
+#   pw    + captions that fit the window's own notes (--caption_window)
+#   pf    pw + the cleaned Haiku / Qwen free-text captions at FREE_SHARE (data/captions/train, cloud/run/enc_ship.sh copies them)
+#   pt    + genre / key tables
+#   pc    the winners together (PLAIN_EXTRA, PLAIN_ITERS, default ITERS_LONG);  pcs2  another seed
 # env: ARMS, ITERS (1200), H2H_PROMPTS (200), MICRO, OUT (results/r0), RUN (r0), AUTO_STOP=1, LORA_RANK (16),
 # PRICE (USD per hour of the instance: the dashboard's cost line), ITERS_LONG (3600, arm cwl), FREE_SHARE (0.75, c7),
 # SKIP_DONE=1 (arms whose state is done are skipped, evals included: a later run with more arms in the same OUT).
+# WEIGHTS: whose weights (~1 GB each) go to the Hub: best (default: the one arm with the highest mean of exact key,
+# instrument recall and caption match, uploaded at the end), best2 (the top two) ..., all (every arm, right after its evals), none,
+# or arm names ("cw c4"). The other arms' weights stay on the instance in checkpoints/r0_<arm>.
+#   bash cloud/run/r0_caption.sh best [n]        # prints the best n arms so far
 # Dashboard (another SSH session; the run itself also writes it to $OUT/dashboard.txt every minute, and uploads it):
 #   bash cloud/run/r0_caption.sh status          # once
 #   bash cloud/run/r0_caption.sh watch [secs]    # refreshes every secs (default 30) until Ctrl-C
@@ -47,8 +59,10 @@ ARMS=${ARMS:-"c0 c1 c3a c4"}
 ITERS=${ITERS:-1200}
 H2H=${H2H_PROMPTS:-200}
 R=${LORA_RANK:-16}
+WEIGHTS=${WEIGHTS:-best}
 F1=checkpoints/f1/model_bf16.pt
 INIT=checkpoints/f1_clamp3/model_bf16.pt
+PLAIN=checkpoints/musicar-L/model_bf16.pt  # the public musicar-L, base of the p* arms
 TABLES="--tables=data/labels --table_names=genre,key"
 # the block-2048 eval reads config/f1/f1.py alone (section splices on), and the tables loader refuses splices; the
 # eval set does not use them, so they go off for the eval only
@@ -141,10 +155,35 @@ dashboard() {
     echo "columns: val CE / text, early (first 128 notes), table gains of the last training eval | held-out CE at"
     echo "block 2048 | text gain at notes 0-31 | caption KL at notes 0-32 | text_eval F at cfg 2 | MidiCaps key / caption match"
 }
+best() {  # the n best arms by the mean of key, instrument recall and caption match; arms without scores are left out
+    $PY - "$OUT/scores_first$H2H.json" "${1:-1}" $(cat $OUT/arms 2>/dev/null || echo "$ARMS") <<'PYEOF'
+import json, sys
+rows = json.load(open(sys.argv[1]))['scores']
+mean = {a: sum(rows[k]['rows'][f'r0_{a}']['mean'] for k in ('ck', 'recall', 'match')) / 3
+        for a in dict.fromkeys(sys.argv[3:]) if f'r0_{a}' in rows['ck']['rows']}
+print(*sorted(mean, key=mean.get, reverse=True)[:int(sys.argv[2])])
+PYEOF
+}
+keep_weights() {  # links the chosen arms' weights into $OUT (what upload sends), drops the other links; "all" is done per arm
+    local keep a d
+    case $WEIGHTS in
+        all) return ;;
+        none) keep="" ;;
+        best*) keep=$(best "${WEIGHTS#best}") || { step "best arm not found: no weights uploaded, they stay in checkpoints/"; keep=""; } ;;
+        *) keep=$WEIGHTS ;;
+    esac
+    for a in $ARMS; do
+        d=checkpoints/r0_$a/model_bf16.pt
+        if [[ " $keep " == *" $a "* ]]; then [ -s $d ] && ln -f $d $OUT/$a/model_bf16.pt
+        elif [ $d -ef $OUT/$a/model_bf16.pt ]; then rm $OUT/$a/model_bf16.pt; fi  # a second link: the file itself stays
+    done
+    step "weights to the Hub: ${keep:-none}"
+}
 snap() { dashboard > $OUT/dashboard.tmp 2>&1; mv -f $OUT/dashboard.tmp $OUT/dashboard.txt; }
 
 case $MODE in
     status) dashboard; exit 0 ;;
+    best) best "${2:-1}"; exit ;;
     watch) while :; do clear; dashboard; sleep "${2:-30}"; done ;;
     run) ;;
     *) sed -n '/^# Dashboard/,/^#   bash.*watch/p' "$0"; exit 1 ;;
@@ -156,9 +195,26 @@ echo "$ARMS" > $OUT/arms
 [ -n "${PRICE:-}" ] && echo "$PRICE" > $OUT/price
 ( while kill -0 $$ 2>/dev/null; do snap; sleep 60; done ) &
 
-spec() {  # arm -> LAYERS EXTRA EVAL_EXTRA
+free_captions() {  # the free-text captions are there (flat or under captions/train/)
+    [ -s data/captions/gigamidi_train.free.jsonl ] || [ -s data/captions/train/gigamidi_train.free.jsonl ] \
+        || { echo "$1: no free captions"; return 1; }
+}
+spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI
     LAYERS=2; EXTRA="--aug_transpose=-5,5"; EVAL_EXTRA=""; AI=$ITERS  # AI: this arm's iterations
+    BASE=$INIT
+    [[ $1 == p* ]] && { BASE=$PLAIN; AI=${ITERS_LONG:-3600}; EXTRA+=" --end_row_min=64"; }
     case $1 in
+        p0)  ;;
+        p0s2) EXTRA+=" --seed=1338" ;;
+        p0l) AI=${ITERS_XL:-7200} ;;
+        pw)  EXTRA+=" --caption_window=True" ;;
+        pf)  free_captions $1 || return 1
+             EXTRA+=" --caption_window=True --caption_free=${FREE_SHARE:-0.75}" ;;
+        pt)  EXTRA+=" $TABLES"; EVAL_EXTRA="$TAB_EVAL" ;;
+        pc|pcs2) EXTRA+=" ${PLAIN_EXTRA:?$1 needs PLAIN_EXTRA}"; AI=${PLAIN_ITERS:-${ITERS_LONG:-3600}}
+             [[ $PLAIN_EXTRA != *--caption_free=* ]] || free_captions $1 || return 1
+             [[ $PLAIN_EXTRA == *--tables=* ]] && EVAL_EXTRA="$TAB_EVAL"
+             [ $1 = pcs2 ] && EXTRA+=" --seed=1338" ;;
         c0)  ;;
         c0s2) EXTRA+=" --seed=1338" ;;
         c1)  EXTRA+=" --slot_lora=$R --freeze_trunk=True --freeze_trunk_keep=transformer.text_prefix,transformer.section_prefix" ;;
@@ -173,7 +229,7 @@ spec() {  # arm -> LAYERS EXTRA EVAL_EXTRA
              [[ $WIN_EXTRA == *--tables=* ]] && EVAL_EXTRA="$TAB_EVAL" ;;
         cwl) spec cw || return 1; AI=${ITERS_LONG:-3600} ;;
         c7)  spec c4 || return 1
-             [ -s data/captions/gigamidi_train.free.jsonl ] || { echo "c7: no free captions"; return 1; }
+             free_captions $1 || return 1
              EXTRA+=" --caption_free=${FREE_SHARE:-0.75}" ;;
         *)   echo "unknown arm $1"; return 1 ;;
     esac
@@ -181,24 +237,32 @@ spec() {  # arm -> LAYERS EXTRA EVAL_EXTRA
 }
 
 F1_SHA=${F1_SHA:-984480006c80d1a18c1d7024d2c13251c8d86e334ae42d7558f8f0d4560c9f79}  # long run's end: f1-ckpt-a, it 31098
-if [ ! -s $F1 ]; then
+need_f1=0; need_plain=0
+for a in $ARMS; do [[ $a == p* ]] && need_plain=1 || need_f1=1; done
+if [ $need_plain = 1 ] && [ ! -s $PLAIN ]; then
+    step "musicar-L from the Hub -> $PLAIN"
+    $PY cloud/sync/ckpt.py weights --repo musicar-L >> $OUT/pull.log 2>&1  # checks the sha256
+    ended $?
+    [ -s $PLAIN ] || { step "$PLAIN missing ($OUT/pull.log)"; exit 1; }
+fi
+if [ $need_f1 = 1 ] && [ ! -s $F1 ]; then
     step "the long run's weights from the Hub -> $F1"
     $PY cloud/sync/ckpt.py pull --run f1 --out-dir checkpoints/f1 >> $OUT/pull.log 2>&1
     ended $?
     rm -f checkpoints/f1/ckpt.pt  # its optimizer state: not used here
 fi
-[ "$(sha256sum $F1 2>/dev/null | cut -c1-64)" = $F1_SHA ] || { step "$F1 missing or not the long run's (sha256)"; exit 1; }
+[ $need_f1 = 0 ] || [ "$(sha256sum $F1 2>/dev/null | cut -c1-64)" = $F1_SHA ] || { step "$F1 missing or not the long run's (sha256)"; exit 1; }
 [ -s results/head2head/midicaps/prompts.json ] || step "no results/head2head/midicaps: the MidiCaps eval will fail"
-step "arms: $ARMS, $ITERS it each, MidiCaps eval on the first $H2H captions"
+step "arms: $ARMS, MidiCaps eval on the first $H2H captions"
 
 # 0. the CLaMP 3 adapters (as enc_all.sh step 1) and, for the table arms, the stores' tables
-if [ ! -s $INIT ]; then
+if [ $need_f1 = 1 ] && [ ! -s $INIT ]; then
     step "distill the adapters for clamp3 -> $INIT"
     $PY tools/text/adapter_distill.py config/f1/f1.py config/f1/f1_cap.py --init $F1 --encoder clamp3 --out $INIT \
         --steps 2000 --batch 64 > $OUT/distill.log 2>&1
     ended $?
 fi
-if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || ${WIN_EXTRA:-} == *--tables=* ]]; then
+if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt "* || "${WIN_EXTRA:-}${PLAIN_EXTRA:-}" == *--tables=* ]]; then
     [ -s results/caption_head/head.pt ] || step "no results/caption_head/head.pt: c4's MidiCaps eval runs with unknown tables"
     # every store train.py loads with config/f1/f1.py (train, val, val2, val_extra clean: no labels -> genre unknown)
     for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation gigamidi_clean_validation; do
@@ -211,13 +275,13 @@ if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || ${WIN_EXTRA:-} == *--tab
 fi
 
 # 1. the micro-batch: the largest that runs 10 steps of the heaviest arm (all arms use it: same batches)
-HEAVY=$(for a in c3a c3b c1b c4 c0; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
-spec ${HEAVY:-c0}
+HEAVY=$(for a in c3a c3b c1b c4 c0 pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
+spec ${HEAVY:-c0} || { step "${HEAVY:-c0}: can't start"; exit 1; }
 MICRO=${MICRO:-}
 for m in $([ -z "$MICRO" ] && echo 32 16 8 4); do
     log=$OUT/probe_m$m.log
     rm -rf checkpoints/r0_probe
-    $PY train.py config/f1/f1.py config/f1/f1_cap.py config/f1/f1_enc.py --init_ckpt=$INIT --text_encoder=clamp3 \
+    $PY train.py config/f1/f1.py config/f1/f1_cap.py config/f1/f1_enc.py --init_ckpt=$BASE --text_encoder=clamp3 \
         --text_train_layers=$LAYERS --out_dir=checkpoints/r0_probe --batch_size=$m --gradient_accumulation_steps=$((128 / m)) \
         --act_ckpt=0 --max_iters=10 --lr_decay_iters=10 --warmup_iters=2 --eval_interval=100000 --eval_iters=1 \
         --save_every=0 --ckpt_interval_min=0 --always_save_checkpoint=False --wandb_log=False $EXTRA > $log 2>&1
@@ -240,9 +304,9 @@ for a in $ARMS; do
     if [ ! -s $D/model_bf16.pt ] || ! grep -q "^step $((AI - 1)):" $OUT/$a/steps.txt 2>/dev/null; then
         rm -rf $D
         mark $a training
-        step "$a: encoder top $LAYERS, $AI it from $INIT, $EXTRA"
+        step "$a: encoder top $LAYERS, $AI it from $BASE, $EXTRA"
         # shellcheck disable=SC2086
-        $PY train.py config/f1/f1.py config/f1/f1_cap.py config/f1/f1_enc.py --init_ckpt=$INIT --text_encoder=clamp3 \
+        $PY train.py config/f1/f1.py config/f1/f1_cap.py config/f1/f1_enc.py --init_ckpt=$BASE --text_encoder=clamp3 \
             --text_train_layers=$LAYERS --out_dir=$D --wandb_run_name=r0-$a --max_iters=$AI --lr_decay_iters=$AI \
             --batch_size=$MICRO --gradient_accumulation_steps=$((128 / MICRO)) --act_ckpt=0 \
             --eval_iters=$(( (400 + MICRO - 1) / MICRO )) $EXTRA > $OUT/$a/train.log 2>&1
@@ -251,7 +315,7 @@ for a in $ARMS; do
         cut -c1-300 $OUT/$a/steps.txt | sed 's/^/    /' | tee -a $OUT/steps.log
     fi
     [ -s $D/model_bf16.pt ] || { step "$a: no weights, evals skipped"; mark $a failed; upload; continue; }
-    ln -f $D/model_bf16.pt $OUT/$a/model_bf16.pt
+    [ "$WEIGHTS" = all ] && ln -f $D/model_bf16.pt $OUT/$a/model_bf16.pt
     if [ -n "$EVAL_EXTRA" ] && [ -s results/caption_head/head.pt ]; then
         $PY tools/caption_head/attach.py $D --head results/caption_head/head.pt \
             --tables data/labels/gigamidi_train.tables.npz --table-names genre,key >> $OUT/$a/attach.log 2>&1
@@ -299,6 +363,7 @@ for a in $ARMS; do
     upload
 done
 
+keep_weights
 step "done"
 touch $OUT/DONE
 upload

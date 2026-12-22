@@ -279,6 +279,32 @@ def test_boundary_start_end():
         assert plain.boundary_frac == 0.0, 'no special tokens: no boundary placement'
 
 
+def test_end_row_min():
+    """end_row_min: 0 = a piece-end window's EOS is always the last target (the same windows as without the option); > 0 =
+    at a random row from end_row_min to block_size, the rows after it masked, the length input 0 at the end."""
+    import random
+    with tempfile.TemporaryDirectory() as d:
+        kw = dict(special_tokens=True, boundary_start=0.0, boundary_end=1.0, remain=True, elapsed=True)
+        f = [notes(200, 0)]
+        old, zero = dataset(d, f, name='o', **kw), dataset(d, f, name='z', end_row_min=0, **kw)
+        ends = dataset(d, f, name='r', end_row_min=4, **kw)
+        T, rows, total = ends.block_size, set(), float(f[0][:, 3].sum()) * 0.02
+        for i in range(300):
+            random.seed(i)
+            x0, y0 = old[0]
+            random.seed(i)
+            x1, y1 = zero[0]
+            assert all(torch.equal(a, b) for a, b in zip(x0 + y0, x1 + y1)) and y0[0][-1] == EOS_PITCH
+            x, y = ends[0]
+            e = int((y[0] == EOS_PITCH).nonzero())  # exactly one EOS target; it is window row e + 1
+            rows.add(e + 1)
+            assert len(x[0]) == T and all((s[e + 1:] == -1).all() for s in y), y
+            assert (y[0][:e] >= 0).all() and BOS_PITCH not in x[0]
+            assert torch.equal(y[0][:e], x[0][1:e + 1]), 'targets are the next notes up to EOS'
+            assert abs(float(x[4][e])) < 1e-4 and abs(float(x[5][e]) - total) < 1e-3  # the last note: 0 s left
+        assert rows == set(range(4, T + 1)), rows
+
+
 def test_one_pass_plan_replay():
     """The one-pass plan over the replay store's files (data/cache/gigamidi_replay_train, skipped without it) at the
     scale ladder's block 2048: unique window ids, covered target rows = sum(n + 1) per epoch (more coverage checks:

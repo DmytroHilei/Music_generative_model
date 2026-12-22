@@ -195,6 +195,7 @@ class NoteWindowDataset(Dataset):
         boundary_frac=0.0,
         boundary_start=None,
         boundary_end=None,
+        end_row_min=0,
         aug_tempo=0.0,
         aug_stores=None,
         aug_transpose=(-5, 5),
@@ -208,6 +209,7 @@ class NoteWindowDataset(Dataset):
         caption_mode='true',
         caption_uk=0.3,
         caption_free=0.0,
+        caption_window=False,
         section_len=0,
         section_lead=0,
         section_dropout=0.0,
@@ -255,6 +257,9 @@ class NoteWindowDataset(Dataset):
         boundary_start, boundary_end: the two shares set apart (None = boundary_frac / 2 each): e.g. 0.5 and 0 put
                      half of the windows at a piece start and leave the rest uniform over whole pieces (with
                      boundary_frac 1.0 the middle of a piece longer than the block is never sampled)
+        end_row_min: where EOS sits in the windows placed at a piece's end: 0 = always the row after the window (the last
+                     target); > 0 = a row drawn uniformly from end_row_min .. block_size per window, the rows after it
+                     padded and masked like a short file's, so the end is not tied to a fixed number of notes
         aug_tempo:   training only: stretch time (duration and delta_time) by a log-uniform factor in
                      [1/(1+aug_tempo), 1+aug_tempo] per window, with stochastic rounding (0 = off)
         aug_stores:  optional 0/1 per store (same order as source_weights): which stores get the tempo
@@ -284,6 +289,8 @@ class NoteWindowDataset(Dataset):
                      'true' = the file's own caption, 'shuffled' = another file's, 'none' = '' (for val/text_gain);
                      validation captions are fixed per file. caption_uk: share of Ukrainian captions. caption_free:
                      share of the files' free-text captions (data/captions/<split>/<store>.free.jsonl) where a file has one.
+                     caption_window (training): the caption fits the window's own notes instead of the whole file
+                     (StoreCaptions.caption_shifted window=); validation captions stay the files'.
                      A store source may end in '#labeled' / '#unlabeled':
                      only its files with / without MidiCaps or XMIDI labels (tier 1 vs the rest)
         section_len: section captions (MusicConfig.section_len, needs captions): the virtual sequence of a file is cut
@@ -380,6 +387,8 @@ class NoteWindowDataset(Dataset):
         self.boundary_start = (boundary_frac / 2 if boundary_start is None else boundary_start) if special_tokens else 0.0
         self.boundary_end = (boundary_frac / 2 if boundary_end is None else boundary_end) if special_tokens else 0.0
         self.boundary_frac = self.boundary_start + self.boundary_end  # the share of windows placed at a boundary
+        assert 0 <= end_row_min <= block_size, f"end_row_min {end_row_min}: 0 .. block_size"
+        self.end_row_min = end_row_min
         assert self.boundary_frac <= 1.0 + 1e-9, "boundary_start + boundary_end must not exceed 1"
         self.style_ids = {name: i for i, name in enumerate(styles)} if styles else None
         self.store_dirs, file_styles = [], []
@@ -427,6 +436,7 @@ class NoteWindowDataset(Dataset):
                                              length_words=length_words, free_share=caption_free)
                                for store in self.store_dirs]
         self.with_captions = bool(captions)
+        self.caption_window = bool(caption_window and augment and not eval_stride)
         self.caption_uk = caption_uk
         # per-file attribute tables: one float matrix per store, the named tables side by side
         self.table_names, self.table_dropout, self.table_mode = tuple(table_names), table_dropout, table_mode
@@ -793,7 +803,8 @@ class NoteWindowDataset(Dataset):
                 if r < self.boundary_start:
                     v = 0                                                   # starts with BOS
                 elif r < self.boundary_frac:
-                    v = int(self.lengths[file_idx]) - self.block_size - 1  # ends with EOS
+                    end = random.randint(self.end_row_min, self.block_size) if self.end_row_min else self.block_size
+                    v = int(self.lengths[file_idx]) - end - 1               # EOS at window row `end`
 
         splice = change if not self.eval_stride and change is not None and len(change) == 5 else None
         tail = 0.0  # seconds of the (last) piece after the window, for remain
@@ -837,7 +848,8 @@ class NoteWindowDataset(Dataset):
                 head *= s
         caption = None
         if self.with_captions:
-            caption, shift = ('', shift) if splice is not None else self._caption(file_idx, shift)
+            window = (pitch, velocity, duration, delta_time, program) if self.caption_window else None
+            caption, shift = ('', shift) if splice is not None else self._caption(file_idx, shift, window)
         if shift:
             pitch = torch.where(pitched, pitch + shift, pitch)
         remain = remaining_seconds(pitch, delta_time, tail, self.time_resolution) if self.remain else None
@@ -944,9 +956,10 @@ class NoteWindowDataset(Dataset):
                     v[s] = 0.0
         return torch.from_numpy(v)
 
-    def _caption(self, file_idx, shift=0):
+    def _caption(self, file_idx, shift=0, window=None):
         """(caption string, transposition to apply) of a window of file_idx whose notes would be transposed by shift
-        semitones (see captions / caption_mode in __init__ and StoreCaptions.caption_shifted)."""
+        semitones (see captions / caption_mode in __init__ and StoreCaptions.caption_shifted). window: the window's
+        streams before that shift (caption_window), None = a caption of the whole file."""
         if self.eval_stride:
             if self.caption_mode == 'none':
                 return '', shift
@@ -956,7 +969,14 @@ class NoteWindowDataset(Dataset):
             return self.captioners[store_id].caption_shifted(fid, shift, random.Random(store_id * 10_000_000 + fid))
         if self.augment and random.random() < self.caption_dropout:
             return '', shift
-        return self.captioners[int(self.store_ids[file_idx])].caption_shifted(int(self.file_ids[file_idx]), shift)
+        if window is not None:
+            notes = window[0] < BOS_PITCH
+            n_file = int(self.lengths[file_idx]) - 2 * self.pad
+            tok = torch.stack(window[:4], 1)[notes].numpy()
+            prog = window[4][notes].numpy() if window[4] is not None else np.zeros(len(tok), np.int64)
+            window = (tok, prog, len(tok) / max(n_file, 1))
+        return self.captioners[int(self.store_ids[file_idx])].caption_shifted(int(self.file_ids[file_idx]), shift,
+                                                                              window=window)
 
     def _sections(self, file_idx, v, splice=None):
         """(captions, positions, events) of the sections of the window at virtual row v of file_idx (see
