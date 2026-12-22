@@ -38,6 +38,10 @@
 #   pc    the winners together (PLAIN_EXTRA, PLAIN_ITERS, default ITERS_LONG);  pcs2  another seed
 #   ph    the finishing pass (config/f1/f1_heal.py: 300 it at block 2048, low LR) from the weights of arm HEAL_FROM (default pc,
 #         trained before it, same OUT), with PLAIN_EXTRA; micro-batch MICRO_HEAL (4)
+# Arms on the 108M base (config/pretrain/cap108.py -> checkpoints/m108, trained first): ptf's options, when does the caption phase start?
+#   ma    after the base's own cooldown (model_bf16.pt), 3,600 it: two cooldowns, as every arm above
+#   mb    from the state before the cooldown (pre_cooldown.pt), 3,600 it: one cooldown
+#   mc    as mb with ma's total notes: 12,500 it (0.58B of the base's cooldown + 0.24B)
 # p0l also keeps its weights at SNAP_ITS (2400,4800; constant LR) and scores them on the first 200 MidiCaps captions
 # ($OUT/scores_snaps.md): is the key still rising? The other p* arms keep no snapshots.
 # env: ARMS, ITERS (1200), H2H_PROMPTS (200), MICRO, OUT (results/r0), RUN (r0), AUTO_STOP=1, LORA_RANK (16),
@@ -208,7 +212,12 @@ spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), 
     LAYERS=2; EXTRA="--aug_transpose=-5,5"; EVAL_EXTRA=""; AI=$ITERS  # AI: this arm's iterations
     BASE=$INIT; CFG=""; WIN=128; MB=${MICRO:-32}; EVW=400
     [[ $1 == p* ]] && { BASE=$PLAIN; AI=${ITERS_LONG:-3600}; EXTRA+=" --end_row_min=64 --save_every=0"; }
+    [[ $1 == m[abc] ]] && { AI=3600; BASE=checkpoints/m108/pre_cooldown.pt; EVAL_EXTRA="$TAB_EVAL"
+        EXTRA+=" --end_row_min=64 --save_every=0 --caption_window=True --caption_free=${FREE_SHARE:-0.75} $TABLES"; }
     case $1 in
+        ma)  free_captions $1 || return 1; BASE=checkpoints/m108/model_bf16.pt ;;
+        mb)  free_captions $1 || return 1 ;;
+        mc)  free_captions $1 || return 1; AI=12500 ;;
         p0)  ;;
         p0s2) EXTRA+=" --seed=1338" ;;
         p0l) AI=${ITERS_XL:-7200}; EXTRA+=" --save_iters=$SNAP_ITS" ;;
@@ -249,7 +258,7 @@ spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), 
 
 F1_SHA=${F1_SHA:-984480006c80d1a18c1d7024d2c13251c8d86e334ae42d7558f8f0d4560c9f79}  # long run's end: f1-ckpt-a, it 31098
 need_f1=0; need_plain=0
-for a in $ARMS; do [[ $a == p* ]] && need_plain=1 || need_f1=1; done
+for a in $ARMS; do case $a in p*) need_plain=1 ;; m*) ;; *) need_f1=1 ;; esac; done
 if [ $need_plain = 1 ] && [ ! -s $PLAIN ]; then
     step "musicar-L from the Hub -> $PLAIN"
     $PY cloud/sync/ckpt.py weights --repo musicar-L >> $OUT/pull.log 2>&1  # checks the sha256
@@ -273,7 +282,7 @@ if [ $need_f1 = 1 ] && [ ! -s $INIT ]; then
         --steps 2000 --batch 64 > $OUT/distill.log 2>&1
     ended $?
 fi
-if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || "${WIN_EXTRA:-}${PLAIN_EXTRA:-}" == *--tables=* ]]; then
+if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || " $ARMS " == *" m"[abc]" "* || "${WIN_EXTRA:-}${PLAIN_EXTRA:-}" == *--tables=* ]]; then
     [ -s results/caption_head/head.pt ] || step "no results/caption_head/head.pt: c4's MidiCaps eval runs with unknown tables"
     # every store train.py loads with config/f1/f1.py (train, val, val2, val_extra clean: no labels -> genre unknown)
     for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation gigamidi_clean_validation; do
@@ -286,7 +295,7 @@ if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || 
 fi
 
 # 1. the micro-batch: the largest that runs 10 steps of the heaviest arm (all arms use it: same batches)
-HEAVY=$(for a in c3a c3b c1b c4 c0 ptf ptw pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
+HEAVY=$(for a in ma mb mc c3a c3b c1b c4 c0 ptf ptw pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
 [ -n "$HEAVY" ] || HEAVY=$([ $need_f1 = 1 ] && echo c0 || echo p0)
 spec ${HEAVY:-c0} || { step "${HEAVY:-c0}: can't start"; exit 1; }
 MICRO=${MICRO:-}
@@ -345,8 +354,9 @@ for a in $ARMS; do
     tr '\r' '\n' < $OUT/$a/eval2048.log | grep -E "^step 0:" | cut -c1-300 | sed 's/^/    /' | tee -a $OUT/steps.log
 
     mark $a length
-    step "$a: length control (30 / 60 / 120 s and none, 32 pieces each)"
-    $PY eval/compare/length_follow.py --checkpoints $D --lengths 30,60,120 --rows 32 --out $OUT/$a/length_follow \
+    step "$a: length control (30 / 60 / 120 s and none, 128 pieces each)"
+    $PY eval/compare/length_follow.py --checkpoints $D --lengths 30,60,120 --rows 128 --batch 32 \
+        --out $OUT/$a/length_follow \
         > $OUT/$a/length_follow.log 2>&1
     ended $?
     grep -E "^\| (checkpoint|r0_$a) " $OUT/$a/length_follow/summary.md 2>/dev/null | sed 's/^/    /' | tee -a $OUT/steps.log

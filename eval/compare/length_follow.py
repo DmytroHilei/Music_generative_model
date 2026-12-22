@@ -40,7 +40,8 @@ def parse_args():
     p = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p.add_argument('--checkpoints', required=True, help='comma-separated checkpoint files / run dirs')
     p.add_argument('--lengths', default='30,60,120,240', help='requested lengths in seconds')
-    p.add_argument('--rows', type=int, default=32, help='rows per length (one batch)')
+    p.add_argument('--rows', type=int, default=32, help='rows per length')
+    p.add_argument('--batch', type=int, default=0, help='rows generated at once, batch b with seed + b (0 = all --rows)')
     p.add_argument('--stop-at', type=float, default=2.0,
                    help='time budget: rows still going at this x L end there (generate length_stop; every model); '
                         "they count as 'stopped', not as ended")
@@ -96,6 +97,19 @@ def summarize(rows):
     return '\n'.join(lines) + '\n'
 
 
+def generate_rows(model, args, length, n_new, rows, seed):
+    """rows pieces from BOS at one requested length (None: no length input), as a list of rows of (1, T) CPU streams."""
+    torch.manual_seed(seed)
+    bos = [torch.full((rows, 1), BOS_PITCH, device=args.device)] + \
+        [torch.zeros(rows, 1, dtype=torch.long, device=args.device)] * 4
+    res = generate(model, *bos[:4], max_new_tokens=n_new, temperature=args.temperature, top_p=args.top_p,
+                   program=None if model.config.n_programs else 0, programs=bos[4] if model.config.n_programs
+                   else None, return_programs=True, eos_t1=args.eos_t1, length_seconds=length,
+                   length_stop=args.stop_at if length else 0.0, eos_ramp=args.eos_ramp, stop_at_end=True)
+    arrays = [t.cpu() for t in res]
+    return [[a[r:r + 1] for a in arrays] for r in range(rows)]
+
+
 def main():
     args = parse_args()
     out = Path(args.out)
@@ -121,23 +135,18 @@ def main():
         for length in runs:
             t0 = time.time()
             n_new = int(args.stop_at * (length or max(lengths)) * args.max_nps)
-            torch.manual_seed(args.seed)
-            bos = [torch.full((args.rows, 1), BOS_PITCH, device=args.device)] + \
-                [torch.zeros(args.rows, 1, dtype=torch.long, device=args.device)] * 4
-            res = generate(model, *bos[:4], max_new_tokens=n_new, temperature=args.temperature, top_p=args.top_p,
-                           program=None if model.config.n_programs else 0, programs=bos[4] if model.config.n_programs
-                           else None, return_programs=True, eos_t1=args.eos_t1, length_seconds=length,
-                           length_stop=args.stop_at if length else 0.0, eos_ramp=args.eos_ramp, stop_at_end=True)
-            arrays = [t.cpu() for t in res]
+            arrays, size = [], args.batch or args.rows
+            for first in range(0, args.rows, size):
+                arrays += generate_rows(model, args, length, n_new, min(size, args.rows - first), args.seed + first // size)
             label = 'none' if length is None else f'{length:g}'
-            for r in range(args.rows):
-                notes, end_s = end_of(arrays[0][r], arrays[3][r])
+            for r, row in enumerate(arrays):
+                notes, end_s = end_of(row[0][0], row[3][0])
                 stopped = bool(length) and end_s is not None and end_s >= args.stop_at * length - 1e-6
-                rows.append(dict(checkpoint=name, iter=it, length=label, row=r, seed=args.seed,
+                rows.append(dict(checkpoint=name, iter=it, length=label, row=r, seed=args.seed + r // size,
                                  notes='' if notes is None else notes, end_s='' if end_s is None else f'{end_s:.2f}',
                                  stopped=int(stopped)))
                 if r < args.midi:
-                    cut = [a[r:r + 1, :notes + 1] if notes is not None else a[r:r + 1] for a in arrays]
+                    cut = [a[:, :notes + 1] if notes is not None else a for a in row]
                     write_midi([c.numpy() for c in cut], 0, out / name / f'len{label}_{r}.mid', args.mp3,
                                args.soundfont)
             done += 1
