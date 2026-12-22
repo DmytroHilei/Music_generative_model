@@ -6,17 +6,23 @@ mean-pooled layer states (eval/probes/embed_probe.py), trained on the Aria-MIDI 
     python data_prep/labels/pseudo/piano_probe.py galaxy-sample --n 100000 --out $P/store/galaxy_sample   # CPU, .venv
     python data_prep/labels/pseudo/piano_probe.py embed --store $P/store/aria_train --labels data/labels/aria_train.jsonl \
         --out $P/aria_train.emb                                                                      # GPU
-    python data_prep/labels/pseudo/piano_probe.py head --train $P/aria_train.emb --tag 224k                 # -> results/genre
-    python data_prep/labels/pseudo/piano_probe.py apply --head results/genre/piano_probe_224k.pt --emb $P/galaxy_sample.emb
+    python data_prep/labels/pseudo/piano_probe.py head --train $P/aria_train.emb --tag 224k_knn             # -> results/genre
+    python data_prep/labels/pseudo/piano_probe.py apply --head results/genre/piano_probe_224k_knn.pt --emb $P/galaxy_sample.emb
 
 galaxy-sample: random kept solo-piano Galaxy files (galaxy_minhash_files.npz, MinHash + pitch rule, basic quality
 filters) read from sources.zlib, tokenized in the v0 format the model reads, first --notes notes -> a token store
 (tokens.u16, programs.u8, offsets.npy, files.npz = row in the Galaxy index, md5, the file's full note count).
 embed: per file the first --notes notes with BOS, layers 7 and 14 mean-pooled over positions >= --skip; written in
 parts of --part files to <out>/part_*.npz (resumable), joined into <out>.npz (keys 7, 14, file, + genre with --labels).
-head: MLP (dropout 0.3, 512) on --layers, temperature on 10% of train, metrics on the labelled aria_validation files
-(data/labels/aria_validation.emb.npz) -> results/genre/piano_probe_<tag>.{pt,json}.
-apply: probabilities per file -> <emb>.genre_<tag>.npz and the expected class shares (files; notes if known).
+head: --seeds MLPs (dropout 0.3, 512) on --layers, probabilities averaged, temperature on 10% of train; mixed with the
+genre votes of the --k most similar training files (cosine in a whitened PCA space, weight --knn-weight, 0 = off), and
+sharpened by a power fitted on the same 10%.
+Metrics on the labelled aria_validation files (data/labels/aria_validation.emb.npz) -> results/genre/
+piano_probe_<tag>.{pt,json} + .bank.npz (the training files that vote, ~240 MB).
+apply: per file prob (calibrated, for the soft genre table), label (index into classes; argmax of prob / class
+share^--prior-power, for one genre word: finds more of the rare genres) and nearest_sim (similarity of the closest
+training file) -> --out or <emb>.genre_<tag>.npz, and the expected class shares (files; notes if known).
+Settings picked on a 12% split of aria_train (26,813 files), not on aria_validation.
 """
 
 import argparse
@@ -120,94 +126,186 @@ def embed_cmd(args):
     print(f'wrote {out}.npz: {len(files):,} files', flush=True)
 
 
-def X(z, idx, layers):
-    return np.concatenate([z[l][idx].astype(np.float32) for l in layers], 1)
-
-
 def build(d, k):
     import torch.nn as nn
     return nn.Sequential(nn.Dropout(0.3), nn.Linear(d, 512), nn.GELU(), nn.Dropout(0.3), nn.Linear(512, k))
 
 
+def neighbour_votes(bank, labels, q, k, n_classes, temp, chunk=1024):
+    """Genre votes of the k most similar bank files (unit rows of bank and q, cosine), softmax(similarity / temp)
+    weights -> (class shares (N, n_classes), similarity of the nearest file (N,))."""
+    import torch
+    P, top = [], []
+    for b in q.split(chunk):
+        v, i = (b @ bank.T).float().topk(min(k, len(bank)), 1)
+        P.append(torch.zeros(len(b), n_classes, device=b.device).scatter_add_(1, labels[i], torch.softmax(v / temp, 1)))
+        top.append(v[:, 0])
+    return torch.cat(P), torch.cat(top)
+
+
+def blend(p, votes, a, prior, power=1.0, floor=0.1):
+    """(1 - a) * p + a * votes, the votes smoothed with floor * class prior; then ^power and renormalised (the average
+    of two calibrated guesses is underconfident, power > 1 corrects that)."""
+    q = ((1 - a) * p + a * (votes + floor * prior) / (1 + floor)) ** power
+    return q / q.sum(1, keepdims=True)
+
+
+def prior_label(p, prior, power):
+    """Class index after dividing by prior^power: 0 = argmax, higher = more rare genres (recall up, precision down)."""
+    return (np.asarray(p) / np.maximum(prior, 1e-6) ** power).argmax(1)
+
+
+def predict(ck, x, dev, bank=None):
+    """Probabilities (N, classes) and nearest-file similarity (None without a bank) of a saved head; x = (N, d) float16
+    array of the layers in ck['layers']. Heads from before the neighbour votes hold one 'state' and no bank."""
+    import torch
+    mu, sd = (torch.as_tensor(ck[k], device=dev) for k in ('mu', 'sd'))
+    states = ck['states'] if 'states' in ck else [ck['state']]
+    ms = []
+    for st in states:
+        m = build(len(mu), len(ck['classes'])).to(dev)
+        m.load_state_dict(st)
+        ms.append(m.eval())
+    if bank is not None:
+        B, L = torch.as_tensor(bank['vec'], device=dev), torch.as_tensor(bank['label'], device=dev).long()
+        W = torch.as_tensor(bank['proj'], device=dev)
+        prior = torch.as_tensor(ck['prior'], device=dev).float()
+    P, top = [], []
+    with torch.no_grad():
+        for a in range(0, len(x), 16384):
+            h = (torch.as_tensor(x[a:a + 16384], device=dev).float() - mu) / sd
+            p = sum(torch.softmax(m(h) / ck['temp'], 1) for m in ms) / len(ms)
+            if bank is not None:
+                q = torch.nn.functional.normalize(h @ W, dim=1).to(B.dtype)
+                v, t = neighbour_votes(B, L, q, ck['k'], len(ck['classes']), ck['knn_temp'])
+                p = blend(p, v, ck['knn_weight'], prior, ck['power'])
+                top.append(t)
+            P.append(p)
+    return torch.cat(P).cpu().numpy(), torch.cat(top).cpu().numpy() if top else None
+
+
 def head(args):
     import torch
     import torch.nn as nn
+    from musicar.data.paths import label_file
     from piano_genre import metrics
-    torch.manual_seed(0)
     dev = 'cuda' if torch.cuda.is_available() else 'cpu'
+    root = Path(args.root)
     layers = args.layers.split(',')
     t = np.load(args.train)
-    from musicar.data.paths import label_file
-    v = np.load(label_file('aria_validation', '.emb.npz', ROOT / 'data/labels'))
+    v = np.load(label_file('aria_validation', '.emb.npz', root / 'data/labels'))
     g = {}
-    for line in open(ROOT / 'data/labels/aria_validation.jsonl'):
+    for line in open(label_file('aria_validation', '.jsonl', root / 'data/labels')):
         r = json.loads(line)
         if r.get('aria', {}).get('genre'):
             g[r['file']] = r['aria']['genre']
     vi = np.array(sorted(g))
-    classes = sorted(set(t['genre'].tolist()) | set(g.values()))
-    ytr = np.array([classes.index(x) for x in t['genre']])
+    genre = t['genre']
+    classes = sorted(set(genre.tolist()) | set(g.values()))
+    ytr = np.array([classes.index(x) for x in genre])
     yte = np.array([classes.index(g[i]) for i in vi])
-    xtr, xte = X(t, np.arange(len(ytr)), layers), X(v, vi, layers)
-    n = len(ytr)
+    xtr = torch.from_numpy(np.concatenate([t[l].astype(np.float16) for l in layers], 1)).to(dev)
+    xte = np.concatenate([v[l][vi].astype(np.float16) for l in layers], 1)
+    n, K = len(ytr), len(classes)
     perm = np.random.default_rng(0).permutation(n)
-    cal, tr = perm[:n // 10], perm[n // 10:]
-    mu, sd = xtr[tr].mean(0), xtr[tr].std(0) + 1e-6
-    T = lambda x: torch.tensor((x - mu) / sd, device=dev)  # noqa: E731
-    A, C, B = T(xtr[tr]), T(xtr[cal]), T(xte)
-    ya, yc = torch.tensor(ytr[tr], device=dev), torch.tensor(ytr[cal], device=dev)
-    m = build(A.shape[1], len(classes)).to(dev)
-    steps = args.epochs * max(1, len(tr) // 256)
-    opt = torch.optim.AdamW(m.parameters(), lr=1e-3, weight_decay=0.1)
-    sch = torch.optim.lr_scheduler.OneCycleLR(opt, 1e-3, total_steps=steps)
-    m.train()
-    for _ in range(steps):
-        i = torch.randint(0, len(tr), (256,), device=dev)
-        loss = nn.functional.cross_entropy(m(A[i]), ya[i])
-        opt.zero_grad()
-        loss.backward()
-        opt.step()
-        sch.step()
-    m.eval()
-    with torch.no_grad():
-        lc, lt = m(C), m(B)
-        ts = np.exp(np.linspace(np.log(0.5), np.log(8), 80))
-        temp = float(ts[int(np.argmin([nn.functional.cross_entropy(lc / x, yc).item() for x in ts]))])
-        P = torch.softmax(lt / temp, 1).cpu().numpy()
+    cal, tr = (torch.tensor(i, device=dev) for i in (perm[:n // 10], perm[n // 10:]))
+    s = xtr[tr[:40000]].float()
+    mu, sd = s.mean(0), s.std(0) + 1e-6
+    y = torch.tensor(ytr, device=dev)
+    z = lambda i: (xtr[i].float() - mu) / sd  # noqa: E731
+    steps = args.epochs * max(1, len(tr) // args.head_batch)
+    states, logits = [], []
+    for seed in range(args.seeds):
+        torch.manual_seed(seed)
+        m = build(xtr.shape[1], K).to(dev)
+        opt = torch.optim.AdamW(m.parameters(), lr=1e-3, weight_decay=0.1)
+        sch = torch.optim.lr_scheduler.OneCycleLR(opt, 1e-3, total_steps=steps)
+        for _ in range(steps):
+            i = tr[torch.randint(0, len(tr), (args.head_batch,), device=dev)]
+            loss = nn.functional.cross_entropy(m(z(i)), y[i])
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            sch.step()
+        m.eval()
+        with torch.no_grad():
+            logits.append(torch.cat([m(z(c)) for c in cal.split(16384)]))
+        states.append({k: x.cpu() for k, x in m.state_dict().items()})
+    ts = np.exp(np.linspace(np.log(0.5), np.log(8), 80))
+    nll = [nn.functional.nll_loss((sum(torch.softmax(l / x, 1) for l in logits) / len(logits)).log(), y[cal]).item()
+           for x in ts]
+    prior = np.bincount(ytr, minlength=K) / n
+    ck = dict(states=states, mu=mu.cpu().numpy(), sd=sd.cpu().numpy(), temp=float(ts[int(np.argmin(nll))]),
+              classes=classes, layers=layers, prior=prior, prior_power=args.prior_power)
+    bank = None
+    if args.knn_weight:
+        # neighbour space: whitened top principal components of the standardised states; every train file votes
+        s = z(tr[:40000])
+        _, sv, vh = torch.linalg.svd(s - s.mean(0), full_matrices=False)
+        W = vh[:args.knn_dim].T / (sv[:args.knn_dim] / sv[0])
+        with torch.no_grad():
+            vec = torch.cat([nn.functional.normalize(z(i) @ W, dim=1).half() for i in
+                             torch.arange(n, device=dev).split(16384)])
+        # calibration files are scored without themselves in the bank, as new files will be
+        pc = sum(torch.softmax(l / ck['temp'], 1) for l in logits) / len(logits)
+        vc, _ = neighbour_votes(vec[tr], y[tr], vec[cal], args.k, K, args.knn_temp)
+        pt = torch.tensor(prior, device=dev).float()
+        ck['power'] = float(min(np.arange(0.8, 2.0, 0.02), key=lambda x: nn.functional.nll_loss(
+            blend(pc, vc, args.knn_weight, pt, float(x)).log(), y[cal]).item()))
+        bank = dict(vec=vec.cpu().numpy(), label=ytr.astype(np.uint8), proj=W.cpu().numpy())
+        ck.update(k=args.k, knn_temp=args.knn_temp, knn_weight=args.knn_weight)
+        del vec
+    P, top = predict(ck, xte, dev, bank)
     r = metrics(P, yte, classes)
     conf, pred = P.max(1), P.argmax(1)
-    r.update(temperature=temp, n_train=int(len(tr)), n_val=int(len(yte)), layers=layers, train=str(args.train),
+    lab = prior_label(P, prior, args.prior_power)
+    rare = metrics(np.eye(K)[lab], yte, classes)
+    r.update(temperature=ck['temp'], n_train=int(len(tr)), n_val=int(len(yte)), layers=layers, train=str(args.train),
+             seeds=args.seeds, knn=dict(weight=args.knn_weight, k=args.k, temp=args.knn_temp, dim=args.knn_dim,
+                                         power=ck.get('power')),
+             label=dict(prior_power=args.prior_power, **{k: rare[k] for k in ('acc', 'macro_f1', 'recall', 'precision')}),
              top2=float((np.argsort(-P, 1)[:, :2] == yte[:, None]).any(1).mean()),
              by_conf={str(th): dict(share=float((conf >= th).mean()),
                                     precision=float((pred[conf >= th] == yte[conf >= th]).mean()))
                       for th in (0.5, 0.7, 0.8, 0.9)},
-             val_counts=dict(zip(classes, np.bincount(yte, minlength=len(classes)).tolist())))
-    out = ROOT / 'results/genre'
+             val_counts=dict(zip(classes, np.bincount(yte, minlength=K).tolist())))
+    if top is not None:
+        r['nearest_sim_quartiles'] = np.quantile(top, (0.25, 0.5, 0.75)).round(3).tolist()
+    out = root / 'results/genre'
     out.mkdir(parents=True, exist_ok=True)
-    torch.save(dict(state=m.state_dict(), mu=mu, sd=sd, temp=temp, classes=classes, layers=layers),
-               out / f'piano_probe_{args.tag}.pt')
+    torch.save(ck, out / f'piano_probe_{args.tag}.pt')
+    if bank is not None:
+        np.savez(out / f'piano_probe_{args.tag}.bank.npz', **bank)
     (out / f'piano_probe_{args.tag}.json').write_text(json.dumps(r, indent=1))
     print(f"head {args.tag}: {len(tr):,} train files, acc {r['acc']:.3f} macro-F1 {r['macro_f1']:.3f} nll {r['nll']:.3f}"
           f" ece {r['ece']:.3f} share@prec80 {r['share_at_prec80']:.3f} top-2 {r['top2']:.3f}", flush=True)
     print(' recall', {c: None if x is None else round(x, 2) for c, x in r['recall'].items()}, flush=True)
+    print(f" label (prior^{args.prior_power}): acc {rare['acc']:.3f} macro-F1 {rare['macro_f1']:.3f} recall",
+          {c: None if x is None else round(x, 2) for c, x in rare['recall'].items()}, flush=True)
 
 
 def apply(args):
     import torch
-    ck = torch.load(args.head, weights_only=False)
+    dev = 'cuda' if torch.cuda.is_available() else 'cpu'
+    ck = torch.load(args.head, map_location='cpu', weights_only=False)
+    bank = np.load(Path(args.head).with_suffix('.bank.npz')) if ck.get('knn_weight') else None
     z = np.load(args.emb)
-    x = (X(z, np.arange(len(z[ck['layers'][0]])), ck['layers']) - ck['mu']) / ck['sd']
-    m = build(x.shape[1], len(ck['classes']))
-    m.load_state_dict(ck['state'])
-    m.eval()
-    with torch.no_grad():
-        P = torch.cat([torch.softmax(m(torch.tensor(x[a:a + 65536])) / ck['temp'], 1)
-                       for a in range(0, len(x), 65536)]).numpy()
+    P, top = predict(ck, np.concatenate([z[l].astype(np.float16) for l in ck['layers']], 1), dev, bank)
     tag = Path(args.head).stem.replace('piano_probe_', '')
     out = str(args.emb).removesuffix('.npz') + f'.genre_{tag}.npz'
-    np.savez(out, prob=P.astype(np.float16), classes=np.array(ck['classes']), src_file=z['src_file'])
+    if args.out:
+        out = args.out
+    extra = {} if top is None else dict(nearest_sim=top.astype(np.float16))
+    if 'prior' in ck:
+        extra['label'] = prior_label(P, ck['prior'], ck['prior_power']).astype(np.uint8)
+    np.savez(out, prob=P.astype(np.float16), classes=np.array(ck['classes']), src_file=z['src_file'], **extra)
     res = dict(files=dict(zip(ck['classes'], P.mean(0).round(4).tolist())),
                conf_ge_0_8=float((P.max(1) >= 0.8).mean()), n=int(len(P)))
+    if 'label' in extra:
+        res['labels'] = dict(zip(ck['classes'], (np.bincount(extra['label'], minlength=P.shape[1]) / len(P)).round(4)
+                                 .tolist()))
+    if top is not None:
+        res['nearest_sim_quartiles'] = np.quantile(top, (0.25, 0.5, 0.75)).round(3).tolist()
     if args.store and (Path(args.store) / 'files.npz').exists():
         w = np.load(Path(args.store) / 'files.npz')['notes'][z['src_file']].astype(np.float64)[:, None]
         res['notes'] = dict(zip(ck['classes'], ((P * w).sum(0) / w.sum()).round(4).tolist()))
@@ -234,8 +332,16 @@ def main():
     ap.add_argument('--out')
     ap.add_argument('--train')
     ap.add_argument('--tag', default='20k')
-    ap.add_argument('--layers', default='14')
-    ap.add_argument('--epochs', type=int, default=30)
+    ap.add_argument('--layers', default='7,14')
+    ap.add_argument('--epochs', type=int, default=12)
+    ap.add_argument('--head-batch', type=int, default=512)
+    ap.add_argument('--seeds', type=int, default=3)
+    ap.add_argument('--knn-weight', type=float, default=0.3)
+    ap.add_argument('--k', type=int, default=20)
+    ap.add_argument('--knn-temp', type=float, default=0.03)
+    ap.add_argument('--knn-dim', type=int, default=512)
+    ap.add_argument('--prior-power', type=float, default=0.15)
+    ap.add_argument('--root', default=str(ROOT), help='checkout with data/labels and results/')
     ap.add_argument('--head')
     ap.add_argument('--emb')
     args = ap.parse_args()
