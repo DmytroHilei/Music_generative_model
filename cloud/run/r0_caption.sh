@@ -36,6 +36,10 @@
 #   pf    pw + the cleaned Haiku / Qwen free-text captions at FREE_SHARE (data/captions/train, cloud/run/enc_ship.sh copies them)
 #   pt    + genre / key tables
 #   pc    the winners together (PLAIN_EXTRA, PLAIN_ITERS, default ITERS_LONG);  pcs2  another seed
+#   ph    the finishing pass (config/f1/f1_heal.py: 300 it at block 2048, low LR) from the weights of arm HEAL_FROM (default pc,
+#         trained before it, same OUT), with PLAIN_EXTRA; micro-batch MICRO_HEAL (4)
+# p0l also keeps its weights at SNAP_ITS (2400,4800; constant LR) and scores them on the first 200 MidiCaps captions
+# ($OUT/scores_snaps.md): is the key still rising? The other p* arms keep no snapshots.
 # env: ARMS, ITERS (1200), H2H_PROMPTS (200), MICRO, OUT (results/r0), RUN (r0), AUTO_STOP=1, LORA_RANK (16),
 # PRICE (USD per hour of the instance: the dashboard's cost line), ITERS_LONG (3600, arm cwl), FREE_SHARE (0.75, c7),
 # SKIP_DONE=1 (arms whose state is done are skipped, evals included: a later run with more arms in the same OUT).
@@ -60,6 +64,7 @@ ITERS=${ITERS:-1200}
 H2H=${H2H_PROMPTS:-200}
 R=${LORA_RANK:-16}
 WEIGHTS=${WEIGHTS:-best}
+SNAP_ITS=${SNAP_ITS:-2400,4800}
 F1=checkpoints/f1/model_bf16.pt
 INIT=checkpoints/f1_clamp3/model_bf16.pt
 PLAIN=checkpoints/musicar-L/model_bf16.pt  # the public musicar-L, base of the p* arms
@@ -199,14 +204,14 @@ free_captions() {  # the free-text captions are there (flat or under captions/tr
     [ -s data/captions/gigamidi_train.free.jsonl ] || [ -s data/captions/train/gigamidi_train.free.jsonl ] \
         || { echo "$1: no free captions"; return 1; }
 }
-spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI
+spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), WIN (windows per step), MB (micro-batch), EVW (eval windows)
     LAYERS=2; EXTRA="--aug_transpose=-5,5"; EVAL_EXTRA=""; AI=$ITERS  # AI: this arm's iterations
-    BASE=$INIT
-    [[ $1 == p* ]] && { BASE=$PLAIN; AI=${ITERS_LONG:-3600}; EXTRA+=" --end_row_min=64"; }
+    BASE=$INIT; CFG=""; WIN=128; MB=${MICRO:-32}; EVW=400
+    [[ $1 == p* ]] && { BASE=$PLAIN; AI=${ITERS_LONG:-3600}; EXTRA+=" --end_row_min=64 --save_every=0"; }
     case $1 in
         p0)  ;;
         p0s2) EXTRA+=" --seed=1338" ;;
-        p0l) AI=${ITERS_XL:-7200} ;;
+        p0l) AI=${ITERS_XL:-7200}; EXTRA+=" --save_iters=$SNAP_ITS" ;;
         pw)  EXTRA+=" --caption_window=True" ;;
         pf)  free_captions $1 || return 1
              EXTRA+=" --caption_window=True --caption_free=${FREE_SHARE:-0.75}" ;;
@@ -215,6 +220,10 @@ spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI
              [[ $PLAIN_EXTRA != *--caption_free=* ]] || free_captions $1 || return 1
              [[ $PLAIN_EXTRA == *--tables=* ]] && EVAL_EXTRA="$TAB_EVAL"
              [ $1 = pcs2 ] && EXTRA+=" --seed=1338" ;;
+        ph)  BASE=checkpoints/r0_${HEAL_FROM:-pc}/model_bf16.pt; CFG=config/f1/f1_heal.py; AI=300; WIN=32; MB=${MICRO_HEAL:-4}; EVW=100
+             EXTRA+=" ${PLAIN_EXTRA:-}"
+             [[ ${PLAIN_EXTRA:-} != *--caption_free=* ]] || free_captions $1 || return 1
+             [[ ${PLAIN_EXTRA:-} == *--tables=* ]] && EVAL_EXTRA="$TAB_EVAL" ;;
         c0)  ;;
         c0s2) EXTRA+=" --seed=1338" ;;
         c1)  EXTRA+=" --slot_lora=$R --freeze_trunk=True --freeze_trunk_keep=transformer.text_prefix,transformer.section_prefix" ;;
@@ -276,6 +285,7 @@ fi
 
 # 1. the micro-batch: the largest that runs 10 steps of the heaviest arm (all arms use it: same batches)
 HEAVY=$(for a in c3a c3b c1b c4 c0 pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
+[ -n "$HEAVY" ] || HEAVY=$([ $need_f1 = 1 ] && echo c0 || echo p0)
 spec ${HEAVY:-c0} || { step "${HEAVY:-c0}: can't start"; exit 1; }
 MICRO=${MICRO:-}
 for m in $([ -z "$MICRO" ] && echo 32 16 8 4); do
@@ -301,16 +311,18 @@ for a in $ARMS; do
     spec $a || { step "$a skipped"; mkdir -p $OUT/$a; mark $a skipped; continue; }
     D=checkpoints/r0_$a
     mkdir -p $OUT/$a
+    [ -s $BASE ] || { step "$a: no $BASE"; mark $a failed; continue; }
     if [ ! -s $D/model_bf16.pt ] || ! grep -q "^step $((AI - 1)):" $OUT/$a/steps.txt 2>/dev/null; then
         rm -rf $D
         mark $a training
         step "$a: encoder top $LAYERS, $AI it from $BASE, $EXTRA"
         # shellcheck disable=SC2086
-        $PY train.py config/f1/f1.py config/f1/f1_cap.py config/f1/f1_enc.py --init_ckpt=$BASE --text_encoder=clamp3 \
+        $PY train.py config/f1/f1.py config/f1/f1_cap.py config/f1/f1_enc.py $CFG --init_ckpt=$BASE --text_encoder=clamp3 \
             --text_train_layers=$LAYERS --out_dir=$D --wandb_run_name=r0-$a --max_iters=$AI --lr_decay_iters=$AI \
-            --batch_size=$MICRO --gradient_accumulation_steps=$((128 / MICRO)) --act_ckpt=0 \
-            --eval_iters=$(( (400 + MICRO - 1) / MICRO )) $EXTRA > $OUT/$a/train.log 2>&1
-        ended $?
+            --batch_size=$MB --gradient_accumulation_steps=$((WIN / MB)) --act_ckpt=0 \
+            --eval_iters=$(( (EVW + MB - 1) / MB )) $EXTRA > $OUT/$a/train.log 2>&1
+        code=$?; ended $code
+        [ $code = 0 ] && rm -f $D/ckpt.pt  # the finished run's optimizer state (~3 GB): nothing reads it
         tr '\r' '\n' < $OUT/$a/train.log | grep -E "^step [0-9]+:" | cut -c1-600 > $OUT/$a/steps.txt
         cut -c1-300 $OUT/$a/steps.txt | sed 's/^/    /' | tee -a $OUT/steps.log
     fi
@@ -329,6 +341,13 @@ for a in $ARMS; do
         --out_dir=checkpoints/r0_eval2048 $EVAL_EXTRA > $OUT/$a/eval2048.log 2>&1
     ended $?
     tr '\r' '\n' < $OUT/$a/eval2048.log | grep -E "^step 0:" | cut -c1-300 | sed 's/^/    /' | tee -a $OUT/steps.log
+
+    mark $a length
+    step "$a: length control (30 / 60 / 120 s and none, 32 pieces each)"
+    $PY eval/compare/length_follow.py --checkpoints $D --lengths 30,60,120 --rows 32 --out $OUT/$a/length_follow \
+        > $OUT/$a/length_follow.log 2>&1
+    ended $?
+    grep -E "^\| (checkpoint|r0_$a) " $OUT/$a/length_follow/summary.md 2>/dev/null | sed 's/^/    /' | tee -a $OUT/steps.log
 
     mark $a opening_gain
     step "$a: text gain per position after BOS"
@@ -359,6 +378,27 @@ for a in $ARMS; do
     mkdir -p $OUT/midicaps && cp -r results/head2head/midicaps/r0_$a $OUT/midicaps/ 2>/dev/null
     grep -E "^\| (r0_$a|f1|midi_llm) \|" $OUT/scores_first$H2H.md 2>/dev/null | head -3 | cut -c1-250 \
         | sed 's/^/    /' | tee -a $OUT/steps.log
+    if [ $a = p0l ]; then
+        mark $a snapshots
+        names=""
+        for i in ${SNAP_ITS//,/ }; do
+            [ -s $D/model_bf16_it$i.pt ] || { step "$a: no weights at it $i"; continue; }
+            step "$a: it $i, first 200 MidiCaps captions"
+            $PY eval/compare/head2head.py ours --system f1 --task midicaps --name r0_${a}_it$i --prompts 200 \
+                --set checkpoint=$D/model_bf16_it$i.pt > $OUT/$a/midicaps_it$i.log 2>&1
+            ended $?
+            names+=" r0_${a}_it$i"
+        done
+        if [ -n "$names" ]; then
+            $PY eval/compare/h2h_midicaps.py score --first 200 --stem scores_snaps --systems $names r0_$a --draws 2000 \
+                > $OUT/$a/snaps_score.log 2>&1
+            mv results/head2head/midicaps/scores_snaps.* $OUT/ 2>/dev/null
+            for n in $names; do  # out of the folder the later arms' scores read: these have 200 files, not $H2H
+                rm -rf $OUT/midicaps/$n; mv results/head2head/midicaps/$n $OUT/midicaps/
+            done
+            grep -E "^\| (r0_|real )" $OUT/scores_snaps.md 2>/dev/null | head -4 | cut -c1-250 | sed 's/^/    /' | tee -a $OUT/steps.log
+        fi
+    fi
     mark $a done
     upload
 done

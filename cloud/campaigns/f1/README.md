@@ -14,7 +14,7 @@ Discover stores).
 
 | # | where | command | time |
 |---|---|---|---|
-| 1 | laptop | `ssh -p PORT root@HOST 'git clone -b transformer-v2 https://github.com/DmytroHilei/Music_generative_model.git music'` | 1 min |
+| 1 | laptop | `ssh -p PORT root@HOST 'git clone -b main https://github.com/DmytroHilei/Music_generative_model.git music'` | 1 min |
 | 2 | laptop | `cloud/run/f1_ship.sh code -p PORT root@HOST` (uncommitted code + `cloud/secrets.env`) | 1 min |
 | 3 | instance | `cd music && DATA_STORES=gigamidi_train,aria_train,gigamidi_clean_validation,aria_validation,gigamidi_heldout_validation bash cloud/setup/setup_instance.sh` | ~55 min |
 | 4 | laptop, during 3 | `cloud/run/f1_ship.sh weights -p PORT root@HOST` (1.9 GB, sha256 checked) | uplink |

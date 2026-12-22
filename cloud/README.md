@@ -75,7 +75,7 @@ cloud/sync/ckpt.py pull    ◄──────────    <you>/long_450m-
 ```
 tmux new -s run                    # optional, survives SSH drops (the run itself does not need it)
 git clone https://github.com/DmytroHilei/Music_generative_model.git music && cd music
-git checkout transformer-v2        # or the exact commit you tested
+git checkout main                  # or the exact commit you tested
 cp cloud/secrets.env.example cloud/secrets.env && nano cloud/secrets.env   # HF_TOKEN, WANDB_API_KEY, AUTO_STOP=1
 bash cloud/setup/setup_instance.sh       # ~10 min: packages, data download + sha256 verify, accounts
 .venv/bin/python cloud/setup/preflight.py --hours H      # ~15-20 min, see below
@@ -146,7 +146,7 @@ checked), the tables are built on the instance.
 | # | where | command | time |
 |---|---|---|---|
 | 1 | vast.ai | one RTX 5090 with the filters of section 1, disk ≥ 100 GB; on it `curl -s ipinfo.io/country` (not CN) and `curl -sI https://huggingface.co \| head -1` | |
-| 2 | laptop | `ssh -p PORT root@HOST 'git clone -b transformer-v2 https://github.com/DmytroHilei/Music_generative_model.git music'` | 1 min |
+| 2 | laptop | `ssh -p PORT root@HOST 'git clone -b main https://github.com/DmytroHilei/Music_generative_model.git music'` | 1 min |
 | 3 | laptop | `cloud/run/f1_ship.sh secrets -p PORT root@HOST` (HF token, wandb key, AUTO_STOP=1) | seconds |
 | 4 | laptop, main checkout | `F1_WEIGHTS=hub cloud/run/enc_ship.sh -p PORT root@HOST` (MidiCaps eval files + `results/caption_head/head.pt`) | uplink |
 | 5 | instance | `cd music && DATA_STORES=gigamidi_train,aria_train,gigamidi_clean_validation,aria_validation,gigamidi_heldout_validation bash cloud/setup/setup_instance.sh` | 20-55 min |
@@ -162,6 +162,11 @@ early / table gains, then the eval numbers as they arrive; GPU, disk, time and c
 `results/r0/dashboard.txt` and uploaded with the results; details in `logs/r0.log` and `results/r0/steps.log`. Results
 go to `<user>/r0-results` after every arm, and with `AUTO_STOP=1` the instance stops at the end. Starting the script again skips the training of arms whose weights and last step exist (their evals
 run again).
+
+Arms from the plain base (`p0 p0l p0s2 pw pf pt pc pcs2 ph`, header of the script): musicar-L from the Hub with a fresh text adapter,
+no F1 weights. Step 4 also copies the cleaned captions `data/captions/train/{gigamidi,aria}_train.free.jsonl`. Step 6:
+`ARMS="p0 p0l p0s2 pw pf" H2H_PROMPTS=500 MICRO=32 PRICE=<$/h> setsid nohup bash cloud/run/r0_caption.sh ...` (~13 h), then
+`ARMS="pc pcs2 ph" PLAIN_EXTRA="<winning options>" PLAIN_ITERS=<length>`. Weights: only the best arm's go to the Hub (`WEIGHTS`).
 
 Arm `c7` (c4 + the Haiku / Qwen free-text captions of the caption sets, `--caption_free`): on the laptop, main
 checkout, `python data_prep/labels/census_captions.py --sets results/caption_census* --out <dir>`, copy

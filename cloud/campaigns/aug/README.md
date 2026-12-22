@@ -24,7 +24,7 @@ the runs should be 3-4x faster than on the laptop: about 7-10 h in all.
 | # | where | command | time |
 |---|---|---|---|
 | 1 | vast.ai | one RTX 5090 with the filters of `cloud/README.md` section 1; disk ≥ 40 GB is enough | |
-| 2 | instance | `git clone -b transformer-v2 https://github.com/DmytroHilei/Music_generative_model.git music && cd music` | 1 min |
+| 2 | instance | `git clone -b main https://github.com/DmytroHilei/Music_generative_model.git music && cd music` | 1 min |
 | 3 | instance | `cp cloud/secrets.env.example cloud/secrets.env && nano cloud/secrets.env` (HF_TOKEN, AUTO_STOP=1; WANDB_API_KEY can stay empty) | 1 min |
 | 4 | instance | `mkdir -p logs && MICRO=16 setsid nohup bash cloud/campaigns/aug/aug_all.sh > logs/aug_all.log 2>&1 < /dev/null &` | ~7-10 h (estimate) |
 | 5 | laptop | `hf download <user>/aug-results --local-dir results/aug_sweep_5090`, then destroy the instance | |

@@ -8,7 +8,7 @@
 # `hf auth login`, the wandb key in ~/.netrc, AUTO_STOP=1; mode 600, never printed). weights:
 # checkpoints/f1_plain512_long and checkpoints/f1_capphase model_bf16.pt, sha256 compared on both sides.
 # The clone must exist first (REMOTE_DIR, default music):
-#   ssh -p PORT root@HOST 'git clone -b transformer-v2 https://github.com/DmytroHilei/Music_generative_model.git music'
+#   ssh -p PORT root@HOST 'git clone -b main https://github.com/DmytroHilei/Music_generative_model.git music'
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 MODE=${1:-}

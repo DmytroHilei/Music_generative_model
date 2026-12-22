@@ -50,6 +50,9 @@ FREE_LENGTHS = ('short', 'medium', 'long')  # the free-text captions' lengths (d
 UK_SHARE = 0.3
 # caption_window: from this share of the file's notes on, a window counts as the whole file (its captions stay as they are)
 WHOLE_FILE = 0.9
+# ... and a full MidiCaps caption that fits the window is taken this often (MIDICAPS_FULL for whole files): about half of them
+# fit, so the share of windows with one stays as without caption_window (~15% on held-out GigaMIDI windows of 512 notes)
+MIDICAPS_FULL_WINDOW = 0.85
 P_ATTR = dict(mood=0.8, genre=0.8, drums=1.0, ballad=1.0, instruments=0.7, use=0.6, solo=1.0,
               no_drums=0.4)  # other attributes: 0.5
 NOT_ALONE = {'ballad', 'solo'}  # don't count as the one kept attribute: 'ballad' only sets the noun, 'solo' needs
@@ -275,7 +278,8 @@ class StoreCaptions:
         row = self.labels.get(i, {})
         mc = row.get('midicaps')
         full = (mc or {}).get('caption') if lang == 'en' else self.uk_full.get(i)
-        if full and rng.random() < MIDICAPS_FULL and (window is None or _text_fits(full, window)):
+        if full and rng.random() < (MIDICAPS_FULL if window is None else MIDICAPS_FULL_WINDOW) \
+                and (window is None or _text_fits(full, window)):
             return full, 0
         attrs = self._attributes(i, row, rng)
         if window is not None:
