@@ -257,7 +257,7 @@ def report(D, dev_logits, test_logits, out, extra):
               f"(prior^0.15 {r[name + '_label']['macro_f1']:.3f}) mAP {s['mean_ap']:.3f} ece {s['ece']:.3f} | AP",
               *(f"{c}={v['ap']:.2f}" for c, v in s['per_class'].items()), flush=True)
     Path(str(out) + '.json').write_text(json.dumps(r, indent=1))
-    np.savez(str(out) + '.test.npz', prob=p.astype(np.float32), file=te)
+    np.savez(str(out) + '.test.npz', prob=p.astype(np.float32), files=te)
     return temp
 
 
@@ -398,11 +398,13 @@ def train_cmd(args):
                 best, best_state = nll, snapshot()
     if args.steps:
         return
+    ck = dict(state=best_state, temp=1.0, classes=D.classes, freeze=args.freeze, last=args.last, base=args.checkpoint,
+              prior=D.y[tr].mean(0))
+    torch.save(ck, str(args.out) + '.pt')  # before the scoring: a crash there must not cost the weights
     net.load_state_dict(best_state, strict=False)
     dl, tl = predict(dv), predict(te)
-    temp = report(D, dl, tl, args.out, dict(kind='tuned', best_dev_nll=best, args=vars(args)))
-    torch.save(dict(state=best_state, temp=temp, classes=D.classes, freeze=args.freeze, last=args.last,
-                    base=args.checkpoint, prior=D.y[tr].mean(0)), str(args.out) + '.pt')
+    ck['temp'] = report(D, dl, tl, args.out, dict(kind='tuned', best_dev_nll=best, args=vars(args)))
+    torch.save(ck, str(args.out) + '.pt')
     print(f'wrote {args.out}.pt', flush=True)
 
 
