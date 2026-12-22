@@ -295,9 +295,10 @@ def frozen_cmd(args):
         del lm
     E = torch.from_numpy(np.load(cache)).cuda().float()
     tr, dv, te = (torch.tensor(np.flatnonzero(D.split == s), device='cuda') for s in range(3))
-    E = (E - E[tr].mean(0)) / (E[tr].std(0) + 1e-6)
+    mu, sd = E[tr].mean(0), E[tr].std(0) + 1e-6
+    E = (E - mu) / sd
     Y = torch.from_numpy(D.y).cuda()
-    lo = {1: 0, 2: 0}
+    lo, states = {1: 0, 2: 0}, []
     for seed in range(3):
         torch.manual_seed(seed)
         m = build(E.size(1), len(D.classes)).cuda()
@@ -312,10 +313,14 @@ def frozen_cmd(args):
             opt.step()
             sch.step()
         m.eval()
+        states.append({k: v.cpu() for k, v in m.state_dict().items()})
         with torch.no_grad():
             for s, i in ((1, dv), (2, te)):
                 lo[s] = lo[s] + torch.softmax(m(E[i]), 1).cpu().numpy() / 3
-    report(D, np.log(lo[1] + 1e-9), np.log(lo[2] + 1e-9), args.out, dict(kind='frozen'))
+    temp = report(D, np.log(lo[1] + 1e-9), np.log(lo[2] + 1e-9), args.out, dict(kind='frozen'))
+    # temp divides the log of the heads' mean probability, before the softmax
+    torch.save(dict(states=states, mu=mu.cpu().numpy(), sd=sd.cpu().numpy(), temp=temp, classes=D.classes,
+                    layers=['7', '14'], base=args.checkpoint, prior=D.y[D.split == 0].mean(0)), str(args.out) + '.pt')
 
 
 def train_cmd(args):
