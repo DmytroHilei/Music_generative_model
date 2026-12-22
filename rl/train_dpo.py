@@ -11,6 +11,11 @@ The reference log-probs are recomputed by this script with the initial weights, 
 cached next to the pairs (ref_<model>.npz): the builder's bf16 numbers differ by ~0.01 nats / note, which at
 beta 50 would be a fake margin at step 0.
 
+A trailing EOS row is not scored (drop_eos; --keep-eos = old behaviour): real continuations never end inside the
+window, so EOS only ever sits on the rejected side and DPO would learn "never end". Most of those EOS are also a
+window artifact, not a musical choice: the caption phase's end windows (boundary_end) put EOS at row 512 of a block
+of 512, and mid-piece openings end there (1,202 of 3,995 self-play pairs, 2026-12-21). The notes before it stay.
+
     PYTHONPATH=.:logs/gen_search/textpkgs .venv-cuda/bin/python rl/train_dpo.py --init musicar-L-caption \
         --pairs <dir>[:n],<dir>[:n] --beta 10 --lr 2e-6 --out checkpoints/dpo/<arm>
 
@@ -34,6 +39,7 @@ import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from musicar.data.loader import EOS_PITCH  # noqa: E402
 from musicar.hub import resolve  # noqa: E402
 from musicar.model.checkpoint import bf16_cpu_state, load_model, read_checkpoint, save_atomic  # noqa: E402
 from rl.common import caption_states, load_pairs, pair_rows, score_rows  # noqa: E402
@@ -53,6 +59,7 @@ def parse_args():
     p.add_argument('--clip', type=float, default=1.0)
     p.add_argument('--eval-every', type=int, default=50)
     p.add_argument('--seed', type=int, default=0)
+    p.add_argument('--keep-eos', action='store_true', help='score the EOS row that ends an early-ending side')
     p.add_argument('--no-save', action='store_true', help='metrics only (sweep arms that lose)')
     p.add_argument('--out', required=True)
     return p.parse_args()
@@ -60,6 +67,18 @@ def parse_args():
 
 def held_out(name, share):
     return int(hashlib.md5(name.encode()).hexdigest()[:8], 16) / 16 ** 8 < share
+
+
+def drop_eos(z):
+    """Shorten every side that ends in an EOS row by that row, in place; returns {side: sides shortened}."""
+    cut = {}
+    for side in ('chosen', 'rejected'):
+        n = np.asarray(z[f'{side}_len']).astype(np.int64)
+        last = z[side][np.arange(len(n)), np.maximum(n - 1, 0), 0]
+        ends = (n > 1) & (last == EOS_PITCH)
+        z[f'{side}_len'] = n - ends
+        cut[side] = int(ends.sum())
+    return cut
 
 
 def ref_logps(model, z, d, tag, ctx, states):
@@ -96,13 +115,16 @@ def main():
     model, _ = load_model(ckpt, dev, torch.float32)
     model.act_ckpt = -1
     ctx = torch.autocast('cuda', dtype=torch.bfloat16)
-    tag = hashlib.md5(str(ckpt).encode()).hexdigest()[:8]
+    tag = hashlib.md5(str(ckpt).encode()).hexdigest()[:8] + ('' if args.keep_eos else '_noeos')  # own ref cache
 
     # pairs: (set index, pair index, train?)
     sets, items = [], []
     for spec in args.pairs.split(','):
         d, _, n = spec.partition(':')
         z = load_pairs(d)
+        if not args.keep_eos:
+            cut = drop_eos(z)
+            print(f"{d}: EOS row dropped from {cut['chosen']} chosen, {cut['rejected']} rejected sides")
         sets.append((d, z))
     states = caption_states(model, [c for _, z in sets for c in z['caption']], dev)
     for k, (d, z) in enumerate(sets):

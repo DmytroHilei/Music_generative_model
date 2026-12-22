@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Night 2, after rl/sweep.sh (sweep 1), until DEADLINE (epoch seconds; steps get `timeout` to it, none starts later):
 #   1. winner of sweep 1 by rl/pick_winner.py (rule fixed before the results); none -> two conservative arms
-#      (beta 300 lr 1e-6, beta 100 lr 5e-7) through sweep.sh, pick again, stop if still none
+#      (beta 300 lr 3e-6, beta 1000 lr 1e-5: held back by beta, not by an lr whose update bf16 saving rounds away)
+#      through sweep.sh, pick again, stop if still none
 #   2. winner retrained and saved (checkpoints/dpo/<arm>_keep)
 #   3. MuQ-Eval gate rate on the drift-eval continuations (reference, winner, real) + caption checks (reference, winner)
 #   4. round 2 (SPIN): self-play pairs rebuilt with the winner on unused pool rows (750 + 750 prompts), trained from the
@@ -55,7 +56,7 @@ winner=$($PY rl/pick_winner.py "$S" 2>>"$LOG.detail" || echo none)
 say "sweep 1 pick: $winner"
 if [ "$winner" = none ]; then
   [ "$(left)" -lt 120 ] && { say "deadline before the conservative arms"; exit 0; }
-  ARMS="b300_lr1e-6 b100_lr5e-7" timeout "$(left)" bash rl/sweep.sh >> "$LOG.detail" 2>&1
+  ARMS="b300_lr3e-6 b1000_lr1e-5" timeout "$(left)" bash rl/sweep.sh >> "$LOG.detail" 2>&1
   winner=$($PY rl/pick_winner.py "$S" 2>>"$LOG.detail" || echo none)
   say "pick after the conservative arms: $winner"
   [ "$winner" = none ] && { summary; say "night 2 done (no winner)"; exit 0; }
