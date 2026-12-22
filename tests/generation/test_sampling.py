@@ -293,6 +293,34 @@ def test_style_guidance():
     assert g[0].shape == (2, 24)
 
 
+def test_guidance_tables():
+    """Attribute tables (n_tab) under guidance: the conditional rows get the caption's tables, the unconditional rows zeros
+    ('unknown'), in the prefill and in every step; without guidance every row gets them; cfg_scale 1 = no guidance."""
+    m = tiny(n_tab=5, n_styles=4)
+    torch.nn.init.normal_([p for n, p in m.named_parameters() if 'tab' in n][0])
+    streams, _, _ = batch(B=2, T=4)
+    v = torch.tensor([[0.0, 1.0, 0.0, 0.5, 0.5]])
+    seen, encode = [], m.encode
+
+    def spy(*a, tab=None, **kw):
+        seen.append(tab.clone())
+        return encode(*a, tab=tab, **kw)
+    m.encode = spy
+    out = {}
+    for scale in (None, 1.0, 3.0):
+        seen.clear()
+        torch.manual_seed(0)
+        out[scale] = generate(m, *streams, max_new_tokens=6, style=2, tab=v, **({} if scale is None else {'cfg_scale': scale}), **KW)
+        assert len(seen) >= 6
+        for tab in seen:
+            assert torch.equal(tab[:2], v.expand(2, -1)), scale
+            assert len(tab) == (4 if scale == 3.0 else 2) and not tab[2:].any(), scale
+    assert all(torch.equal(x, y) for x, y in zip(out[None], out[1.0]))
+    m.encode = encode
+    a, b = [generate(m, *streams, max_new_tokens=6, top_k=1, style=2, tab=x, cfg_scale=3.0, **KW) for x in (v, 0 * v)]
+    assert not all(torch.equal(x, y) for x, y in zip(a, b)), 'the tables steer the guided rows'
+
+
 def test_prompt_helpers():
     streams = tuple(torch.ones(2, 3, dtype=torch.long) for _ in range(4))
     s, p = with_bos(streams, torch.full((2, 3), 33))

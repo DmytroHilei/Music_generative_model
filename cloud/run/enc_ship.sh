@@ -27,7 +27,10 @@ for s in gigamidi_train aria_train; do [ -s data/captions/train/$s.free.jsonl ] 
 if [ ${#FREE[@]} -gt 0 ]; then
     echo "free-text captions: ${FREE[*]}"
     LOCAL=$(sha256sum "${FREE[@]}")
-    tar czf - -C . "${FREE[@]}" | "${SSH[@]}" "cd $R && tar xzf -"
+    # into data/cache/captions behind the link cloud/sync/data.py makes: a real data/captions folder there would keep it from
+    # linking the downloaded Ukrainian captions
+    "${SSH[@]}" "cd $R && mkdir -p data/cache/captions && { [ -e data/captions ] || ln -s \"\$PWD/data/cache/captions\" data/captions; }"
+    tar czf - -C data/captions "${FREE[@]#data/captions/}" | "${SSH[@]}" "cd $R && tar xzf - -C data/cache/captions"  # tar does not write through links
     REMOTE=$("${SSH[@]}" "cd $R && sha256sum ${FREE[*]}")
     [ "$LOCAL" = "$REMOTE" ] && echo "free-text captions: sha256 ok" || { echo "sha256 differs"; exit 1; }
 fi

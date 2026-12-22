@@ -81,7 +81,7 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
              push_from=0, first_gap=None, max_gap=None, guard_gap=1.0, tab=None):
     """
     tab (n_tab models, pilot A4): (B, n_tab) attribute vector of each row (e.g. a requested key), added at every
-    position as in training; None = every attribute unknown. Plain sampling only (no guidance).
+    position as in training; None = every attribute unknown. With guidance the unconditional rows get zeros.
     Batched sampling (B rows, same prompt length) with a preallocated KV cache: each new note costs one position
     through the model, not a full re-run. On CUDA the one-note transformer step is captured once as a CUDA graph
     and replayed (cuda_graph=True), which removes the per-kernel launch cost that dominates small-batch decode.
@@ -268,6 +268,12 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
                 neg = torch.as_tensor(text_neg, dtype=torch.float32, device=device)
                 neg = neg.reshape(-1, *text.shape[1:]).expand_as(text)
             text = torch.cat([text] * (n_br - 1) + [neg])
+    if tab is not None and model.config.n_tab:  # a static tensor: prefill and the captured step read it
+        tab = torch.as_tensor(tab, dtype=torch.float32, device=device)
+        tab = tab.reshape(-1, tab.shape[-1]).expand(Bo, -1)
+        if guided:  # like the caption: conditional (and file-only) rows keep it, unconditional rows get zeros
+            tab = torch.cat([tab] * (n_br - 1) + [torch.zeros_like(tab)])
+        tab = tab.contiguous()
     S = model.config.section_len
     sec_vecs = None
     if S:
