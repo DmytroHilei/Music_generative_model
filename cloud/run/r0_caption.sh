@@ -34,7 +34,7 @@
 #   p0    the recipe;  p0s2  another seed;  p0l  ITERS_XL iterations (default 7200)
 #   pw    + captions that fit the window's own notes (--caption_window)
 #   pf    pw + the cleaned Haiku / Qwen free-text captions at FREE_SHARE (data/captions/train, cloud/run/enc_ship.sh copies them)
-#   pt    + genre / key tables
+#   pt    + genre / key tables;  ptw = pt + pw's window captions;  ptf = pt + pf's window + free-text captions
 #   pc    the winners together (PLAIN_EXTRA, PLAIN_ITERS, default ITERS_LONG);  pcs2  another seed
 #   ph    the finishing pass (config/f1/f1_heal.py: 300 it at block 2048, low LR) from the weights of arm HEAL_FROM (default pc,
 #         trained before it, same OUT), with PLAIN_EXTRA; micro-batch MICRO_HEAL (4)
@@ -216,6 +216,8 @@ spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), 
         pf)  free_captions $1 || return 1
              EXTRA+=" --caption_window=True --caption_free=${FREE_SHARE:-0.75}" ;;
         pt)  EXTRA+=" $TABLES"; EVAL_EXTRA="$TAB_EVAL" ;;
+        ptw|ptf) spec p${1#pt} || return 1
+             EXTRA+=" $TABLES"; EVAL_EXTRA="$TAB_EVAL" ;;
         pc|pcs2) EXTRA+=" ${PLAIN_EXTRA:?$1 needs PLAIN_EXTRA}"; AI=${PLAIN_ITERS:-${ITERS_LONG:-3600}}
              [[ $PLAIN_EXTRA != *--caption_free=* ]] || free_captions $1 || return 1
              [[ $PLAIN_EXTRA == *--tables=* ]] && EVAL_EXTRA="$TAB_EVAL"
@@ -271,7 +273,7 @@ if [ $need_f1 = 1 ] && [ ! -s $INIT ]; then
         --steps 2000 --batch 64 > $OUT/distill.log 2>&1
     ended $?
 fi
-if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt "* || "${WIN_EXTRA:-}${PLAIN_EXTRA:-}" == *--tables=* ]]; then
+if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || "${WIN_EXTRA:-}${PLAIN_EXTRA:-}" == *--tables=* ]]; then
     [ -s results/caption_head/head.pt ] || step "no results/caption_head/head.pt: c4's MidiCaps eval runs with unknown tables"
     # every store train.py loads with config/f1/f1.py (train, val, val2, val_extra clean: no labels -> genre unknown)
     for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation gigamidi_clean_validation; do
@@ -284,7 +286,7 @@ if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt "* ||
 fi
 
 # 1. the micro-batch: the largest that runs 10 steps of the heaviest arm (all arms use it: same batches)
-HEAVY=$(for a in c3a c3b c1b c4 c0 pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
+HEAVY=$(for a in c3a c3b c1b c4 c0 ptf ptw pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
 [ -n "$HEAVY" ] || HEAVY=$([ $need_f1 = 1 ] && echo c0 || echo p0)
 spec ${HEAVY:-c0} || { step "${HEAVY:-c0}: can't start"; exit 1; }
 MICRO=${MICRO:-}
