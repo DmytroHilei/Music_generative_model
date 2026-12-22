@@ -186,9 +186,10 @@ def galaxy(args):
             n_done += len(rows)
             n_bad += bad
             notes += sum(len(t) for t in toks)
-            if k % 20 == 0 or k == len(chunks) - 1:
+            if k % 10 == 0 or k == len(chunks) - 1:
                 el = time.time() - t0
-                print(f"{time.strftime('%H:%M')} galaxy {n_done:,}/{len(sel):,} files ({n_bad} unreadable), "
+                print(f"{time.strftime('%H:%M')} galaxy {n_done:,}/{len(sel):,} files {100 * (k + 1) / len(chunks):.1f}% "
+                      f'({n_bad} unreadable), '
                       f'{notes / el:,.0f} notes/s, ETA {el / (k + 1) * (len(chunks) - k - 1) / 3600:.1f} h', flush=True)
     w.flush()
     if not args.limit:
@@ -243,10 +244,14 @@ def census(args):
                     buf = np.memmap(tmp / f'{store}.{kind}.head', np.uint8, 'w+', shape=(int(hoff[-1]) * width,))
                     wset = np.zeros(len(rows), bool)
                     wset[want] = True
-                    j = 0
+                    j, t0 = 0, time.time()
+                    print(f"{time.strftime('%H:%M')} {store}: buffering {kind} heads of {len(want):,} files", flush=True)
                     for i in range(len(rows)):
                         b = fobj.read(int(rows[i]) * width)
                         assert len(b) == int(rows[i]) * width
+                        if i % 500_000 == 0 and i:
+                            print(f"{time.strftime('%H:%M')} {store}: buffering {100 * i / len(rows):.1f}%, "
+                                  f'ETA {(time.time() - t0) / i * (len(rows) - i) / 3600:.1f} h', flush=True)
                         if wset[i]:
                             buf[hoff[j] * width:hoff[j + 1] * width] = np.frombuffer(b[:int(head[i]) * width], np.uint8)
                             j += 1
@@ -258,7 +263,8 @@ def census(args):
                 w = Writer(out, f'census_{store}', clf.classes)
                 wset = np.zeros(len(rows), bool)
                 wset[want] = True
-                t0, j, batch_rows, bt, bp, notes = time.time(), 0, [], [], [], 0
+                t0, j, batch_rows, bt, bp, notes, nb = time.time(), 0, [], [], [], 0, 0
+                print(f"{time.strftime('%H:%M')} {store}: classifying {len(want):,} files", flush=True)
                 for i in range(len(rows)):
                     b = fobj.read(int(rows[i]) * width)
                     assert len(b) == int(rows[i]) * width
@@ -285,8 +291,9 @@ def census(args):
                         w.add(batch_rows, clf(bt, bp))
                         batch_rows, bt, bp = [], [], []
                         el = time.time() - t0
-                        if (j // args.chunk) % 50 == 0:
-                            print(f"{time.strftime('%H:%M')} {store}: {j:,}/{len(want):,} files, "
+                        nb += 1
+                        if nb % 10 == 0:
+                            print(f"{time.strftime('%H:%M')} {store}: {j:,}/{len(want):,} files {100 * j / len(want):.1f}% "
                                   f'{notes / el:,.0f} notes/s, ETA {el / j * (len(want) - j) / 3600:.1f} h', flush=True)
                 if batch_rows:
                     w.add(batch_rows, clf(bt, bp))
