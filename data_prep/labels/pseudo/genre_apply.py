@@ -269,6 +269,7 @@ def census(args):
                 wset = np.zeros(len(rows), bool)
                 wset[want] = True
                 t0, j, batch_rows, bt, bp, notes, nb = time.time(), 0, [], [], [], 0, 0
+                ex, fut, wait = ThreadPoolExecutor(1), None, 0.0   # the classifier runs on chunk k while k + 1 is read
                 print(f"{time.strftime('%H:%M')} {store}: classifying {len(want):,} files", flush=True)
                 if multi:
                     zr = subprocess.Popen(['zstd', '-dc', str(st['path'])], stdout=subprocess.PIPE)
@@ -297,15 +298,23 @@ def census(args):
                     bp.append(prog.copy())
                     notes += h
                     if len(batch_rows) >= args.chunk:
-                        w.add(batch_rows, clf(bt, bp))
+                        t1 = time.time()
+                        if fut:
+                            w.add(*fut.result())
+                        wait += time.time() - t1
+                        fut = ex.submit(lambda r=batch_rows, t=bt, p=bp: (r, clf(t, p)))
                         batch_rows, bt, bp = [], [], []
                         el = time.time() - t0
                         nb += 1
                         if nb % 10 == 0:
                             print(f"{time.strftime('%H:%M')} {store}: {j:,}/{len(want):,} files {100 * j / len(want):.1f}% "
-                                  f'{notes / el:,.0f} notes/s, ETA {el / j * (len(want) - j) / 3600:.1f} h', flush=True)
+                                  f'{notes / el:,.0f} notes/s, waiting for the classifier {100 * wait / el:.0f}%, '
+                                  f'ETA {el / j * (len(want) - j) / 3600:.1f} h', flush=True)
+                if fut:
+                    w.add(*fut.result())
                 if batch_rows:
                     w.add(batch_rows, clf(bt, bp))
+                ex.shutdown()
                 w.flush()
                 assert j == len(want), (store, j, len(want))
                 if multi:
