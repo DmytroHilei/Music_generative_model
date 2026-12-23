@@ -104,7 +104,7 @@ def main():
             r = json.loads(x)
             if i == 8 or r['id'] in done:
                 have.update({v['name'] for v in r['facts']['instruments'] if sh(v) >= 5})
-    z = np.load(a.pool)
+    z = dict(np.load(a.pool))
     names = [V.GM_TO_ID[q] for q in range(129)]
     ok = np.flatnonzero(z['ok'] & (z['row'] >= 0))
     bits = caps.instruments[ok]
