@@ -78,6 +78,7 @@ def hub_stream(source, tar):
         n, tries = 0, 0
         try:
             while True:
+                n0 = n
                 head = {'Authorization': f'Bearer {get_token()}'}
                 if n:
                     head['Range'] = f'bytes={n}-'
@@ -92,11 +93,13 @@ def hub_stream(source, tar):
                     if n == total:
                         break
                 except (httpx.TransportError, httpx.HTTPStatusError) as e:
-                    tries += 1
+                    # a slow reader (GPU-bound) gets its connection closed every few tens of MB: only attempts
+                    # without progress count towards giving up
+                    tries = 1 if n > n0 else tries + 1
                     if tries > 8:
                         raise
                     print(f'  {source}: download error at {n:,} bytes ({e!r}), retry {tries}', flush=True)
-                    time.sleep(10 * tries)
+                    time.sleep(2 if n > n0 else 10 * tries)
         except Exception as e:  # noqa: BLE001 - reported by the reader
             err.append(e)
         finally:
