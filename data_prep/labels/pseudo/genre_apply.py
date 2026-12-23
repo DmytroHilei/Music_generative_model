@@ -14,14 +14,16 @@ galaxy: the Galaxy files of galaxy_filter.npz's pool plus the captioned ones, MI
 (multi-instrument, as galaxy_minhash.py).
 census: the census training files of the final lists (files.npz in_lists), store by store from the Hub export
 (census_pitch.hub_stream); offsets from <census-work>/cache. In the multi-instrument stores (meta programs: true)
-tokens.u16 and programs.u8 are separate tar members: the heads of whichever comes first are buffered in --tmp, the
-second one runs the classifier. Piano stores: program 0.
+tokens.u16 and programs.u8 are separate tar members: the heads of whichever comes first are written in file order
+through zstd to --tmp (Discover's token heads: 18.3 GB raw), the second one reads them back in the same order and runs
+the classifier. Piano stores: program 0.
 Writes <out>/genre_<part>_<k>.npz (pos = position in final_list's combined order, prob float16 (n, 18), classes) and
 <out>/done.txt (parts done; a rerun skips them).
 """
 
 import argparse
 import json
+import subprocess
 import sys
 import tarfile
 import time
@@ -240,10 +242,9 @@ def census(args):
                 multi = bool(meta.get('programs'))
                 st = state.setdefault(store, {})
                 if multi and not st:
-                    # first of the two members: keep the heads of the wanted files on disk
-                    hoff = np.zeros(len(want) + 1, np.int64)
-                    hoff[1:] = np.cumsum(head[want])
-                    buf = np.memmap(tmp / f'{store}.{kind}.head', np.uint8, 'w+', shape=(int(hoff[-1]) * width,))
+                    # first of the two members: the heads of the wanted files in file order, zstd-compressed on disk
+                    path = tmp / f'{store}.{kind}.head.zst'
+                    zw = subprocess.Popen(['zstd', '-q', '-f', '-1', '-T4', '-o', str(path)], stdin=subprocess.PIPE)
                     wset = np.zeros(len(rows), bool)
                     wset[want] = True
                     j, t0 = 0, time.time()
@@ -255,11 +256,13 @@ def census(args):
                             print(f"{time.strftime('%H:%M')} {store}: buffering {100 * i / len(rows):.1f}%, "
                                   f'ETA {(time.time() - t0) / i * (len(rows) - i) / 3600:.1f} h', flush=True)
                         if wset[i]:
-                            buf[hoff[j] * width:hoff[j + 1] * width] = np.frombuffer(b[:int(head[i]) * width], np.uint8)
+                            zw.stdin.write(b[:int(head[i]) * width])
                             j += 1
-                    buf.flush()
-                    st.update(kind=kind, buf=buf, hoff=hoff)
-                    print(f"{time.strftime('%H:%M')} {store}: {kind} heads of {len(want):,} files buffered", flush=True)
+                    zw.stdin.close()
+                    assert zw.wait() == 0, f'{store}: zstd rc {zw.returncode}'
+                    st.update(kind=kind, path=path, nbytes=head[want] * width)
+                    print(f"{time.strftime('%H:%M')} {store}: {kind} heads of {len(want):,} files buffered, "
+                          f'{st["nbytes"].sum() / 1e9:.2f} GB -> {path.stat().st_size / 1e9:.2f} GB', flush=True)
                     continue
                 # second member (or a piano store's tokens): classify while reading
                 w = Writer(out, f'census_{store}', clf.classes)
@@ -267,6 +270,8 @@ def census(args):
                 wset[want] = True
                 t0, j, batch_rows, bt, bp, notes, nb = time.time(), 0, [], [], [], 0, 0
                 print(f"{time.strftime('%H:%M')} {store}: classifying {len(want):,} files", flush=True)
+                if multi:
+                    zr = subprocess.Popen(['zstd', '-dc', str(st['path'])], stdout=subprocess.PIPE)
                 for i in range(len(rows)):
                     b = fobj.read(int(rows[i]) * width)
                     assert len(b) == int(rows[i]) * width
@@ -275,7 +280,9 @@ def census(args):
                     h = int(head[i])
                     arr = np.frombuffer(b[:h * width], np.uint16 if width == 8 else np.uint8)
                     if multi:
-                        other = st['buf'][st['hoff'][j] * (9 - width):st['hoff'][j + 1] * (9 - width)]
+                        n = int(st['nbytes'][j])
+                        other = np.frombuffer(zr.stdout.read(n), np.uint8)
+                        assert len(other) == n, (store, j, len(other), n)
                         if kind == 'tokens.u16':
                             tok, prog = arr.reshape(-1, 4), np.asarray(other)
                         else:
@@ -302,9 +309,8 @@ def census(args):
                 w.flush()
                 assert j == len(want), (store, j, len(want))
                 if multi:
-                    p = Path(st['buf'].filename)
-                    del st['buf']
-                    p.unlink()
+                    assert zr.stdout.read(1) == b'' and zr.wait() == 0, f'{store}: buffer read back'
+                    st['path'].unlink()
                 mark_done(out, f'census_{store}')
                 print(f"{time.strftime('%H:%M')} {store}: {j:,} files labelled", flush=True)
         while proc.stdout.read(1 << 20):
