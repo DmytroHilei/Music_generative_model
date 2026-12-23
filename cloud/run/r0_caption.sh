@@ -43,6 +43,7 @@
 #   pe6   ptf with the top 6 layers of the text encoder trained instead of 2
 #   pfin  the final recipe at ITERS_XL: ptf + FIN_TABLES (default genre,key), FIN_LAYERS (2), FIN_EXTRA (the instrument weights
 #         --caption_rare=True --rare_files=2);  pfins2  another seed
+#   pfinh the finishing pass (config/f1/f1_heal.py) on pfin's weights at block 8192;  pfinh2k  at 2048 (FIN_* as for pfin)
 #   ph    the finishing pass (config/f1/f1_heal.py: 300 it at block 2048, low LR) from the weights of arm HEAL_FROM (default pc,
 #         trained before it, same OUT), with PLAIN_EXTRA; micro-batch MICRO_HEAL (4)
 # Arms on the 108M base (config/pretrain/cap108.py -> checkpoints/m108, trained first): ptf's options, when does the caption phase start?
@@ -252,6 +253,10 @@ spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), 
              EXTRA+=" --tables=$TAB_DIR --table_names=$TAB_NAMES ${FIN_EXTRA---caption_rare=True --rare_files=2}"
              EVAL_EXTRA="--tables=$TAB_DIR --table_names=$TAB_NAMES --section_splice_frac=0"
              [ $1 = pfins2 ] && EXTRA+=" --seed=1338" ;;
+        pfinh|pfinh2k) spec pfin || return 1  # the same notes per step at either length
+             BASE=checkpoints/r0_pfin/model_bf16.pt; CFG=config/f1/f1_heal.py; AI=300
+             local block=8192; [ $1 = pfinh2k ] && block=2048
+             WIN=$((65536 / block)); MB=$((8192 / block)); EVW=$((204800 / block)); EXTRA+=" --block_size=$block" ;;
         ph)  BASE=checkpoints/r0_${HEAL_FROM:-pc}/model_bf16.pt; CFG=config/f1/f1_heal.py; AI=300; WIN=32; MB=${MICRO_HEAL:-4}; EVW=100
              EXTRA+=" ${PLAIN_EXTRA:-}"
              [[ ${PLAIN_EXTRA:-} != *--caption_free=* ]] || free_captions $1 || return 1
