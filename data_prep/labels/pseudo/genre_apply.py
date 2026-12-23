@@ -174,11 +174,13 @@ def galaxy(args):
         keep = [(i, r) for i, r in zip(c, res) if r is not None and len(r[0])]
         return (np.array([i for i, _ in keep], np.int64), [r[0][:args.notes] for _, r in keep],
                 [r[1][:args.notes] for _, r in keep], len(c) - len(keep))
-    t0, n_done, n_bad, notes = time.time(), 0, 0, 0
+    t0, n_done, n_bad, notes, wait = time.time(), 0, 0, 0, 0.0
     with ThreadPoolExecutor(1) as ex:
         fut = ex.submit(load, chunks[0]) if chunks else None
         for k in range(len(chunks)):
+            tw = time.time()
             rows, toks, progs, bad = fut.result()
+            wait += time.time() - tw
             if k + 1 < len(chunks):
                 fut = ex.submit(load, chunks[k + 1])
             if len(rows):
@@ -189,7 +191,7 @@ def galaxy(args):
             if k % 10 == 0 or k == len(chunks) - 1:
                 el = time.time() - t0
                 print(f"{time.strftime('%H:%M')} galaxy {n_done:,}/{len(sel):,} files {100 * (k + 1) / len(chunks):.1f}% "
-                      f'({n_bad} unreadable), '
+                      f'({n_bad} unreadable), GPU waiting for data {100 * wait / (time.time() - t0):.0f}%, '
                       f'{notes / el:,.0f} notes/s, ETA {el / (k + 1) * (len(chunks) - k - 1) / 3600:.1f} h', flush=True)
     w.flush()
     if not args.limit:
