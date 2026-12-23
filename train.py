@@ -171,6 +171,8 @@ caption_dropout = 0.15    # training: share of windows with no caption (keeps th
 caption_uk = 0.3          # share of Ukrainian captions (templates + fixed MidiCaps translations), train and val
 caption_free = 0.0        # share of Haiku / Qwen free-text captions (data/captions/<split>/<store>.free.jsonl), files with one
 caption_window = False    # training: captions fit the window's own notes instead of the whole file (validation unchanged)
+caption_rare = False      # training: template captions name up to 5 instruments, the less common ones first
+rare_files = 0.0          # training: > 1: files with less common instruments drawn up to this many times as often
 text_lr_mult = 1.0        # LR multiplier of the text adapter (own AdamW group, no weight decay)
 text_train_layers = 0     # > 0: train the text encoder's top layers too (+ its final norm, if any); their weights go
                           # into checkpoints as 'text_encoder_state'. 0 = frozen encoder (every run before 2026-12)
@@ -326,7 +328,7 @@ train_dataset = NoteWindowDataset(csv_path, split='train', block_size=block_size
                                style_dropout=style_dropout, boundary_frac=boundary_frac, aug_tempo=aug_tempo,
                                boundary_start=None if boundary_start < 0 else boundary_start,
                                boundary_end=None if boundary_end < 0 else boundary_end, end_row_min=end_row_min,
-                               caption_window=caption_window,
+                               caption_window=caption_window, caption_rare=caption_rare, rare_files=rare_files,
                                pack_short=pack_short, caption_dropout=caption_dropout, section_dropout=section_dropout,
                                table_dropout=table_dropout if tables else 0.0, change_frac=section_change_frac, change_min=section_change_min,
                                counterfactual=section_cf_weight > 0, splice_frac=section_splice_frac,

@@ -514,6 +514,59 @@ def test_window_captions(monkeypatch):
         assert [val[0][i][0][-1] for i in range(len(val[0]))] == [val[1][i][0][-1] for i in range(len(val[1]))]
 
 
+def test_named_block_and_rare_weights():
+    """The 'named' block of a window = named_table of the caption it is given (zeros without one), after the file tables; caption_rare names
+    the rarer instrument more often; rare_files draws its files more often, every window start still possible."""
+    from musicar.text.table_head import NAMED, named_table
+    with tempfile.TemporaryDirectory() as d:
+        root = make_store(Path(d), n_files=12, notes=200)
+        prog = np.tile(np.repeat([0, 48, 33, 25, 61, 56, 73], [30, 30, 30, 30, 30, 30, 20]), 12).reshape(12, 200)
+        prog[1:, 180:] = 0  # the flute (73) only in file 0
+        rng = np.random.default_rng(0)
+        for row in prog:
+            rng.shuffle(row)
+        prog.astype(np.uint8).tofile(root / 'cache' / 'toy_train' / 'programs.u8')
+        labels = root / 'labels'
+        bits = np.zeros((12, 136), np.uint8)
+        bits[:, [0, 48, 33, 25, 61, 56]] = 1
+        bits[0, 73] = 1
+        z = dict(np.load(labels / 'toy_train.features.npz'))
+        np.savez(labels / 'toy_train.features.npz', **{**z, 'programs': np.packbits(bits, axis=1, bitorder='little')})
+        np.savez(labels / 'toy_train.tables.npz', key=np.full((12, 24), 1 / 24, np.float32))
+        kw = dict(root_dir=d, split='train', block_size=100, special_tokens=True, programs=True, captions=str(labels), caption_window=True,
+                  cache_dir=str(root / 'cache'))
+        src = f"store:{root / 'cache' / 'toy'}"
+        ds = NoteWindowDataset(src, augment=True, caption_dropout=0.3, tables=str(labels), table_names=('key', 'named'), **kw)
+        assert ds.tab_width == 24 + NAMED
+        empty = 0
+        for s in range(200):
+            random.seed(s)
+            x, _ = ds[s % len(ds)]
+            tab, text = x[-2].numpy(), x[-1]
+            assert np.allclose(tab[24:], named_table([text], typos=False)[0]) and np.isclose(tab[:24].sum(), 1), text
+            empty += not text and not tab[24:].any()
+        assert empty > 20
+        for mode, on in (('true', True), ('none', False), ('shuffled', True)):
+            val = NoteWindowDataset(src, eval_stride=100, tables=str(labels), table_names=('key', 'named'), table_mode=mode, **kw)
+            assert any(val[i][0][-2][24:].any() for i in range(len(val))) == on, mode
+        share = []
+        for rare in (False, True):
+            c = StoreCaptions('toy_train', labels, rare=rare)
+            share.append(np.mean(['flute' in c.caption(0, random.Random(s), 'en') for s in range(400)]))
+        assert share[1] > 1.5 * share[0] > 0, share
+        plain, more = [NoteWindowDataset(src, augment=True, rare_files=r, **kw) for r in (0.0, 1.5)]
+        assert plain.file_weight is None and more.file_weight[0] > 10 and (more.file_weight[1:] == 10).all()
+        random.seed(0)
+        starts = []
+        read = more._read
+        more._read = lambda f, v: starts.append((f, v)) or read(f, v)
+        for _ in range(3000):
+            more[0]
+        f0 = [v for f, v in starts if f == 0]
+        want = more.file_weight[0] / more.file_weight.sum()
+        assert abs(len(f0) / len(starts) - want) < 0.03 and {v for _, v in starts} == set(range(202 - 100)), (len(f0), want)
+
+
 def test_caption_vocab_and_uk_rendering():
     from musicar.text import vocab as V
     from musicar.text.captions import render_uk

@@ -156,6 +156,26 @@ def table_tempo(row):
     return float(np.exp(lo + (row @ np.arange(len(row))) / row.sum() / (len(row) - 1) * (hi - lo))) if row.sum() > 0 else None
 
 
+NAMED = 129  # the 'named' table: GM programs, 128 = drums
+
+
+def named_table(captions, typos=True):
+    """(n, NAMED) float32: the instruments each caption names (caption_match.parse_caption, EN / UK), weight 1 per instrument, shared
+    equally by the programs its name can mean ('guitar' = 8 programs); excluded ones ('without drums') and no names = zeros.
+    typos: misspelt names count too (generation); training captions are clean."""
+    from musicar.generation.caption_match import DRUMS, fix_instrument_typos, parse_caption  # imports musicar.text
+    out = np.zeros((len(captions), NAMED), np.float32)
+    for row, text in zip(out, captions):
+        if not text:
+            continue
+        w = parse_caption(fix_instrument_typos(text) if typos else text)
+        for _, programs in w['instruments']:
+            row[list(programs)] += 1 / len(programs)
+        if w['drums']:
+            row[DRUMS] = 1
+    return out
+
+
 class CaptionTableHead(nn.Module):
     """caption vector (dim) -> per block a presence logit and class logits."""
 
@@ -213,9 +233,13 @@ class CaptionTableHead(nn.Module):
 
 def table_from_captions(head, encoder, captions, names, widths, threshold=0.5):
     """Table vectors (B, sum(widths)) for a list of captions: the model's table input, no numbers by hand. Genre and key come
-    from the head, 'tempo' from the caption's own words (caption_match.caption_bpm: "96 bpm", Allegro, slow, EN / UK)."""
+    from the head, 'named' (instruments) and 'tempo' from the caption's own words (caption_match.caption_bpm: "96 bpm", Allegro, slow, EN / UK)."""
     vec = encoder.encode(list(captions))
     out = head.table(vec.to(next(head.parameters()).device), names, widths, threshold)
+    if 'named' in names:
+        i = list(names).index('named')
+        assert widths[i] == NAMED, f'named: {NAMED} numbers, the model takes {widths[i]}'
+        out[:, sum(widths[:i]):sum(widths[:i + 1])] = torch.from_numpy(named_table(captions)).to(out)
     if 'tempo' in names:
         from musicar.generation.caption_match import caption_bpm  # imports musicar.text
         i = list(names).index('tempo')
@@ -265,6 +289,8 @@ def describe(table, names, widths, genres):
             out.append(f'{name} unknown')
         elif name == 'key':
             out.append(f'key {KEY_NAMES[int(v.argmax())]} ({float(v.max()):.2f})')
+        elif name == 'named' and w == NAMED:
+            out.append(f'{round(float(v.sum()))} instruments named')
         elif name == 'tempo' and w == TEMPO_BINS:
             out.append(f'tempo {table_tempo(v.tolist()):.0f} bpm')
         elif name == 'genre' and len(genres) == w:

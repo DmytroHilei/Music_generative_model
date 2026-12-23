@@ -16,6 +16,7 @@ from. note_attributes() also gives the runaway share: 10-second windows over 40 
 """
 
 import re
+from functools import lru_cache
 
 import numpy as np
 
@@ -163,6 +164,53 @@ _DRUM_NOUNS = sorted([w.lower() for w in V.DRUM_NOUNS_EN] + [f for n in V.DRUM_N
 _UK_TONIC = sorted(V.KEY_UK.items(), key=lambda kv: -len(kv[1]))
 UK_KEY = re.compile(r'(?<![\w-])(' + '|'.join(re.escape(u) for _, u in _UK_TONIC) + r')\s+(мажор|мінор)\w*')
 _UK_PC = {u: (NOTE_PC[t[0].lower()] + (1 if t[1:] == '#' else -1 if t[1:] == 'b' else 0)) % 12 for t, u in _UK_TONIC}
+
+
+# instrument words of >= 4 letters, for fix_instrument_typos, and ordinary words one or two letters away from one of them
+_TYPO_WORDS = sorted({w for s, _, _ in _BAN_WORDS for w in re.findall(r"[^\W\d_]+(?:-[^\W\d_]+)*", s) if len(w) >= 4})
+_NOT_TYPOS = frozenset("""also base bars bass's bell bells box brassy case cell cells chair charm chime chimes choice eclectic effect effects
+electro electronic english fits flat flow flowing flush french hard harm harmonic harmonics harmonies harmony harps harsh hear heart hints hits
+hope horizon lead leads loud lute lute's mood move music musical organic orchestral pass past percussive play played plays race restless section
+sections sharp sing single sits song songs sound sounds spring start sting strong swing tone tones tense title tuna tune tunes vocal voice voices
+акордова акордом акцентом баха гармонічна гармонію гармонія гармоніях гармонією гармонії голоси голосі гучна гучне гучний гучною гучної духова
+духовий духовим ефект ефектах звуковий мідна музика музики музичний музичну музичній настрою оркестрова оркестровий оркестровка оркестром пісня пісні
+рідка середина серединою тихо тиха фоні фони ходу хорі хочу церковному часом""".split())
+
+
+def _near(a, b, k):
+    """Edit distance (insert, delete, replace, swap of neighbours) of two words <= k."""
+    if abs(len(a) - len(b)) > k:
+        return False
+    before, prev = None, list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        cur = [i]
+        for j, y in enumerate(b, 1):
+            v = min(prev[j] + 1, cur[-1] + 1, prev[j - 1] + (x != y))
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                v = min(v, before[j - 2] + 1)
+            cur.append(v)
+        if min(cur) > k:
+            return False
+        before, prev = prev, cur
+    return prev[-1] <= k
+
+
+@lru_cache(maxsize=50_000)
+def _fix_word(w):
+    if len(w) < 4 or w in _TYPO_WORDS or w in _NOT_TYPOS:
+        return w
+    for k, words in ((1, _TYPO_WORDS), (2, [v for v in _TYPO_WORDS if len(v) >= 8])):
+        near = [v for v in words if _near(w, v, k)]
+        if near:  # the closest, then the one with the same first letter, then the nearest length
+            return min(near, key=lambda v: (v[0] != w[0], abs(len(v) - len(w)), v))
+    return w
+
+
+def fix_instrument_typos(text):
+    """The caption (lower case) with misspelt instrument words corrected, English and Ukrainian: a word one letter away from an
+    instrument word (two for instrument words of >= 8 letters) becomes it; ordinary words (_NOT_TYPOS) stay. On 9k held-out captions with
+    typos it lifts the instruments found from 0.68 to 0.96 (a linear map or a small network on the caption's CLaMP 3 vector: 0.85 / 0.88)."""
+    return re.sub(r"[^\W\d_]+(?:[-'][^\W\d_]+)*", lambda m: _fix_word(m.group(0)), _norm(text)).strip()
 
 
 def parse_caption(text):

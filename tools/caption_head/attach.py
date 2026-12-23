@@ -16,7 +16,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from musicar.model.checkpoint import resolve_checkpoint  # noqa: E402
-from musicar.text.table_head import CaptionTableHead, attach  # noqa: E402
+from musicar.text.table_head import NAMED, CaptionTableHead, attach  # noqa: E402
 
 
 def main():
@@ -33,7 +33,7 @@ def main():
     names = (a.table_names or (ck.get('config') or {}).get('table_names', '')).split(',')
     names = [n for n in names if n]
     z = np.load(a.tables)
-    widths = [z[n].shape[1] for n in names]
+    widths = [NAMED if n == 'named' else z[n].shape[1] for n in names]  # 'named' is read from the caption, no file has it
     assert sum(widths) == n_tab, f'layout {list(zip(names, widths))} does not add up to the model\'s {n_tab}'
     head = CaptionTableHead.load(a.head)
     out = attach(head, path.parent, names, widths)

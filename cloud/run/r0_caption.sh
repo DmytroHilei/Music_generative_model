@@ -38,6 +38,10 @@
 #   pc    the winners together (PLAIN_EXTRA, PLAIN_ITERS, default ITERS_LONG);  pcs2  another seed
 #   px    ptf + a tempo table (the tempo of the notes; at generation from the caption's words), tables in data/tables_tempo
 #   pxl   px at ITERS_XL iterations (default 7200)
+#   pi    ptf + the 'named' table: the instruments the caption names, read from its text in training and generation
+#   pe6   ptf with the top 6 layers of the text encoder trained instead of 2
+#   pfin  the final recipe at ITERS_XL: ptf + FIN_TABLES (default genre,key), FIN_LAYERS (2), FIN_EXTRA (the instrument weights
+#         --caption_rare=True --rare_files=2);  pfins2  another seed
 #   ph    the finishing pass (config/f1/f1_heal.py: 300 it at block 2048, low LR) from the weights of arm HEAL_FROM (default pc,
 #         trained before it, same OUT), with PLAIN_EXTRA; micro-batch MICRO_HEAL (4)
 # Arms on the 108M base (config/pretrain/cap108.py -> checkpoints/m108, trained first): ptf's options, when does the caption phase start?
@@ -238,6 +242,14 @@ spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), 
              EXTRA+=" $TABLES_T"; EVAL_EXTRA="$TABLES_T --section_splice_frac=0"; TAB_DIR=data/tables_tempo; TAB_NAMES=genre,key,tempo ;;
         pxl) spec px || return 1
              AI=${ITERS_XL:-7200} ;;
+        pi)  spec pf || return 1; TAB_NAMES=genre,key,named
+             EXTRA+=" --tables=$TAB_DIR --table_names=$TAB_NAMES"; EVAL_EXTRA="--tables=$TAB_DIR --table_names=$TAB_NAMES --section_splice_frac=0" ;;
+        pe6) spec ptf || return 1; LAYERS=6 ;;
+        pfin|pfins2) spec pf || return 1; AI=${ITERS_XL:-7200}; LAYERS=${FIN_LAYERS:-2}; TAB_NAMES=${FIN_TABLES:-genre,key}
+             [[ $TAB_NAMES == *tempo* ]] && TAB_DIR=data/tables_tempo
+             EXTRA+=" --tables=$TAB_DIR --table_names=$TAB_NAMES ${FIN_EXTRA---caption_rare=True --rare_files=2}"
+             EVAL_EXTRA="--tables=$TAB_DIR --table_names=$TAB_NAMES --section_splice_frac=0"
+             [ $1 = pfins2 ] && EXTRA+=" --seed=1338" ;;
         ph)  BASE=checkpoints/r0_${HEAL_FROM:-pc}/model_bf16.pt; CFG=config/f1/f1_heal.py; AI=300; WIN=32; MB=${MICRO_HEAL:-4}; EVW=100
              EXTRA+=" ${PLAIN_EXTRA:-}"
              [[ ${PLAIN_EXTRA:-} != *--caption_free=* ]] || free_captions $1 || return 1
@@ -289,7 +301,7 @@ if [ $need_f1 = 1 ] && [ ! -s $INIT ]; then
         --steps 2000 --batch 64 > $OUT/distill.log 2>&1
     ended $?
 fi
-if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || " $ARMS " == *" m"[abc]" "* || "${WIN_EXTRA:-}${PLAIN_EXTRA:-}" == *--tables=* ]]; then
+if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || " $ARMS " == *" pi "* || " $ARMS " == *" pe6 "* || " $ARMS " == *" pfin"* || " $ARMS " == *" m"[abc]" "* || "${WIN_EXTRA:-}${PLAIN_EXTRA:-}" == *--tables=* ]]; then
     [ -s results/caption_head/head.pt ] || step "no results/caption_head/head.pt: c4's MidiCaps eval runs with unknown tables"
     # every store train.py loads with config/f1/f1.py (train, val, val2, val_extra clean: no labels -> genre unknown)
     for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation gigamidi_clean_validation; do
@@ -301,7 +313,7 @@ if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || 
     done
 fi
 
-if [[ " $ARMS " == *" px"* ]]; then
+if [[ " $ARMS " == *" px"* || ${FIN_TABLES:-} == *tempo* ]]; then
     for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation gigamidi_clean_validation; do
         [ -s data/tables_tempo/$s.tables.npz ] && continue
         step "tables of $s, with tempo"
@@ -312,7 +324,7 @@ if [[ " $ARMS " == *" px"* ]]; then
 fi
 
 # 1. the micro-batch: the largest that runs 10 steps of the heaviest arm (all arms use it: same batches)
-HEAVY=$(for a in px pxl ma mb mc c3a c3b c1b c4 c0 ptf ptw pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
+HEAVY=$(for a in pe6 pfin pfins2 pi px pxl ma mb mc c3a c3b c1b c4 c0 ptf ptw pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
 [ -n "$HEAVY" ] || HEAVY=$([ $need_f1 = 1 ] && echo c0 || echo p0)
 spec ${HEAVY:-c0} || { step "${HEAVY:-c0}: can't start"; exit 1; }
 MICRO=${MICRO:-}

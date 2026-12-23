@@ -141,6 +141,28 @@ def test_generation_fills_tables_from_the_caption():
         assert not tab[0, :n_genre].any() and torch.isclose(tab[0, n_genre:].sum(), torch.tensor(1.0))
 
 
+def test_named_table_and_typos():
+    """fix_instrument_typos: misspelt instrument words EN / UK, ordinary words left alone; named_table: weight 1 per named instrument,
+    typos only at generation; table_from_captions fills the block."""
+    from musicar.generation.caption_match import fix_instrument_typos, parse_caption
+    from musicar.text.table_head import NAMED, named_table, table_from_captions
+    names = lambda t: {n for n, _ in parse_caption(fix_instrument_typos(t))['instruments']}  # noqa: E731
+    assert names('a calm song with flutte, orgn and celo') == {'flute', 'organ', 'cello'}
+    assert names('повільна пісня з флетою, органом та вілончеллю') == {'flute', 'organ', 'cello'}
+    for t in ('a piece for lute with strong harmonic sections', 'an orchestral song with sharp hits', 'гармонія та музичний настрій'):
+        assert not names(t) and fix_instrument_typos(t) == t.lower(), t
+    x = named_table(['flute, guitar and drums', '', 'a sad song', 'jazz without piano', 'flutte'])
+    assert x.shape == (5, NAMED) and np.allclose(x.sum(1), [3, 0, 0, 0, 1]) and x[0, 73] == 1 and x[0, 128] == 1 and x[0, 24] == 1 / 8
+    assert not named_table(['flutte'], typos=False).any()
+
+    class Encoder:
+        def encode(self, texts):
+            return torch.zeros(len(texts), 16)
+    head, tables, widths = CaptionTableHead(dim=16, hidden=8), ['genre', 'key', 'named'], [len(ARIA_GENRES), 24, NAMED]
+    got = table_from_captions(head, Encoder(), ['flutte solo', 'a sad song'], tables, widths)
+    assert got[0, -NAMED + 73] == 1 and not got[1, -NAMED:].any() and '1 instruments named' in describe(got[0], tables, widths, ARIA_GENRES)
+
+
 def test_tempo_table():
     """tempo_table: weights on the two nearest log-spaced centres, back to the tempo; captions fill it from their own words, the
     other blocks stay the head's."""

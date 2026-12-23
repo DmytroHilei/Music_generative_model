@@ -210,6 +210,8 @@ class NoteWindowDataset(Dataset):
         caption_uk=0.3,
         caption_free=0.0,
         caption_window=False,
+        caption_rare=False,
+        rare_files=0.0,
         section_len=0,
         section_lead=0,
         section_dropout=0.0,
@@ -291,6 +293,9 @@ class NoteWindowDataset(Dataset):
                      share of the files' free-text captions (data/captions/<split>/<store>.free.jsonl) where a file has one.
                      caption_window (training): the caption fits the window's own notes instead of the whole file
                      (StoreCaptions.caption_shifted window=); validation captions stay the files'.
+                     caption_rare (training): template captions name up to 5 instruments, the less common ones first (StoreCaptions
+                     rare). rare_files (training): > 1: files are drawn more often the rarer their rarest instrument is, by
+                     (10% / its share of the store's files) ** 0.5, from 1 up to rare_files times (GM programs below 112 only)
                      A store source may end in '#labeled' / '#unlabeled':
                      only its files with / without MidiCaps or XMIDI labels (tier 1 vs the rest)
         section_len: section captions (MusicConfig.section_len, needs captions): the virtual sequence of a file is cut
@@ -335,7 +340,8 @@ class NoteWindowDataset(Dataset):
                      before the splice) and no file caption: a caption that contradicts the context
         tables:      a folder with <store>.tables.npz per store source: per-file attribute arrays (n_files, width),
                      e.g. 'genre' probabilities, 'key' probabilities over the 24 keys (features.key_estimate's order),
-                     a one-hot 'quality'; a zero row = unknown. Each item then carries the (sum of widths,) vector of
+                     a one-hot 'quality'; a zero row = unknown. 'named' (last, in no file): the instruments the window's caption
+                     names (table_head.named_table; zeros without a caption). Each item then carries the (sum of widths,) vector of
                      its file (table_names in order; MusicConfig.n_tab) after the style. Training drops each table to
                      zeros with probability table_dropout; a 'key' table is rotated with the window's transposition.
                      table_mode (validation): 'true', 'none' (zeros) or 'shuffled' (a fixed other file's vector).
@@ -433,7 +439,8 @@ class NoteWindowDataset(Dataset):
         if captions or any(store_tiers):
             from musicar.text.captions import StoreCaptions
             self.captioners = [StoreCaptions(store.name, captions or 'data/labels', uk_share=caption_uk,
-                                             length_words=length_words, free_share=caption_free)
+                                             length_words=length_words, free_share=caption_free,
+                                             rare=caption_rare and augment and not eval_stride)
                                for store in self.store_dirs]
         self.with_captions = bool(captions)
         self.caption_window = bool(caption_window and augment and not eval_stride)
@@ -446,15 +453,22 @@ class NoteWindowDataset(Dataset):
             assert not (self.pack_short or splice_frac), 'tables: one file per window (no pack_short, no splices)'
             assert table_mode in ('true', 'none', 'shuffled'), table_mode
             assert not (aug_tempo and 'tempo' in self.table_names), 'the tempo table does not follow aug_tempo'
+            named = 'named' in self.table_names
+            assert not named or (self.table_names[-1] == 'named' and captions), "'named': last of the tables, with captions"
+            file_tables = self.table_names[:-1] if named else self.table_names
+            assert file_tables, "'named' needs another table next to it"
             self.tables = []
             for store in self.store_dirs:
                 z = np.load(label_file(store.name, '.tables.npz', tables))
-                parts = [np.asarray(z[n], dtype=np.float32) for n in self.table_names]
+                parts = [np.asarray(z[n], dtype=np.float32) for n in file_tables]
                 assert all(p.ndim == 2 and len(p) == len(parts[0]) for p in parts), f'{store.name}: table shapes'
                 widths = [p.shape[1] for p in parts]
                 assert not self.tab_width or sum(widths) == self.tab_width, 'tables: widths differ between stores'
                 self.tables.append(np.concatenate(parts, axis=1))
                 self.tab_width = sum(widths)
+            if named:
+                from musicar.text.table_head import NAMED
+                widths, self.tab_width = widths + [NAMED], self.tab_width + NAMED
             start = 0
             for name, w in zip(self.table_names, widths):
                 self.tab_slices[name] = slice(start, start + w)
@@ -529,8 +543,12 @@ class NoteWindowDataset(Dataset):
         # a short (padded) file counts as block_size starts: the per-note rate a long file approaches.
         # Packed, it counts as its length: its notes fill only part of a window, the rest are other short files
         self.short = self.lengths <= self.block_size
-        self.cum_valid = np.cumsum(np.where(self.short, self.lengths if self.pack_short else self.block_size,
-                                            self.lengths - self.block_size))
+        valid = np.where(self.short, self.lengths if self.pack_short else self.block_size, self.lengths - self.block_size)
+        self.file_weight = None  # tenths: every window start of a file counts this many times
+        if rare_files > 1 and augment and not eval_stride:
+            self.file_weight = np.maximum(1, np.round(10 * self._rarity(labels_dir=captions or 'data/labels', cap=rare_files))).astype(np.int64)
+            valid = valid * self.file_weight
+        self.cum_valid = np.cumsum(valid)
         if self.pack_short:
             # per store: the short files and their cumulative lengths, to draw fillers per note
             self.short_files = []
@@ -552,6 +570,21 @@ class NoteWindowDataset(Dataset):
         self.plan = None
         if one_pass:
             self._init_plan(one_pass_epochs, one_pass_phase0, one_pass_skip, one_pass_seed)
+
+    def _rarity(self, labels_dir, cap):
+        """(n_files,) weight 1 .. cap of the kept files by their rarest instrument (see rare_files); 1 without a feature table."""
+        out = np.ones(len(self.lengths))
+        for i, store in enumerate(self.store_dirs):
+            f = label_file(store.name, '.features.npz', labels_dir)
+            if not f.exists():
+                continue
+            mine = np.flatnonzero(self.store_ids == i)
+            has = np.unpackbits(np.load(f)['programs'][self.file_ids[mine]], axis=1, bitorder='little')[:, :112]
+            w = np.clip((0.1 / np.maximum(has.mean(0), 1e-6)) ** 0.5, 1, cap)
+            for p in np.flatnonzero(w > 1):  # the largest weight of the file's instruments
+                out[mine[has[:, p] > 0]] = np.maximum(out[mine[has[:, p] > 0]], w[p])
+            print(f'{store.name}: rare_files {cap:g}: mean weight {out[mine].mean():.2f}, {float((out[mine] > 1).mean()):.0%} of the files above 1')
+        return out
 
     def _find_changes(self, change_min):
         """self.changes: (file index, virtual row of the section start) of the boundaries with a section change of
@@ -798,7 +831,8 @@ class NoteWindowDataset(Dataset):
             if change is None:
                 file_idx = int(np.searchsorted(self.cum_valid, pos, side="right"))
                 prev = int(self.cum_valid[file_idx - 1]) if file_idx > 0 else 0
-                v = 0 if self.short[file_idx] else pos - prev
+                v = 0 if self.short[file_idx] else pos - prev if self.file_weight is None else \
+                    (pos - prev) // int(self.file_weight[file_idx])
             if change is None and self.boundary_frac and not self.short[file_idx]:
                 r = random.random()
                 if r < self.boundary_start:
@@ -877,7 +911,7 @@ class NoteWindowDataset(Dataset):
                 style = 0
             x = x + (torch.tensor(style),)
         if self.tables is not None:
-            x = x + (self._table_vector(file_idx, shift),)
+            x = x + (self._table_vector(file_idx, shift, caption),)
         if self.with_captions:
             x = x + (caption,)
         if self.section_len:
@@ -938,16 +972,20 @@ class NoteWindowDataset(Dataset):
             return none
         return cf, torch.tensor(e), torch.tensor(start)
 
-    def _table_vector(self, file_idx, shift=0):
+    def _table_vector(self, file_idx, shift=0, caption=''):
         """(tab_width,) float32: the attribute tables of file_idx side by side (see `tables` in __init__), for a
         window transposed by shift semitones: the key probabilities move with the notes (index = tonic pitch class,
-        + 12 for minor)."""
+        + 12 for minor). caption: the window's, for the 'named' block."""
         if self.eval_stride:
             if self.table_mode == 'none':
                 return torch.zeros(self.tab_width)
             if self.table_mode == 'shuffled':  # a fixed other file: half the file list away
                 file_idx = (file_idx + self.n_files // 2) % self.n_files
+                caption = self._caption(file_idx)[0] if 'named' in self.tab_slices else caption
         v = self.tables[int(self.store_ids[file_idx])][int(self.file_ids[file_idx])].copy()
+        if 'named' in self.tab_slices:
+            from musicar.text.table_head import named_table
+            v = np.concatenate([v, named_table([caption], typos=False)[0]])
         if shift and 'key' in self.tab_slices:
             s = self.tab_slices['key']
             v[s] = np.concatenate([np.roll(v[s][:12], shift), np.roll(v[s][12:], shift)])

@@ -58,6 +58,7 @@ P_ATTR = dict(mood=0.8, genre=0.8, drums=1.0, ballad=1.0, instruments=0.7, use=0
 NOT_ALONE = {'ballad', 'solo'}  # don't count as the one kept attribute: 'ballad' only sets the noun, 'solo' needs
                                 # the instrument
 FULL_LIST = 0.8   # files with <= 3 instruments: all of them named
+RARE_NAMES = 5     # caption_rare: at most this many instruments in a template
 KEEP_DRUMS = 0.7  # more than 3: drums kept in the named subset
 MAX_ADJ = 3
 PSEUDO_MIN_SECONDS = 20.0
@@ -173,7 +174,7 @@ class StoreCaptions:
     caption is ''. labeled(i): the file has MidiCaps or XMIDI labels or a mapped GigaMIDI style (tier 1)."""
 
     def __init__(self, store_name, labels_dir='data/labels', uk_share=UK_SHARE, captions_dir='data/captions',
-                 length_words='v1', free_share=0.0):
+                 length_words='v1', free_share=0.0, rare=False):
         def lab(suffix):
             return label_file(store_name, suffix, labels_dir)
         self.name = store_name
@@ -218,6 +219,13 @@ class StoreCaptions:
         if self.features is not None:
             bits = np.unpackbits(self.features['programs'], axis=1, bitorder='little')[:, :129].astype(bool)
             self.instruments = bits
+        # rare (training, loader caption_rare): templates name the less common instruments first, up to RARE_NAMES of them
+        self.rare = None
+        if rare and self.instruments is not None:
+            share = {}
+            for p in range(129):
+                share[V.GM_TO_ID[p]] = share.get(V.GM_TO_ID[p], 0.0) + float(self.instruments[:, p].mean())
+            self.rare = {k: max(v, 1e-4) ** -0.5 for k, v in share.items()}
 
     def genre_mood(self, i):
         """(genre ids, mood / use ids) of file i from all its labels (MidiCaps, GigaMIDI styles, Aria genre, XMIDI, the
@@ -283,7 +291,7 @@ class StoreCaptions:
             return full, 0
         attrs = self._attributes(i, row, rng)
         if window is not None:
-            attrs = _fit_window(attrs, window, rng)
+            attrs = _fit_window(attrs, window, rng, self.rare)
         if lang == 'uk' and 'artist' in attrs and not A.named_in_uk(attrs['artist']):
             del attrs['artist']  # English-only name
         if not attrs:
@@ -357,7 +365,9 @@ class StoreCaptions:
         else:  # the feature set lists every instrument with >= 2% of the notes, so leaving one out means something
             ids = _dedupe(V.GM_TO_ID[p] for p in np.flatnonzero(self.instruments[i]))
             if ids:
-                if len(ids) <= 3 and rng.random() < FULL_LIST:
+                if self.rare:
+                    a['instruments'] = _name_rare(ids, self.rare, rng)
+                elif len(ids) <= 3 and rng.random() < FULL_LIST:
                     a['instruments'] = rng.sample(ids, len(ids))
                 else:
                     pick = rng.sample(ids, min(len(ids), rng.randint(1, 3)))
@@ -431,7 +441,15 @@ def _text_fits(text, window):
     return key is None or key[0] is None or not _keys_clash(key, _window_key(window))
 
 
-def _fit_window(a, window, rng):
+def _name_rare(ids, weight, rng):
+    """The instruments a template names out of a file's or window's (loader caption_rare): all of them with FULL_LIST when there are
+    at most RARE_NAMES, else 1 .. RARE_NAMES, drawn without replacement by weight (rarer = likelier), in random order."""
+    k = len(ids) if len(ids) <= RARE_NAMES and rng.random() < FULL_LIST else min(len(ids), rng.randint(1, RARE_NAMES))
+    pick = sorted(ids, key=lambda i: -(rng.random() ** (1 / weight.get(i, 1.0))))[:k]
+    return rng.sample(pick, k)
+
+
+def _fit_window(a, window, rng, rare=None):
     """The attributes `a` of a file (StoreCaptions._attributes) made to fit a window of it: instruments, pace, dynamics
     and register are read from the window's notes (section_attributes, the file captions' thresholds); 'solo' and 'without
     drums' stay only when both the file and the window are so (the piece goes on after the window); the key is dropped
@@ -447,7 +465,9 @@ def _fit_window(a, window, rng):
         return {**out, 'drums': True}
     ids = own.get('instruments')
     if ids:
-        if len(ids) <= 3 and rng.random() < FULL_LIST:
+        if rare:
+            out['instruments'] = _name_rare(ids, rare, rng)
+        elif len(ids) <= 3 and rng.random() < FULL_LIST:
             out['instruments'] = rng.sample(ids, len(ids))
         else:
             pick = rng.sample(ids, min(len(ids), rng.randint(1, 3)))
