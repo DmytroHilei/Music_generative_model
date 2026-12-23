@@ -219,4 +219,7 @@ named in English: short 0.37 -> 0.57, medium 0.89 -> 0.93; on 30 crowded files m
 `prepare_rare.py` builds `results/caption_census8`: 40,000 files of sets 6-7, the instruments with the fewest captions first.
 Leave the files in its `files.jsonl` (`from`) out when sets 6-7 are captioned later.
 
+`prepare_rare_giga.py` builds `results/caption_census9` the same way from the rest of GigaMIDI (438,608 files that pass the rules, are in
+the final training list and in no caption set); it reads the tokens from the Hub store by range. No genre label on most of them.
+
 `MEM=6G` in front of `detached.sh` caps the run's system RAM.
