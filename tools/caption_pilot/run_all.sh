@@ -61,6 +61,7 @@ while :; do
         if [ -n "${REVERSE:-}" ] || ps -eo args | grep -F "caption.py qwen --dir $d --" | grep -v -- --status | grep -qv grep; then
             args+=(--reverse)                            # Qwen works on this folder from the front
         fi
+        [ -n "${PROMPT:-}" ] && args+=(--prompt "$PROMPT")   # another system prompt than prompt.md
         [ -n "$STOP_TS" ] && args+=(--stop-at "$(date -d @"$STOP_TS" '+%F %H:%M')")
         .venv/bin/python tools/caption_pilot/caption.py "${args[@]}" 2>&1 | tee -a "$d/haiku.log"
         read -r facts2 done2 fin2 < <(status "$d")

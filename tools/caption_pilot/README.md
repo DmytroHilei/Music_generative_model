@@ -208,3 +208,15 @@ drops a wrong sentence of a long caption, and writes a template from the facts w
 not changed. Qwen's Ukrainian is always written from the facts (`--template-uk`, default qwen). `.clean.md` has the counts,
 reasons and samples; rerun the pass when a set grows. Rules: `clean_rules.py`, templates: `fact_templates.py`, tests:
 `tests/text/test_caption_clean.py`.
+
+## Second prompt and the set around rarer instruments (2026-12-23)
+
+`prompt_v2.md` (`PROMPT=tools/caption_pilot/prompt_v2.md` in front of `run_all.sh` / `detached.sh`): exact instrument names
+instead of family words, "leads" only for the largest share, no "pitched instruments", fixed Ukrainian wordings; `ensemble`
+in the facts names the characteristic instruments first and the captions follow it. On 30 fresh files, rarer instruments
+named in English: short 0.37 -> 0.57, medium 0.89 -> 0.93; on 30 crowded files medium 0.51 -> 0.68; 15-40% more tokens.
+
+`prepare_rare.py` builds `results/caption_census8`: 40,000 files of sets 6-7, the instruments with the fewest captions first.
+Leave the files in its `files.jsonl` (`from`) out when sets 6-7 are captioned later.
+
+`MEM=6G` in front of `detached.sh` caps the run's system RAM.

@@ -23,14 +23,15 @@ cd "$(dirname "$0")/../.."
 NAME="$1"; shift
 ENV=(-E "PATH=$PATH")
 for v in DIR STOP_AT PARALLEL REVERSE OUT N CENSUS QWEN_PARALLEL QWEN_PORT QWEN_CTX QWEN_CPU_MOE QWEN_GGUF \
-         FIVE_MAX WEEK_DAY_RESERVE WEEK_MAX; do
+         FIVE_MAX WEEK_DAY_RESERVE WEEK_MAX PROMPT; do
     if [ -n "${!v-}" ]; then ENV+=(-E "$v=${!v}"); fi
 done
 AC_CHECK=${AC_CHECK:-systemd-ac-power}                 # exit 0 = on the charger
 if [ -n "${ON_AC:-}" ] && ! $AC_CHECK; then
     echo "on battery: $NAME not started" >&2; exit 1
 fi
-systemd-run --user --unit="$NAME" --collect -p ManagedOOMPreference=avoid --working-directory="$PWD" "${ENV[@]}" \
+CAP=(); if [ -n "${MEM:-}" ]; then CAP=(-p "MemoryMax=$MEM" -p MemorySwapMax=0); fi   # MEM=6G: system RAM cap
+systemd-run --user --unit="$NAME" --collect -p ManagedOOMPreference=avoid "${CAP[@]}" --working-directory="$PWD" "${ENV[@]}" \
     systemd-inhibit --what=handle-lid-switch:sleep:idle --who="$NAME" --why="$NAME is running" "$@"
 echo "stop: systemctl --user stop $NAME    output: journalctl --user -u $NAME -f"
 if [ -n "${ON_AC:-}" ]; then
