@@ -39,6 +39,7 @@
 #   px    ptf + a tempo table (the tempo of the notes; at generation from the caption's words), tables in data/tables_tempo
 #   pxl   px at ITERS_XL iterations (default 7200)
 #   pi    ptf + the 'named' table: the instruments the caption names, read from its text in training and generation
+#   piw   pi + the instrument weights (--caption_rare=True --rare_files=2)
 #   pe6   ptf with the top 6 layers of the text encoder trained instead of 2
 #   pfin  the final recipe at ITERS_XL: ptf + FIN_TABLES (default genre,key), FIN_LAYERS (2), FIN_EXTRA (the instrument weights
 #         --caption_rare=True --rare_files=2);  pfins2  another seed
@@ -244,6 +245,7 @@ spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), 
              AI=${ITERS_XL:-7200} ;;
         pi)  spec pf || return 1; TAB_NAMES=genre,key,named
              EXTRA+=" --tables=$TAB_DIR --table_names=$TAB_NAMES"; EVAL_EXTRA="--tables=$TAB_DIR --table_names=$TAB_NAMES --section_splice_frac=0" ;;
+        piw) spec pi || return 1; EXTRA+=" --caption_rare=True --rare_files=2" ;;
         pe6) spec ptf || return 1; LAYERS=6 ;;
         pfin|pfins2) spec pf || return 1; AI=${ITERS_XL:-7200}; LAYERS=${FIN_LAYERS:-2}; TAB_NAMES=${FIN_TABLES:-genre,key}
              [[ $TAB_NAMES == *tempo* ]] && TAB_DIR=data/tables_tempo
@@ -301,7 +303,7 @@ if [ $need_f1 = 1 ] && [ ! -s $INIT ]; then
         --steps 2000 --batch 64 > $OUT/distill.log 2>&1
     ended $?
 fi
-if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || " $ARMS " == *" pi "* || " $ARMS " == *" pe6 "* || " $ARMS " == *" pfin"* || " $ARMS " == *" m"[abc]" "* || "${WIN_EXTRA:-}${PLAIN_EXTRA:-}" == *--tables=* ]]; then
+if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || " $ARMS " == *" pi"* || " $ARMS " == *" pe6 "* || " $ARMS " == *" pfin"* || " $ARMS " == *" m"[abc]" "* || "${WIN_EXTRA:-}${PLAIN_EXTRA:-}" == *--tables=* ]]; then
     [ -s results/caption_head/head.pt ] || step "no results/caption_head/head.pt: c4's MidiCaps eval runs with unknown tables"
     # every store train.py loads with config/f1/f1.py (train, val, val2, val_extra clean: no labels -> genre unknown)
     for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation gigamidi_clean_validation; do
@@ -324,7 +326,7 @@ if [[ " $ARMS " == *" px"* || ${FIN_TABLES:-} == *tempo* ]]; then
 fi
 
 # 1. the micro-batch: the largest that runs 10 steps of the heaviest arm (all arms use it: same batches)
-HEAVY=$(for a in pe6 pfin pfins2 pi px pxl ma mb mc c3a c3b c1b c4 c0 ptf ptw pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
+HEAVY=$(for a in pe6 pfin pfins2 piw pi px pxl ma mb mc c3a c3b c1b c4 c0 ptf ptw pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
 [ -n "$HEAVY" ] || HEAVY=$([ $need_f1 = 1 ] && echo c0 || echo p0)
 spec ${HEAVY:-c0} || { step "${HEAVY:-c0}: can't start"; exit 1; }
 MICRO=${MICRO:-}
