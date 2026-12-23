@@ -98,6 +98,8 @@ class Classifier:
 
 
 class Writer:
+    every = 500_000   # files per part
+
     def __init__(self, out, part, classes):
         self.out, self.part, self.classes, self.k = Path(out), part, classes, 0
         self.pos, self.prob, self.n = [], [], 0
@@ -106,7 +108,7 @@ class Writer:
         self.pos.append(np.asarray(pos, np.int64))
         self.prob.append(prob.astype(np.float16))
         self.n += len(pos)
-        if self.n >= 500_000:
+        if self.n >= self.every:
             self.flush()
 
     def flush(self):
@@ -266,6 +268,14 @@ def census(args):
                     continue
                 # second member (or a piano store's tokens): classify while reading
                 w = Writer(out, f'census_{store}', clf.classes)
+                # parts of an interrupted run of this store: whole chunks in file order, so skip their files
+                parts = sorted(out.glob(f'genre_census_{store}_*.npz'))
+                assert [q.name for q in parts] == [f'genre_census_{store}_{k:03d}.npz' for k in range(len(parts))], parts
+                prev = np.concatenate([np.load(q)['pos'] for q in parts]) if parts else np.zeros(0, np.int64)
+                w.k, skip = len(parts), 0
+                if parts:
+                    print(f"{time.strftime('%H:%M')} {store}: {len(prev):,} files already labelled in {len(parts)} parts, "
+                          'skipped', flush=True)
                 wset = np.zeros(len(rows), bool)
                 wset[want] = True
                 t0, j, batch_rows, bt, bp, notes, nb = time.time(), 0, [], [], [], 0, 0
@@ -293,6 +303,10 @@ def census(args):
                     j += 1
                     if h == 0:
                         continue
+                    if skip < len(prev):
+                        assert pos[i] == prev[skip], (store, i, skip)
+                        skip += 1
+                        continue
                     batch_rows.append(pos[i])
                     bt.append(tok.copy())
                     bp.append(prog.copy())
@@ -309,14 +323,14 @@ def census(args):
                         if nb % 10 == 0:
                             print(f"{time.strftime('%H:%M')} {store}: {j:,}/{len(want):,} files {100 * j / len(want):.1f}% "
                                   f'{notes / el:,.0f} notes/s, waiting for the classifier {100 * wait / el:.0f}%, '
-                                  f'ETA {el / j * (len(want) - j) / 3600:.1f} h', flush=True)
+                                  f'ETA {el / max(1, j - skip) * (len(want) - j) / 3600:.1f} h', flush=True)
                 if fut:
                     w.add(*fut.result())
                 if batch_rows:
                     w.add(batch_rows, clf(bt, bp))
                 ex.shutdown()
                 w.flush()
-                assert j == len(want), (store, j, len(want))
+                assert j == len(want) and skip == len(prev), (store, j, len(want), skip, len(prev))
                 if multi:
                     assert zr.stdout.read(1) == b'' and zr.wait() == 0, f'{store}: buffer read back'
                     st['path'].unlink()
