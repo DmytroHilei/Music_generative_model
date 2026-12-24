@@ -80,6 +80,17 @@ def test_repair_drops_or_replaces():
     assert got['long'][1] == 'template'                                 # the first sentence names the piece
 
 
+def test_filler_becomes_a_template():
+    good = dict(short='Quiet pop piece in D minor', medium='A quiet pop piece in D minor for piano, strings and drums.',
+                long='A quiet pop piece in D minor. ' + 'Piano, strings and drums play softly in the middle register. ' * 2 + 'It stays quiet to the very end.')
+    assert all(v[1] is None for v in K.repair(good, 'en', R.Facts(FACTS), {}, None).values())
+    got = K.repair(dict(good, medium='placeholder'), 'en', R.Facts(FACTS), {}, None)
+    assert got['medium'] == (None, 'template', ['filler']) and got['short'][1] is None
+    got = K.repair(dict(good, medium='x', long='A quiet pop piece ...'), 'en', R.Facts(FACTS), {}, None)
+    assert all(v[1] == 'template' for v in got.values())                # a false start: the short one goes too
+    assert R.problems('Тихий твір', 'en', R.Facts(FACTS)) == ['foreign script']
+
+
 def test_templates_follow_the_facts():
     rng = random.Random(0)
     names = list(V.INSTRUMENT)
@@ -98,3 +109,16 @@ def test_templates_follow_the_facts():
                 assert '  ' not in t and t[0].isupper() and len(t.split()) <= dict(short=22, medium=50, long=105)[lv], t
     assert F.span_uk(150, 0) == 'дві з половиною хвилини' and F.span_uk(300, 1) == "п'яти хвилин" and F.span_uk(21 * 60, 0) == '21 хвилину'
     assert F.verb_uk(['drums'], 'вступає', 'вступають') == 'вступають' and F.verb_uk(['piano'], 'вступає', 'вступають') == 'вступає'
+
+
+def test_phrases_of_the_translator():
+    from clean_rules import phrases
+    assert phrases('Рок-трек у ля мажорі, веде гітара з дисторшном, ударні тихі.') == \
+        'Рок-трек у ля мажорі: веде гітара з дисторшном, ударні тихі.'
+    assert phrases('Тихий твір: веде орган, веде й флейта.') == 'Тихий твір: веде орган, веде й флейта.'
+    assert phrases('Тихий твір. Гучний поп-трек, веде рояль.') == 'Тихий твір. Гучний поп-трек: веде рояль.'
+    assert phrases('Мелодія, яку веде гітара, веде до фіналу.') == 'Мелодія, яку веде гітара, веде до фіналу.'
+    assert phrases('Звук тримається протягом усієї двох хвилин.') == 'Звук тримається протягом усіх двох хвилин.'
+    assert phrases('Лунає протягом усієї тридцяти двох секунд.') == 'Лунає протягом усіх тридцяти двох секунд.'
+    assert phrases('Лунає протягом усієї п\'єси.') == 'Лунає протягом усієї п\'єси.'
+    assert phrases('Музика має розріджений ритмічний ритм.') == 'Музика має розріджений ритм.'

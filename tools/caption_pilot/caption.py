@@ -148,9 +148,10 @@ class OtherDone:
         return self.ids
 
 
-def user_message(batch):
+def user_message(batch, compact=False):
     return ('Write the captions for these files:\n```json\n'
-            + json.dumps([{'id': r['id'], 'facts': r['facts']} for r in batch], ensure_ascii=False) + '\n```')
+            + json.dumps([{'id': r['id'], 'facts': r['facts']} for r in batch], ensure_ascii=False,
+                         separators=(',', ':') if compact else None) + '\n```')
 
 
 def parse_captions(text):
@@ -164,6 +165,14 @@ def parse_captions(text):
     return obj
 
 
+def parse_lines(text, file_id):
+    """--plain: the three captions of one file from a 'short: / medium: / long:' answer."""
+    got = dict((m[0].lower(), m[1].strip()) for m in re.findall(r'^\W*(short|medium|long)\W*:[ *]*(.+)$', text, flags=re.M | re.I))
+    if set(got) != set(LEVELS):
+        raise ValueError(f'not three labelled captions: {text[:200]!r}')
+    return {'captions': [{'id': file_id, 'en': got}]}
+
+
 def looped(text):
     """A caption that repeats itself: a 6-word sequence 3 or more times or a 10-word sequence twice (time phrases
     such as 'and a half minutes' recur in good long captions, so shorter repeats don't count)."""
@@ -175,12 +184,12 @@ def looped(text):
     return False
 
 
-def valid(row):
+def valid(row, langs=('en', 'uk')):
     if not all(isinstance(row.get(lang), dict) and all(isinstance(row[lang].get(k), str) and row[lang][k].strip()
-                                                        for k in LEVELS) for lang in ('en', 'uk')):
+                                                        for k in LEVELS) for lang in langs):
         return False
     return not any(looped(row[lang][k]) or len(row[lang][k].split()) > 1.6 * MAX_WORDS[k]
-                   for lang in ('en', 'uk') for k in LEVELS)
+                   for lang in langs for k in LEVELS)
 
 
 # ---------------------------------------------------------------- backends: (batch) -> (obj, usage dict)
@@ -284,7 +293,7 @@ def uk_clean(facts, row):
     return True
 
 
-def qwen_schema(schema, batch, uk_cyrillic=False):
+def qwen_schema(schema, batch, uk_cyrillic=False, langs=('en', 'uk')):
     """The shared schema tightened for grammar-constrained decoding: exactly one caption per file of the batch (ids
     limited to the batch) and a length cap per string. 2026-12-16 run: one batch returned 1 of 10 captions with a
     normal stop, another looped inside a caption until the 12,000-token cap (425 s).
@@ -295,7 +304,10 @@ def qwen_schema(schema, batch, uk_cyrillic=False):
     arr['minItems'] = arr['maxItems'] = len(batch)
     item = arr['items']['properties']
     item['id'] = {'type': 'string', 'enum': [r['id'] for r in batch]}
-    for lang in ('en', 'uk'):
+    for lang in {'en', 'uk'} - set(langs):
+        del item[lang]
+        arr['items']['required'].remove(lang)
+    for lang in langs:
         for lv, n in MAX_CHARS.items():
             if lang == 'uk' and uk_cyrillic:
                 item[lang]['properties'][lv]['pattern'] = uk_pattern(batch, n)
@@ -304,10 +316,18 @@ def qwen_schema(schema, batch, uk_cyrillic=False):
     return s
 
 
+def english_facts(facts):
+    """The facts without their Ukrainian names, for --langs en."""
+    out = {k: v for k, v in facts.items() if not k.endswith('_uk')}
+    return dict(out, instruments=[{k: v for k, v in i.items() if k != 'uk'} for i in facts.get('instruments', [])])
+
+
 def call_qwen(args, system, schema, batch):
-    messages = [{'role': 'system', 'content': system}, {'role': 'user', 'content': user_message(batch)}]
+    if 'uk' not in args.langs:
+        batch = [dict(r, facts=english_facts(r['facts'])) for r in batch]
+    messages = [{'role': 'system', 'content': system}, {'role': 'user', 'content': user_message(batch, args.compact)}]
     extra = json.loads(args.extra_body) if args.extra_body else {}
-    schema = qwen_schema(schema, batch, args.uk_cyrillic)
+    schema = qwen_schema(schema, batch, args.uk_cyrillic, args.langs)
     if args.backend == 'ollama':
         body = dict(model=args.model, messages=messages, stream=False, think=False,
                     options=dict(temperature=args.temperature, num_ctx=args.num_ctx, num_predict=args.max_tokens))
@@ -322,7 +342,7 @@ def call_qwen(args, system, schema, batch):
         return parse_captions(msg.get('content') or ''), usage
     body = dict(model=args.model, messages=messages, temperature=args.temperature, max_tokens=args.max_tokens,
                 chat_template_kwargs={'enable_thinking': False})
-    if not args.no_schema:
+    if not args.no_schema and not args.plain:
         body['response_format'] = {'type': 'json_schema',
                                    'json_schema': {'name': 'captions', 'schema': schema, 'strict': True}}
     body.update(extra)
@@ -335,7 +355,7 @@ def call_qwen(args, system, schema, batch):
     if t:   # llama-server
         usage.update(prompt_tps=t.get('prompt_per_second'), decode_tps=t.get('predicted_per_second'),
                      cached_tokens=t.get('cache_n'))
-    return parse_captions(content), usage
+    return parse_lines(content, batch[0]['id']) if args.plain else parse_captions(content), usage
 
 
 # ---------------------------------------------------------------- run
@@ -358,6 +378,8 @@ def main():
     p.add_argument('--dir', default='results/caption_pilot', help='folder with facts.jsonl; outputs go here too')
     p.add_argument('--name', default=None, help='output name (default: the captioner)')
     p.add_argument('--prompt', default=str(HERE / 'prompt.md'), help='system prompt file (same for both captioners)')
+    p.add_argument('--langs', nargs='+', default=['en', 'uk'], choices=['en', 'uk'],
+                   help='qwen: languages to write; en alone goes with --prompt prompt_en.md, clean.py then writes the Ukrainian')
     p.add_argument('--limit', type=int, default=1000, help='first N files of facts.jsonl (the pilot = 1000)')
     p.add_argument('--batch', type=int, default=10, help='files per request (same for both captioners)')
     p.add_argument('--parallel', type=int, default=1, help='requests at once')
@@ -374,6 +396,10 @@ def main():
     p.add_argument('--max-tokens', type=int, default=8192, help='qwen: output token cap per request')
     p.add_argument('--num-ctx', type=int, default=32768, help='qwen + ollama: context')
     p.add_argument('--no-schema', action='store_true', help='qwen: no JSON-schema constrained output')
+    p.add_argument('--plain', action='store_true',
+                   help='qwen, --langs en: one file per request, three labelled lines instead of JSON (--prompt prompt_en_plain.md); '
+                        "without a grammar llama-server can pick the tokens on the GPU (-bs, no --reasoning-budget)")
+    p.add_argument('--compact', action='store_true', help='qwen: the facts without spaces after , and : (fewer prompt tokens)')
     p.add_argument('--extra-body', default=None, help='qwen: JSON merged into the request body')
     p.add_argument('--uk-cyrillic', action='store_true',
                    help="qwen: the grammar keeps Latin letters out of the Ukrainian captions, except the batch's chord "
@@ -398,6 +424,10 @@ def main():
                    help="print '<fact rows> <captioned, --also-done included> <1 if the facts are complete>' and stop")
     p.add_argument('--dry-run', action='store_true', help='print the first request and stop')
     args = p.parse_args()
+    if args.plain:
+        if args.captioner != 'qwen' or args.langs != ['en']:
+            p.error('--plain needs qwen and --langs en')
+        args.batch = 1
     args.model = args.model or ('haiku' if args.captioner == 'haiku' else 'qwen')
     name = args.name or args.captioner
     d = Path(args.dir)
@@ -440,7 +470,7 @@ def main():
     stop_file = Path(args.stop_file) if args.stop_file else None
     pause_file = Path(args.pause_file) if args.pause_file else None
     hold = dict(on=False, t0=0.0)
-    uk_check = args.captioner == 'qwen' and args.uk_cyrillic
+    uk_check = args.captioner == 'qwen' and args.uk_cyrillic and 'uk' in args.langs
     if stop_at:
         print(f'no new requests after {time.strftime("%a %H:%M", time.localtime(stop_at))}', flush=True)
 
@@ -531,9 +561,8 @@ def main():
             with open(out_path, 'a') as fo:
                 for r in batch:
                     c = rows.get(r['id'])
-                    if c and valid(c) and (not uk_check or uk_clean(r['facts'], c)):
-                        fo.write(json.dumps(dict(id=r['id'], en={x: c['en'][x].strip() for x in LEVELS},
-                                                 uk={x: c['uk'][x].strip() for x in LEVELS}, batch=k,
+                    if c and valid(c, args.langs) and (not uk_check or uk_clean(r['facts'], c)):
+                        fo.write(json.dumps(dict(id=r['id'], **{g: {x: c[g][x].strip() for x in LEVELS} for g in args.langs}, batch=k,
                                                  seconds=round(secs, 2), usage=usage, captioner=name),
                                             ensure_ascii=False) + '\n')
                         stats['files'] += 1

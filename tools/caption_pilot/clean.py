@@ -42,6 +42,7 @@ import fact_templates  # noqa: E402
 
 URL = f"http://localhost:{os.environ.get('LT_PORT', 8099)}/v2/check"
 LEVELS = ('short', 'medium', 'long')
+MIN_WORDS = dict(short=2, medium=6, long=25)     # below: filler ("placeholder", "x", "Tiny") or a cut-off caption
 SPLIT = re.compile(r'(?<=[.!?])\s+(?=[A-ZА-ЯІЇЄҐ0-9])')
 GRAMMAR = ','.join(sorted(R.LT_FIX | R.LT_REJECT))
 
@@ -119,6 +120,7 @@ def repair(caps, lang, facts, fixes, rejects_of):
         t = re.sub(r'[\U00010000-\U0010ffff]', '', caps[lv]).strip()
         t = R.phrases(t, lang)
         fixed[lv] = words(t, fixes, facts)[0] if lang == 'uk' else t
+    filler = {lv for lv in LEVELS if len(fixed[lv].split()) < MIN_WORDS[lv] or fixed[lv].endswith(('...', '…'))}
     grammar = rejects_of([fixed[lv] for lv in LEVELS]) if lang == 'uk' else [(fixed[lv], []) for lv in LEVELS]
     out = {}
     for lv, (t, rejects) in zip(LEVELS, grammar):
@@ -129,6 +131,9 @@ def repair(caps, lang, facts, fixes, rejects_of):
                     why.append('unknown word')
                 why += ['grammar'] if any(start <= o < start + len(s) for o, _ in rejects) else []
             return why
+        if lv in filler or len(filler) > 1:             # two of three are filler: the third is a false start too
+            out[lv] = None, 'template', ['filler']
+            continue
         why = reasons(t, 0)
         if not why:
             out[lv] = t, None if t == caps[lv] else 'fixed', []
@@ -191,6 +196,8 @@ def clean_set(folder, by, a):
             if i >= a.offset and (i - a.offset) % a.every == 0 and not (a.limit and len(rows) >= a.limit):
                 r = json.loads(line)
                 rows.append({k: r.get(k) for k in ('id', 'en', 'uk', 'captioner')})
+                if by in a.template_uk and not r.get('uk'):   # caption.py --langs en
+                    rows[-1]['uk'] = dict.fromkeys(LEVELS, '-')
     rows = [r for r in rows if all(isinstance((r.get(g) or {}).get(lv), str) and r[g][lv].strip() for g in ('en', 'uk') for lv in LEVELS)]
     ids = {r['id'] for r in rows}
     facts = {}

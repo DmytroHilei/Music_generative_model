@@ -113,6 +113,10 @@ PHRASES = [(re.compile(a, I), b) for a, b in [
     (r'(?<!\w)мотивуюч' + ADJ + r'(?!\w)', r'мотиваційн\1'), (r'(?<!\w)просторн' + ADJ + r'(?!\w)', r'простор\1'),
     (r'(?<!\w)около(?!\w)', 'близько'), (r'(?<!\w)чуть(?!\w)', 'трохи'), (r'(?<!\w)англійськ(ий|ого|им|ому) рож(ок|ка|ком|ку)(?!\w)', r'англійськ\1 ріж\2'),
     (r'(?<!\w)усе время(?!\w)', 'увесь час'), (r'(?<=з )half(?!\w)', 'половиною'), (r'(?<!\w)нарастання(?!\w)', 'наростання'),
+    # the translator's (Gemma's English): 'рок-трек, веде гітара', 'протягом усієї двох хвилин', 'ритмічний ритм'
+    (r'((?:^|[.!?]\s+)[^:.!?]*?), (веде|ведуть)(?= (?!до |за |себе ))', r'\1: \2'),
+    (r"(?<!\w)(?:усієї|всієї|усього|всього) (?=(?:майже |близько |понад )?(?:двох|трьох|чотирьох|п'яти|шести|семи|восьми|дев'яти|\w+(?:дцяти|десяти|сорока))(?: \w+){0,4} (?:хвилин|секунд))", 'усіх '),
+    (r'(?<!\w)ритмічн(?:ий|ого|ому|им) (?=ритм)', ''),
     # Italian tempo words in Latin letters
     (r'(?<!\w)allegro(?!\w)', 'алегро'), (r'(?<!\w)andante(?!\w)', 'анданте'), (r'(?<!\w)moderato(?!\w)', 'модерато'),
     (r'(?<!\w)adagio(?!\w)', 'адажіо'), (r'(?<!\w)largo(?!\w)', 'ларго'), (r'(?<!\w)presto(?!\w)', 'престо'),
@@ -226,6 +230,7 @@ KEY_UK = re.compile(r'(?<!\w)(до|ре|мі|фа|соль|ля|сі)[- ]?(ді�
 BPM = re.compile(r'(\d{2,3})\s*(?:bpm|beats per minute|уд\.?\s*/\s*хв|удар\w* (?:на|за) хвилину)', I)
 METER = re.compile(r'(?<![\d/])(\d{1,2}/(?:2|4|8|16))(?![\d/])')
 SCRIPT = re.compile('[ऀ-ॿ぀-ヿ一-鿿가-힯؀-ۿ֐-׿Ͱ-Ͽ]')
+CYRILLIC = re.compile('[Ѐ-ӿ]{2}')
 META = re.compile(r"\blabels?\b|the facts|pitched instruments|onsets|not (?:given|specified|provided)|\d+%|(?<!\w)мітк\w+|```", I)
 RUSSIAN = re.compile(r"[ыэъё]|(?<![\w'-])(?:и|с|со|что|это|как|или|очень|только|также|тоже|под|нет|когда|звучит|время|после|начинается|"
                      r"становится|более|его|она|они|музыка|начало)(?![\w'-])", I)
@@ -308,7 +313,7 @@ def problems(t, lang, facts):
         out.append('time signature')
     if any(abs(x - f['seconds']) > max(75, 0.3 * f['seconds']) for x in lengths(t, lang)):
         out.append('length')
-    if SCRIPT.search(t):
+    if SCRIPT.search(t) or (lang == 'en' and CYRILLIC.search(t)):
         out.append('foreign script')
     if META.search(t):
         out.append('meta')
