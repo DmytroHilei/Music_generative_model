@@ -34,9 +34,15 @@ left out. A pinned file in a tree with a held-out file: --pin-vs-heldout pin (de
 lists those held-out files in pinned_heldout_twins.txt (md5), to be left out of evaluation; --pin-vs-heldout heldout
 leaves the pinned file out of training instead (its caption stays where it is) and evaluation is untouched.
 
+--heldout-extra FILE (md5 list, e.g. galaxy_pick.py heldout_extra.txt): these training files become held-out
+(split validation) before any rule runs, so the held-out tree rules apply to them too.
+--galaxy-pick FILE (galaxy_pick.py pick_galaxy.txt): Galaxy training files outside it leave the lists (pinned stay).
+--drop-sources a,b: training files of these sources leave the lists (pinned stay).
+
 Writes <out-dir>/files.npz (every file: source, split, md5, notes, best_est, best_ref, keep flag per rule, pinned,
 in_lists), summary.json (files / notes per source x split x rule, leak counts at 0.5 / 0.8, pins) and
-keep_<source>.txt (md5 of the training files kept under --rule; one line per file; Galaxy md5 = the MIDI file's).
+keep_<source>.txt (md5 of the training files kept under --rule; one line per file; Galaxy md5 = the MIDI file's) and
+heldout_<source>_<split>.txt (held-out files kept under --rule, minus pinned_heldout_twins.txt).
 """
 
 import argparse
@@ -87,6 +93,9 @@ def main():
     ap.add_argument('--galaxy-filter', default=None, help='galaxy_filter.py galaxy_filter.npz')
     ap.add_argument('--pin', default=None, help="md5 list of files to keep whatever the rules say; default "
                                                 "<out-dir>/pinned_captioned.txt if present, 'none' = off")
+    ap.add_argument('--heldout-extra', default=None, help='md5 list of training files to make held-out')
+    ap.add_argument('--galaxy-pick', default=None, help='md5 list: the only Galaxy training files to keep')
+    ap.add_argument('--drop-sources', default='', help='comma list of sources whose training files leave the lists')
     ap.add_argument('--pin-vs-heldout', choices=['pin', 'heldout'], default='pin',
                     help='a pinned file with a held-out near-copy: keep it and take the held-out files out of '
                          'evaluation (pin), or leave it out of training (heldout)')
@@ -106,6 +115,10 @@ def main():
                             np.zeros(Ng, np.int64)]).astype(np.int8)
     md5 = np.concatenate([census_md5(args.census_work, stores, cz['store'], cz['sidx']), gz['md5']])
     notes = np.concatenate([cz['n_notes'], gz['notes']]).astype(np.int64)
+    extra = np.zeros(len(src), bool)
+    if args.heldout_extra:
+        extra = np.isin(md5, np.array(Path(args.heldout_extra).read_text().split(), 'S32')) & (split == 0)
+        split[extra] = 1
     best = np.concatenate([cz['best_est'], gz['best_est']])
     ref = np.concatenate([cz['best_ref'], gz['best_ref']])
     train = split == 0
@@ -202,6 +215,22 @@ def main():
         summary['galaxy_filter'] = dict(file=args.galaxy_filter, dropped_files=int((tr & ~g_ok).sum()),
                                         dropped_notes=int(notes[tr & ~g_ok].sum()))
         pitch_ok = pitch_ok & g_ok
+    if args.galaxy_pick:
+        g_ok = ~gal | np.isin(md5, np.array(Path(args.galaxy_pick).read_text().split(), 'S32'))
+        tr = keep[args.rule] & train & leak_free & pitch_ok
+        summary['galaxy_pick'] = dict(file=args.galaxy_pick, dropped_files=int((tr & ~g_ok).sum()),
+                                      dropped_notes=int(notes[tr & ~g_ok].sum()), kept_files=int((tr & g_ok & gal).sum()),
+                                      kept_notes=int(notes[tr & g_ok & gal].sum()))
+        pitch_ok = pitch_ok & g_ok
+    if args.drop_sources:
+        drop = np.isin(src, [names.index(s) for s in args.drop_sources.split(',')])
+        tr = keep[args.rule] & train & leak_free & pitch_ok
+        summary['drop_sources'] = dict(sources=args.drop_sources, dropped_files=int((tr & drop).sum()),
+                                       dropped_notes=int(notes[tr & drop].sum()))
+        pitch_ok = pitch_ok & ~drop
+    summary['heldout_extra'] = dict(file=args.heldout_extra, files=int(extra.sum()), notes=int(notes[extra].sum()),
+                                    by_source={names[s]: int((extra & (src == s)).sum()) for s in range(len(names))
+                                               if (extra & (src == s)).any()})
     kp = keep[args.rule] & train & leak_free & pitch_ok
 
     pinned = np.zeros(len(src), bool)
@@ -263,6 +292,17 @@ def main():
     for s in range(len(names)):
         m = kp & (src == s)
         (out / f'keep_{names[s]}.txt').write_bytes(b''.join(x + b'\n' for x in md5[m]))
+    twins_md5 = set((out / 'pinned_heldout_twins.txt').read_bytes().split()) if (out / 'pinned_heldout_twins.txt').exists() else set()
+    hk = keep[args.rule] & held & ~np.isin(md5, np.array(sorted(twins_md5), 'S32'))
+    summary['heldout_lists'] = {}
+    for s in range(len(names)):
+        for p in (1, 2):
+            m = hk & (src == s) & (split == p)
+            if m.any():
+                (out / f'heldout_{names[s]}_{SPLITS[p]}.txt').write_bytes(b''.join(x + b'\n' for x in md5[m]))
+                summary['heldout_lists'][f'{names[s]}_{SPLITS[p]}'] = dict(files=int(m.sum()), notes=int(notes[m].sum()))
+    (out / 'summary.json').write_text(json.dumps(summary, indent=1))
+    print('heldout', json.dumps(summary['heldout_lists']))
     for r, v in summary['rules'].items():
         print(r, f"train {v['train_files']:,} files, {v['train_notes'] / 1e9:.2f}B notes",
               {k: f'{n / 1e9:.2f}B' for k, n in v['train_notes_by_source'].items()})
