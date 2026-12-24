@@ -19,6 +19,7 @@ export type GenerateRequest = {
   seed: number | null;
   best_of: number;
   opening?: boolean; // start from a caption-matched real opening (left out of the result)
+  preset?: string; // an engine preset by name (GET /v1/presets); left out = the engine's default
   overrides: Record<string, number | string | boolean>;
 };
 

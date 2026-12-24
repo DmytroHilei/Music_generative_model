@@ -1,0 +1,37 @@
+# The private V3 engine (2026-12-24): python -m musicar.serve --config config/serve/engine_v3.toml --port 8001
+# V3 = r0_pfinh. Its captions include text written by Claude Haiku, so it stays off the Hub and the public page: this
+# engine has its own token store and no GitHub sign-in route (no admin key), so only a hand-made invite link opens it
+# (python -m musicar.serve.tokens add <name> --config config/serve/engine_v3.toml).
+# The page reaches it through a private `next start` of web/ (NEXT_PUBLIC_PRESET_SET=v3), which forwards /v1 here.
+
+checkpoint = "/data/musicar_checkpoints/r0_pfinh"
+base = ["caption_v2"]    # the request's start; the presets below change it
+name = "laptop-v3"
+max_queue = 8
+idle_unload_min = 10
+keep_jobs_min = 60
+heartbeat_s = 20
+min_free_mb = 3500
+batch_candidates = 4
+default_preset = "tuned"
+
+auth = true
+tokens_db = "~/.local/share/musicar/serve_v3/tokens.sqlite"
+per_token_jobs = 2
+cors_origins = []                        # same origin: the page forwards /v1
+admin_key_file = "~/.local/share/musicar/serve_v3/no-admin.key"  # never made: the GitHub minting route stays off
+
+opening_store = ""                       # no real openings: the captioned token stores are not on this laptop
+
+# tuned = config/generate/caption_v3.toml (the V3 search's winner f1); previous = caption_v2 as shipped with v2.
+# The page (web/lib/app.tsx PRESET_SETS.v3) sends the preset's name.
+[presets.tuned]
+top_p = 0.96
+dry_multiplier = 1.0
+dry_allowed = 16
+tempo_lock = 4.0
+program_push = 5.0
+keep_style = false
+eos_ramp = 1.0
+
+[presets.previous]

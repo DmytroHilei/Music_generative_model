@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Blind listening test</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1c1a;--dim:#6b6862;--line:#dedbd4;--soft:#eeece7;--on:#1f5f5b;--onink:#fff;--a:#2f5fa8;--b:#a8542f;--ok:#2e7d4f;--warn:#9a6a00}
+@media (prefers-color-scheme:dark){:root{--bg:#171615;--card:#211f1d;--ink:#efece6;--dim:#a39e95;--line:#3a3733;--soft:#2a2825;--on:#6fc2b8;--onink:#10211f;--a:#86a9e6;--b:#e6a186;--ok:#7fd1a0;--warn:#e0b44c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent}
+main{max-width:760px;margin:0 auto;padding:20px 16px 96px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+h1{font-size:1.3rem;margin:0}
+.muted{color:var(--dim)}
+.small{font-size:.875rem}
+a{color:var(--on)}
+.dots{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+.dot{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:.85rem;font-variant-numeric:tabular-nums;cursor:pointer;padding:0}
+.dot.half{border-color:var(--warn)}
+.dot.done{background:var(--soft);border-color:var(--ok);color:var(--ok);font-weight:600}
+.dot.cur{outline:2px solid var(--on);outline-offset:1px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.cap{font-size:1.25rem;font-weight:600;line-height:1.35;margin:2px 0 16px;text-wrap:balance}
+.n{color:var(--dim);font-weight:400;font-variant-numeric:tabular-nums;font-size:.95rem;display:block;margin-bottom:2px}
+.ab{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.side{position:relative;min-height:76px;border-radius:10px;border:2px solid var(--line);background:none;color:inherit;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px}
+.side b{font-size:1.6rem;line-height:1}
+.side[data-s=a] b{color:var(--a)}.side[data-s=b] b{color:var(--b)}
+.side.playing[data-s=a]{border-color:var(--a);background:color-mix(in srgb,var(--a) 10%,transparent)}
+.side.playing[data-s=b]{border-color:var(--b);background:color-mix(in srgb,var(--b) 10%,transparent)}
+.side .st{font-size:.8rem;color:var(--dim)}
+.side .heard{position:absolute;top:6px;right:8px;font-size:.8rem;color:var(--ok);opacity:0}
+.side .heard.on{opacity:1}
+.transport{display:flex;align-items:center;gap:10px;margin:12px 0 0}
+.play{width:44px;height:44px;flex:none;border-radius:50%;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-size:1.05rem;cursor:pointer}
+.bar{flex:1;height:44px;display:flex;align-items:center;cursor:pointer;touch-action:none}
+.track{position:relative;width:100%;height:6px;border-radius:3px;background:var(--soft)}
+.fill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--on)}
+.knob{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--on)}
+.time{font-variant-numeric:tabular-nums;font-size:.85rem;color:var(--dim);min-width:86px;text-align:right}
+.opts{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 0;font-size:.875rem;color:var(--dim)}
+.opts label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.q{margin:18px 0 0}
+.q h3{font-size:.95rem;margin:0 0 6px;font-weight:600}
+.q h3 .k{font-weight:400}
+.scale{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.scale button{min-height:44px;border:1px solid var(--line);border-radius:8px;background:none;color:inherit;font:inherit;font-size:.85rem;line-height:1.2;cursor:pointer;padding:4px}
+.scale button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:var(--onink);font-weight:600}
+.scale .ka{color:var(--a)}.scale .kb{color:var(--b)}
+.scale button[aria-pressed=true] span{color:inherit}
+textarea{width:100%;min-height:44px;margin:14px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:none;color:inherit;font:inherit;font-size:.9rem;resize:vertical}
+.nav{display:flex;justify-content:space-between;gap:10px;margin:16px 0 0}
+.btn{min-height:44px;padding:8px 18px;border:1px solid var(--line);border-radius:8px;background:none;color:inherit;font:inherit;cursor:pointer}
+.btn.main{background:var(--on);border-color:var(--on);color:var(--onink);font-weight:600}
+.btn:disabled{opacity:.4;cursor:default}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+.keys{margin:14px 0 0;font-size:.8rem;color:var(--dim)}
+kbd{font:inherit;font-size:.75rem;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--card)}
+#end{margin:20px 0 0}
+#end h2{font-size:1.1rem;margin:0 0 8px}
+table{border-collapse:collapse;width:100%;font-size:.9rem;margin:8px 0}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--dim)}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.res{overflow-x:auto}
+#status{margin:8px 0 0;font-size:.9rem;min-height:1.4em}
+@media (max-width:560px){.scale{grid-template-columns:repeat(5,1fr)}.scale button{font-size:.75rem}.keys{display:none}.cap{font-size:1.1rem}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Blind listening test</h1>
+    <span class="muted small" id="prog"></span>
+  </header>
+  <p class="muted small" style="margin:0 0 12px">The same model, two decoding settings, one take each from the same seed. A and B are shuffled for every caption, and the volume is matched. Switching between A and B keeps the position, so you can compare the same moment. Lengths are not shown (the bar uses one scale for both), so only the music tells them apart. Answers stay in this browser.</p>
+  <nav class="dots" id="dots" aria-label="Pairs"></nav>
+
+  <section class="card" id="pair" aria-live="polite">
+    <div class="cap"><span class="n" id="num"></span><span id="text"></span></div>
+    <div class="ab">
+      <button type="button" class="side" data-s="a" id="sa" aria-label="Play A (key A)"><span class="heard" id="ha">✓ heard</span><b>A</b><span class="st" id="ta">press A</span></button>
+      <button type="button" class="side" data-s="b" id="sb" aria-label="Play B (key B)"><span class="heard" id="hb">✓ heard</span><b>B</b><span class="st" id="tb">press B</span></button>
+    </div>
+    <div class="transport">
+      <button type="button" class="play" id="pp" aria-label="Play or pause (Space)">▶</button>
+      <div class="bar" id="bar" role="slider" aria-label="Position" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="track"><div class="fill" id="fill"></div><div class="knob" id="knob"></div></div></div>
+      <span class="time" id="time">0:00</span>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="keep" checked> switching keeps the position</label>
+      <label><input type="checkbox" id="auto" checked> next pair when both answers are in</label>
+    </div>
+
+    <div class="q" id="q-sound"><h3>Which sounds better as music? <span class="k muted small">keys 1-5</span></h3><div class="scale" data-q="sound"></div></div>
+    <div class="q" id="q-follow"><h3>Which follows the caption better? <span class="k muted small">Shift + 1-5</span></h3><div class="scale" data-q="follow"></div></div>
+    <textarea id="note" placeholder="Note (optional): what decided it, loops, wrong instruments…" aria-label="Note"></textarea>
+
+    <div class="nav">
+      <button type="button" class="btn" id="prev">← Previous</button>
+      <button type="button" class="btn main" id="next">Next →</button>
+    </div>
+    <div class="keys"><kbd>A</kbd> <kbd>B</kbd> play · <kbd>Space</kbd> pause · <kbd>←</kbd> <kbd>→</kbd> 5 s · <kbd>1</kbd>-<kbd>5</kbd> sounds · <kbd>Shift</kbd>+<kbd>1</kbd>-<kbd>5</kbd> follows · <kbd>N</kbd> / <kbd>Enter</kbd> next · <kbd>P</kbd> previous</div>
+  </section>
+
+  <section class="card" id="end">
+    <h2>Results</h2>
+    <p class="muted small" style="margin:0">Reveal when you are done: it shows which setting was A for every caption. After that the test is no longer blind for you.</p>
+    <div class="nav" style="justify-content:flex-start;flex-wrap:wrap">
+      <button type="button" class="btn main" id="reveal">Reveal</button>
+      <button type="button" class="btn" id="copy" hidden>Copy results</button>
+      <button type="button" class="btn" id="dl" hidden>Download JSON</button>
+      <button type="button" class="btn" id="reset">Start over</button>
+    </div>
+    <div id="status" role="status"></div>
+    <div class="res" id="res"></div>
+  </section>
+</main>
+<audio id="pa" preload="auto"></audio><audio id="pb" preload="auto"></audio>
+<script>
+const DATA=__DATA__;
+const items=DATA.items, K='blind_'+DATA.test, HEARD_S=10;
+const SCALE=[[-2,'A','much better','ka'],[-1,'A','a bit better','ka'],[0,'Same','','',],[1,'B','a bit better','kb'],[2,'B','much better','kb']];
+const $=id=>document.getElementById(id);
+let st={cur:0,ans:{},opts:{keep:true,auto:true}};
+try{const s=JSON.parse(localStorage.getItem(K));if(s&&s.ans)st=Object.assign(st,s)}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}};
+const ans=i=>st.ans[i]||(st.ans[i]={heard:{a:0,b:0}});
+const pl={a:$('pa'),b:$('pb')};let side=null,dragging=false;
+
+function fmt(t){t=Math.max(0,Math.floor(t||0));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
+function done(i){const a=st.ans[i];return a&&a.sound!==undefined&&a.follow!==undefined}
+function some(i){const a=st.ans[i];return a&&(a.sound!==undefined||a.follow!==undefined)}
+
+function dots(){const d=$('dots');d.textContent='';items.forEach((x,i)=>{const b=document.createElement('button');b.type='button';b.className='dot'+(done(i)?' done':some(i)?' half':'')+(i===st.cur?' cur':'');b.textContent=i+1;b.title=x.text;b.setAttribute('aria-label','Pair '+(i+1)+(done(i)?', answered':''));b.onclick=()=>go(i);d.append(b)});
+  const n=items.filter((x,i)=>done(i)).length;$('prog').textContent=n+' of '+items.length+' answered'}
+
+function scales(){document.querySelectorAll('.scale').forEach(el=>{const q=el.dataset.q;el.textContent='';SCALE.forEach(([v,who,how,cls],k)=>{const b=document.createElement('button');b.type='button';
+  b.innerHTML='<span class="'+cls+'"><b>'+who+'</b></span>'+(how?'<br>'+how:'');b.setAttribute('aria-pressed',ans(st.cur)[q]===v);b.setAttribute('aria-label',(who==='Same'?'About the same':who+' '+how)+' (key '+(q==='follow'?'Shift+':'')+(k+1)+')');b.onclick=()=>answer(q,v);el.append(b)})})}
+
+function answer(q,v){ans(st.cur)[q]=v;save();scales();dots();
+  if(st.opts.auto&&done(st.cur)&&st.cur<items.length-1){setTimeout(()=>{if(done(st.cur))go(st.cur+1)},450)}}
+
+function heardMarks(){const h=ans(st.cur).heard;$('ha').classList.toggle('on',h.a>=HEARD_S);$('hb').classList.toggle('on',h.b>=HEARD_S)}
+
+function go(i){if(i<0||i>=items.length)return;stop();st.cur=i;save();const x=items[i];
+  $('num').textContent='Pair '+(i+1)+' of '+items.length;$('text').textContent=x.text;pl.a.src=x.a;pl.b.src=x.b;pl.a.load();pl.b.load();
+  $('note').value=ans(i).note||'';$('prev').disabled=i===0;$('next').textContent=i===items.length-1?'To the results ↓':'Next →';
+  scales();dots();heardMarks();ui();
+  [pl.a,pl.b].forEach(p=>{p.preload='auto'});const nx=items[i+1];if(nx){const pre=new Audio();pre.preload='auto';pre.src=nx.a;const pre2=new Audio();pre2.preload='auto';pre2.src=nx.b}}
+
+function stop(){pl.a.pause();pl.b.pause();side=null;ui()}
+function play(s){const o=s==='a'?'b':'a';const from=pl[o];const was=!from.paused||side===o;
+  if(side===s&&!pl[s].paused){pl[s].pause();ui();return}
+  if(st.opts.keep&&side===o){const t=from.currentTime;from.pause();try{pl[s].currentTime=Math.min(t,(pl[s].duration||t)-0.05)}catch(e){}}
+  else from.pause();
+  side=s;pl[s].play().catch(()=>{});ui()}
+function toggle(){if(side&&!pl[side].paused){pl[side].pause()}else play(side||'a');ui()}
+function seek(t){const p=pl[side||'a'];if(!p.duration)return;p.currentTime=Math.max(0,Math.min(t,p.duration-0.05));ui()}
+
+function ui(){const s=side||'a',p=pl[s],d=p.duration||0,t=p.currentTime||0,on=side&&!p.paused;
+  $('pp').textContent=on?'❚❚':'▶';$('sa').classList.toggle('playing',side==='a');$('sb').classList.toggle('playing',side==='b');
+  $('ta').textContent=side==='a'?(on?'playing':'paused'):'press A';
+  $('tb').textContent=side==='b'?(on?'playing':'paused'):'press B';
+  // one scale for both (the longer clip), and no total shown: a clip's length alone would tell the settings apart
+  const f=span()?Math.min(1,t/span())*100:0;$('fill').style.width=f+'%';$('knob').style.left=f+'%';$('bar').setAttribute('aria-valuenow',Math.round(f));
+  $('time').textContent=(side?side.toUpperCase()+' ':'')+fmt(t)+(p.ended?' (end)':'')}
+function span(){return Math.max(pl.a.duration||0,pl.b.duration||0)}
+
+let last=null;
+['a','b'].forEach(s=>{const p=pl[s];
+  p.addEventListener('timeupdate',()=>{if(side===s&&!p.paused){const now=p.currentTime;if(last&&last.s===s&&now>last.t&&now-last.t<1.5){ans(st.cur).heard[s]+=now-last.t}last={s,t:now};heardMarks()}if(!dragging)ui()});
+  p.addEventListener('loadedmetadata',ui);p.addEventListener('pause',()=>{last=null;save();ui()});p.addEventListener('ended',()=>{last=null;save();ui()})});
+$('sa').onclick=()=>play('a');$('sb').onclick=()=>play('b');$('pp').onclick=toggle;
+const bar=$('bar');const pos=e=>{const r=bar.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*span()};
+bar.addEventListener('pointerdown',e=>{dragging=true;bar.setPointerCapture(e.pointerId);seek(pos(e))});
+bar.addEventListener('pointermove',e=>{if(dragging)seek(pos(e))});
+bar.addEventListener('pointerup',()=>{dragging=false});
+$('prev').onclick=()=>go(st.cur-1);
+$('next').onclick=()=>{if(st.cur<items.length-1)go(st.cur+1);else{stop();$('end').scrollIntoView({behavior:'smooth'})}};
+$('note').addEventListener('input',e=>{ans(st.cur).note=e.target.value;save()});
+$('keep').checked=st.opts.keep;$('auto').checked=st.opts.auto;
+$('keep').onchange=e=>{st.opts.keep=e.target.checked;save()};$('auto').onchange=e=>{st.opts.auto=e.target.checked;save()};
+
+document.addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA'||e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=e.key.toLowerCase(),dg=/^Digit([1-5])$/.exec(e.code);
+  if(dg){e.preventDefault();answer(e.shiftKey?'follow':'sound',+dg[1]-3);return}
+  if(k==='a'||k==='b'){e.preventDefault();play(k)}
+  else if(k===' '){e.preventDefault();toggle()}
+  else if(k==='arrowleft'){e.preventDefault();seek((pl[side||'a'].currentTime||0)-5)}
+  else if(k==='arrowright'){e.preventDefault();seek((pl[side||'a'].currentTime||0)+5)}
+  else if(k==='n'||(k==='enter'&&e.target.tagName!=='BUTTON')){e.preventDefault();$('next').click()}
+  else if(k==='p'){e.preventDefault();$('prev').click()}});
+
+// results: scores from the tuned setting's side (+ = tuned better), sign test over the pairs that are not "same"
+function binom2(k,n){if(!n)return 1;const lg=x=>{let s=0;for(let i=2;i<=x;i++)s+=Math.log(i);return s};const m=Math.min(k,n-k);let p=0;for(let i=0;i<=m;i++)p+=Math.exp(lg(n)-lg(i)-lg(n-i)-n*Math.log(2));return Math.min(1,2*p)}
+let revealed=null;
+$('reveal').onclick=()=>{const miss=items.length-items.filter((x,i)=>done(i)).length;
+  if(miss&&!$('reveal').dataset.ok){$('status').textContent=miss+' pairs still miss an answer. Press Reveal again to see the result anyway.';$('reveal').dataset.ok=1;return}
+  stop();const key=JSON.parse(atob(DATA.key));const N=DATA.names;const rows=[];const T={sound:[],follow:[]};
+  items.forEach((x,i)=>{const a=st.ans[i]||{};const sgn=key[i]==='tuned'?-1:1;const r={i:i+1,text:x.text,a_is:key[i]};
+    for(const q of['sound','follow']){r[q]=a[q]===undefined?null:a[q]*sgn;if(r[q]!==null)T[q].push(r[q])}r.note=a.note||'';r.heard_a=Math.round((a.heard||{}).a||0);r.heard_b=Math.round((a.heard||{}).b||0);rows.push(r)});
+  const sum=q=>{const v=T[q],w=v.filter(x=>x>0).length,l=v.filter(x=>x<0).length,s=v.length-w-l,m=v.length?v.reduce((a,b)=>a+b,0)/v.length:0;return{tuned:w,previous:l,same:s,mean:m,p:binom2(w,w+l)}};
+  const S={sound:sum('sound'),follow:sum('follow')};
+  const sc=v=>v===null?'-':v>0?'tuned +'+v:v<0?'previous +'+(-v):'same';
+  let h='<table><tr><th>question</th><th>tuned better</th><th>previous better</th><th>same</th><th>mean (-2..+2, + = tuned)</th><th>sign test p</th></tr>';
+  for(const[q,l]of[['sound','Sounds better'],['follow','Follows the caption']]){const s=S[q];h+='<tr><td>'+l+'</td><td class="num">'+s.tuned+'</td><td class="num">'+s.previous+'</td><td class="num">'+s.same+'</td><td class="num">'+(s.mean>=0?'+':'')+s.mean.toFixed(2)+'</td><td class="num">'+s.p.toFixed(3)+'</td></tr>'}
+  h+='</table><p class="muted small">tuned = '+N.tuned+'; previous = '+N.previous+'.</p><table><tr><th>#</th><th>caption</th><th>A was</th><th>sounds</th><th>follows</th><th>note</th></tr>';
+  const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  rows.forEach(r=>{h+='<tr><td class="num">'+r.i+'</td><td>'+esc(r.text)+'</td><td>'+r.a_is+'</td><td class="num">'+sc(r.sound)+'</td><td class="num">'+sc(r.follow)+'</td><td>'+esc(r.note)+'</td></tr>'});
+  $('res').innerHTML=h+'</table>';
+  const txt='Blind test '+DATA.test+' ('+new Date().toISOString().slice(0,10)+')\n'+['sound','follow'].map(q=>{const s=S[q];return(q==='sound'?'Sounds better':'Follows the caption')+': tuned '+s.tuned+', previous '+s.previous+', same '+s.same+', mean '+(s.mean>=0?'+':'')+s.mean.toFixed(2)+', sign test p '+s.p.toFixed(3)}).join('\n')+'\n\n'+rows.map(r=>r.i+'. A = '+r.a_is+', sounds: '+sc(r.sound)+', follows: '+sc(r.follow)+(r.note?' | '+r.note:'')).join('\n');
+  revealed={test:DATA.test,date:new Date().toISOString(),names:N,summary:S,pairs:rows,text:txt};$('copy').hidden=false;$('dl').hidden=false;$('status').textContent='';};
+$('copy').onclick=()=>navigator.clipboard.writeText(revealed.text).then(()=>$('copy').textContent='Copied',()=>{$('status').textContent='Copy was blocked: use Download JSON.'});
+$('dl').onclick=()=>{const b=new Blob([JSON.stringify(revealed,null,1)],{type:'application/json'});const u=URL.createObjectURL(b);const l=document.createElement('a');l.href=u;l.download='blind_'+DATA.test+'.json';l.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('reset').onclick=()=>{if(!confirm('Clear every answer and note of this test?'))return;st={cur:0,ans:{},opts:st.opts};save();$('res').textContent='';$('copy').hidden=true;$('dl').hidden=true;delete $('reveal').dataset.ok;go(0)};
+go(Math.min(st.cur||0,items.length-1));
+</script>
+</body>
+</html>

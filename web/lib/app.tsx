@@ -18,19 +18,45 @@ export const LENGTHS: { label: Key; s: number }[] = [
   { label: '4 min', s: 240 },
 ];
 
-// balanced = the engine's base preset (config/generate/caption_v2.toml: guidance 4 on the first 32 notes);
-// faithful = guidance 4 throughout (the v2 search's cfg4); wild is a first guess, not measured
-export const PRESETS: { id: string; label: Key; overrides: Record<string, number> }[] = [
-  { id: 'faithful', label: 'faithful', overrides: { cfg_notes: 0 } },
-  { id: 'balanced', label: 'balanced', overrides: {} },
-  { id: 'wild', label: 'wild', overrides: { cfg_scale: 1.5, temperature: 1.2 } },
-];
+// Preset sets, picked at build time by NEXT_PUBLIC_PRESET_SET (default v2). overrides: sent on top of the engine's
+// default preset; engine: an engine preset sent by name (its values live in the engine's toml).
+// v2: balanced = the engine's base preset (config/generate/caption_v2.toml: guidance 4 on the first 32 notes);
+// faithful = guidance 4 throughout (the v2 search's cfg4); wild is a first guess, not measured.
+// v3 (the private V3 engine, config/serve/engine_v3.toml): tuned = the V3 search's winner f1 (config/generate/caption_v3.toml),
+// previous = caption_v2 as shipped.
+type Preset = { id: string; label: Key; overrides: Record<string, number>; engine?: string };
+type Model = { id: string; size: string; desc: Key; captions: boolean; available: boolean };
+const PRESET_SETS: Record<string, { presets: Preset[]; default: string; models: Model[] }> = {};
+export const PRESET_SET = process.env.NEXT_PUBLIC_PRESET_SET ?? 'v2';
 
-export const MODELS: { id: string; size: string; desc: Key; captions: boolean; available: boolean }[] = [
+const V2_MODELS: Model[] = [
   { id: 'musicar-L', size: '477M', desc: 'Multi-instrument, reads English and Ukrainian captions', captions: true, available: true },
   { id: 'musicar-S', size: '108M', desc: 'Multi-instrument, faster; does not read the prompt yet', captions: false, available: false },
   { id: 'musicar-S-piano', size: '107M', desc: 'Solo piano; does not read the prompt yet', captions: false, available: false },
 ];
+PRESET_SETS.v2 = {
+  presets: [
+    { id: 'faithful', label: 'faithful', overrides: { cfg_notes: 0 } },
+    { id: 'balanced', label: 'balanced', overrides: {} },
+    { id: 'wild', label: 'wild', overrides: { cfg_scale: 1.5, temperature: 1.2 } },
+  ],
+  default: 'balanced',
+  models: V2_MODELS,
+};
+PRESET_SETS.v3 = {
+  presets: [
+    { id: 'tuned', label: 'tuned', overrides: {}, engine: 'tuned' },
+    { id: 'previous', label: 'previous', overrides: {}, engine: 'previous' },
+  ],
+  default: 'tuned',
+  models: [{ id: 'musicar-L V3', size: '477M', desc: 'V3 with attribute tables, private test; reads English and Ukrainian captions',
+    captions: true, available: true }],
+};
+const SET = PRESET_SETS[PRESET_SET] ?? PRESET_SETS.v2;
+export const PRESETS = SET.presets;
+export const DEFAULT_PRESET = SET.default;
+
+export const MODELS = SET.models;
 
 export type Theme = 'dark' | 'light';
 // token: the engine token (an invite link https://…/?invite=mus_… sets it once, GitHub sign-in sets it, Settings can
@@ -49,7 +75,7 @@ const THEME_KEY = 'musicar.theme';
 const RECONNECTS = 3; // a broken event stream is opened again this many times (after 1, 2, 4 s)
 const SIGNIN_COOKIE = 'musicar_signin'; // set by app/api/auth/github/callback (lib/github.ts), read once here
 const DEFAULTS: Settings = {
-  engine: DEFAULT_ENGINE, model: 'musicar-L', length: 60, preset: 'balanced', token: '', account: '', opening: false,
+  engine: DEFAULT_ENGINE, model: SET.models[0].id, length: 60, preset: DEFAULT_PRESET, token: '', account: '', opening: false,
 };
 
 // an invite link's token, taken out of the address bar (so it isn't shared on by copying the URL), else null
@@ -212,10 +238,10 @@ export function AppProvider({ children, lang: firstLang }: { children: React.Rea
   const run = useCallback(async (chatId: string, piece: Piece) => {
     const engine = engineFor(settingsRef.current.engine, settingsRef.current.token);
     try {
-      const preset = PRESETS.find((p) => p.id === piece.preset) ?? PRESETS[1];
+      const preset = PRESETS.find((p) => p.id === piece.preset) ?? PRESETS.find((p) => p.id === DEFAULT_PRESET)!;
       const { job_id, position } = await engine.generate({
         prompt: piece.prompt, length_s: piece.lengthS, seed: null, best_of: 1, opening: !!piece.opening,
-        overrides: preset.overrides,
+        overrides: preset.overrides, ...(preset.engine ? { preset: preset.engine } : {}),
       });
       patch(chatId, piece.id, () => ({ jobId: job_id, position }), true);
       await follow(engine, chatId, piece.id, job_id);

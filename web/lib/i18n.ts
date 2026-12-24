@@ -65,6 +65,9 @@ const UK = {
   'faithful': 'точно',
   'balanced': 'збалансовано',
   'wild': 'вільно',
+  'tuned': 'налаштовано',
+  'previous': 'попередній',
+  'Blind test': 'Сліпий тест',
   'Real opening': 'Справжній початок',
   'Start from the first notes of a real song that fits the caption (same genre and mood); they are not in the result. Variation picks another song.':
     'Почати з перших нот справжньої пісні, що пасує до опису (той самий жанр і настрій); у результат вони не входять. «Варіація» бере іншу пісню.',
@@ -121,6 +124,7 @@ const UK = {
   'mock engine': 'тестовий рушій',
   'Model': 'Модель',
   'Multi-instrument, reads English and Ukrainian captions': 'Багатоінструментальна, читає описи українською й англійською',
+  'V3 with attribute tables, private test; reads English and Ukrainian captions': 'V3 з таблицями ознак, приватний тест; читає описи англійською та українською',
   'Multi-instrument, faster; does not read the prompt yet': 'Багатоінструментальна, швидша; поки не читає запиту',
   'Solo piano; does not read the prompt yet': 'Сольне фортепіано; поки не читає запиту',
   '{desc}. Not on this engine yet.': '{desc}. На цьому рушії її ще немає.',

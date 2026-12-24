@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Chevron, Menu } from './Icons';
-import { MODELS, useApp } from '@/lib/app';
+import { MODELS, PRESET_SET, useApp } from '@/lib/app';
 import type { Key } from '@/lib/i18n';
 
 const LABEL: Record<string, Key> = { checking: 'checking the engine…', online: 'laptop engine online', busy: 'writing a piece…', offline: 'engine offline', mock: 'mock engine' };
@@ -51,6 +51,7 @@ export default function TopBar({ title, line = false, onMenu }: { title?: string
             </div>
           )}
         </div>
+        {PRESET_SET === 'v3' && <a className="pill" href="/blind/index.html">{t('Blind test')}</a>}
         <span className="pill" title={statusDetail}><span className={`dot ${status}`} />{t(LABEL[status])}</span>
       </div>
     </div>

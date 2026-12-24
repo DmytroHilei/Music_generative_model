@@ -76,3 +76,6 @@ tools/sweeps/adamw_sweep.py
 tools/sweeps/gentle_sweep.py
 tools/sweeps/multi_sweep.py
 tools/sweeps/quant_check.py
+
+# the private V3 blind test (tools/listen/blind_v3.py page): V3 output and the A / B key stay out of the repo
+web/public/blind/

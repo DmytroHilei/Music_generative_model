@@ -67,3 +67,23 @@ environment variables. The `/v1` forwarding in `next.config.ts` is for `next dev
 | `lib/vocab.ts` | caption vocabulary: random prompts, chips, composer checks |
 | `components/Roll.tsx` | the canvas piano roll (piece card and thumbnails) |
 | `scripts/listen_to_json.py` | `docs/listen` MIDI → `public/listen` (run from the repository root with `.venv/bin/python`) |
+
+## The private V3 server (2026-12-24)
+
+V3 (`r0_pfinh`) learned from captions written by Claude Haiku, so it stays off the Hub, the Space and the Vercel page. It runs on the
+laptop and is reachable only with an invite link:
+
+| piece | what |
+|---|---|
+| `musicar-engine-v3.service` (user unit) | `python -m musicar.serve --config config/serve/engine_v3.toml --port 8001` on `.venv-cuda`, MemoryMax 7G; own token store (`~/.local/share/musicar/serve_v3/`), no GitHub sign-in route |
+| `musicar-web-v3.service` (user unit) | `next start -p 3001` of this folder, built with `NEXT_PUBLIC_PRESET_SET=v3 NEXT_PUBLIC_ENGINE= ENGINE_URL=http://127.0.0.1:8001 npm run build` (the rewrite is fixed at build time) |
+| Tailscale Funnel | `tailscale funnel --bg --https=10000 http://127.0.0.1:3001` (off: `tailscale funnel --https=10000 off`) |
+
+The `v3` preset set shows two presets the engine resolves by name: **tuned** (default; the V3 search's winner f1,
+`config/generate/caption_v3.toml`) and **previous** (`caption_v2` as shipped). A new invite:
+`.venv/bin/python -m musicar.serve.tokens add <name> --config config/serve/engine_v3.toml`, then send
+`https://<laptop>.ts.net:10000/?invite=<token>` (the page takes the token out of the address bar).
+
+The blind test of the two presets is at `/blind` on the same server: `tools/listen/blind_v3.py make` (both settings on V3,
+`samples/blind_v3_tuned/`), then `tools/listen/blind_v3.py page` (into `public/blind/`, git-ignored), then rebuild. The page
+has no access check, and its clips and key are not in the repository.

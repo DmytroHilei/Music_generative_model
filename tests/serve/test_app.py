@@ -317,6 +317,20 @@ def test_config_file():
         pass
 
 
+def test_v3_config_file():
+    """engine_v3.toml loads; its presets can be set by a preset and resolve; tuned = caption_v2 + caption_v3.toml."""
+    from musicar.generation.piece import settings
+    from musicar.serve.app import OVERRIDES
+    c = EngineConfig.load(CONFIG.with_name('engine_v3.toml'))
+    assert c.default_preset == 'tuned' and set(c.presets) == {'tuned', 'previous'} and c.base == ['caption_v2']
+    assert all(set(o) <= OVERRIDES for o in c.presets.values())
+    tuned, previous = (settings(c.base, **c.presets[n]) for n in ('tuned', 'previous'))
+    stacked = settings(['caption_v2', 'caption_v3'])
+    for k in c.presets['tuned']:
+        assert getattr(tuned, k) == getattr(stacked, k), k
+    assert tuned.keep_style is False and previous.keep_style is True and previous.dry_allowed == 8
+
+
 def test_early_stop():
     """on_notes returning True stops generate(): the notes not generated stay 0."""
     from musicar.generation.sampling import generate

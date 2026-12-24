@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
     return [
       { source: '/compare', destination: '/compare/index.html', permanent: false },
       { source: '/samples', destination: '/samples/index.html', permanent: false },
+      { source: '/blind', destination: '/blind/index.html', permanent: false }, // the private V3 server only
     ];
   },
   async rewrites() {

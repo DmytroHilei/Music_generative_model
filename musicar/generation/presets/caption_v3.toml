@@ -1,0 +1,15 @@
+# V3 (r0_pfinh: caption model with attribute tables) tuned: the changes the V3 decoding search's winner f1 makes to
+# caption_v2 (results: /data/gen_search_v3/main/report.md; plan and rule: context/text/decoding_search_v3.md). Stack it
+# on caption_v2: generate.py --config caption_v2 --config caption_v3 --text "..." (later presets override earlier ones).
+# Stage 3, 300 dev captions, 60 s, against caption_v2 on V3: R 0.309 -> 0.240 (-0.069, 95% -0.101 to -0.040), every gate
+# passed (key -0.013, named -0.016, exact -0.003, match -0.011), ends within 15% of the asked length 0.42 -> 0.83, copies
+# 0.001 -> 0.025. Stage 4: 180-s pieces R 0.656 / 0.604 -> 0.439 / 0.432 (context 2,048 / 8,192); short captions loops
+# 0.065, copies 0.104 (veto at 0.15 / 0.22). Not released: the blind test against caption_v2 decides (2026-12-24).
+checkpoint = "/data/musicar_checkpoints/r0_pfinh"
+top-p = 0.96
+dry-multiplier = 1
+dry-allowed = 16
+tempo-lock = 4
+program-push = 5
+keep-style = false
+eos-ramp = 1.0

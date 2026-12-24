@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Clock, Dice, Note, Up } from './Icons';
-import { LENGTHS, MODELS, PRESETS, useApp } from '@/lib/app';
+import { LENGTHS, MODELS, PRESET_SET, PRESETS, useApp } from '@/lib/app';
 import { check, EXAMPLES, randomPrompt, SUGGESTIONS } from '@/lib/vocab';
 
 type Props = {
@@ -167,7 +167,7 @@ export default function Composer({ variant, text, setText, onSubmit, typeRef, st
             <button key={p.id} type="button" aria-pressed={settings.preset === p.id} onClick={() => setSettings({ preset: p.id })}>{t(p.label)}</button>
           ))}
         </div>
-        {model.captions && (
+        {model.captions && PRESET_SET !== 'v3' && ( // the V3 engine has no opening store
           <button type="button" className="ctl" aria-pressed={settings.opening}
             onClick={() => setSettings({ opening: !settings.opening })}
             title={t('Start from the first notes of a real song that fits the caption (same genre and mood); they are not in the result. Variation picks another song.')}>
