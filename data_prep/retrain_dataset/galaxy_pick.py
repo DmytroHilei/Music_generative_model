@@ -9,7 +9,8 @@ survived the rules). Galaxy files are drawn from the labelled solo-piano pool (g
 
 Piano share: a census file is solo piano when >= 95% of its notes use piano programs (0-7) and it has no drums
 (census hashes table_<source>.npz, matched by md5). The pick size X solves (P + X) / (T + X) = --piano-cap, where P / T
-are the solo-piano / all notes of the census part of the list plus the pinned Galaxy files.
+are the solo-piano / all notes of the census part of the list plus the pinned Galaxy files. --galaxy-notes N sets X
+directly instead (the share it gives is reported).
 
 Genre: a Galaxy file's weight is sum_c p_c r_c, r_c = (share of genre c in the census solo-piano notes)^-1/2,
 divided by r_classical and capped at --genre-cap, so genres that census piano lacks are drawn more often. Files are
@@ -96,6 +97,7 @@ def main():
     ap.add_argument('--pitch-full', default=f'{USB}/v1/dedup/pitch_full.npz')
     ap.add_argument('--hashes', default=f'{USB}/census/census/hashes')
     ap.add_argument('--piano-cap', type=float, default=0.46)
+    ap.add_argument('--galaxy-notes', type=float, default=None, help='pick size in notes (replaces --piano-cap)')
     ap.add_argument('--genre-cap', type=float, default=4.0)
     ap.add_argument('--heldout', default='galaxy=5000,irishman=8')
     ap.add_argument('--heldout-t', type=float, default=0.5)
@@ -129,7 +131,7 @@ def main():
     gal_pin = Nc + np.flatnonzero(inl[Nc:] & pinned[Nc:])
     T = nf[cen].sum() + nf[gal_pin].sum()
     Pn = nf[cen_piano].sum() + nf[gal_pin].sum()
-    X = piano_target(Pn, T, args.piano_cap)
+    X = args.galaxy_notes if args.galaxy_notes is not None else piano_target(Pn, T, args.piano_cap)
 
     mix = (P[cen_piano] * nf[cen_piano, None]).sum(0)
     r = genre_weights(mix, classes, args.genre_cap)
