@@ -32,9 +32,10 @@ CENTRES = {
 }
 NOTE_TABLES = tuple(CENTRES)
 WIDTHS = {k: len(c) for k, c in CENTRES.items()}
-# value of the levels -2 (very low) .. 2 (very high) of the caption words: the median of the files that the caption facts call
-# low / medium / high (musicar/text/captions.py thresholds) and the outer tenth of the low and high ones (992k GigaMIDI files of
-# >= 15 s; texture and expression: 766 MidiCaps files, percentiles 2.5 / 10 / 50 / 90 / 97.5)
+# value of the levels -2 (very low) .. 2 (very high) of the caption words, rounded. loudness, pace, register: 992k GigaMIDI files (>= 15 s, >= 64
+# notes) split at the caption facts' thresholds (musicar/text/captions.py VEL_Q, OPS_Q, PITCH_Q): lowest tenth of the low files, median of the
+# low / medium / high ones, top tenth of the high ones. texture: 766 MidiCaps files, percentiles 2.5 / 10 / 50, then median and top tenth of the
+# 'thick' ones (> 5.2). expression: the same files, about percentiles 10 / 20 / 50 / 85 / 97.5
 LEVEL_VALUES = {
     'loudness': (13.0, 17.0, 20.6, 25.8, 30.0),
     'pace': (1.4, 2.4, 4.4, 9.3, 12.5),
