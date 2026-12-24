@@ -1,5 +1,6 @@
 """Sampling from a GPT: batched generation with a KV cache and a CUDA-graph one-note step."""
 
+import numbers
 import re
 
 import torch
@@ -106,7 +107,8 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
     program: models with n_programs: an int = every new note is played by this instrument (0 = piano) and its
       head isn't sampled; None = the instrument head is sampled per note (dt -> instrument -> pitch -> ...).
     programs: (B, T) instruments of the prompt notes (default: all `program`, or 0 when sampling).
-    allowed_programs: with program=None, only these instruments can be sampled (e.g. [0, 33, 128]).
+    allowed_programs: with program=None, only these instruments can be sampled (e.g. [0, 33, 128]); or one such list per
+      row, None = every instrument.
     return_programs: also return the (B, T) instrument of every note as a fifth tensor.
     cond: models with cond_inst / n_density: (instrument multi-hot (B, n_programs), density level (B,)), see
       window_conditions; None = 'none' for both.
@@ -134,12 +136,12 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
       (penalizing the others alone made shift 0 the way out: chords of hundreds of notes). tempo_beat: grid points
       off the beat lose this much more (the 8th offbeat half of it), so notes group in beats of tempo_bpm rather than
       in 3-step figures that sound 2/3 as fast. The opening sets the tempo, the model keeps it from its own context.
-      tempo_lock 0 or tempo_bpm None = off.
+      tempo_lock 0 or tempo_bpm None = off; a row whose tempo is 0 is not locked.
     push_programs / program_push: an instrument push. push_programs = the families a caption names (iterables of
-      program numbers, e.g. all 8 guitars, {128} = drums); while a family has fewer than push_until real notes, its
-      programs get +program_push on the instrument head, for new notes push_from..push_notes - 1 (notes are counted
-      from the first; push_from > 0 leaves the guided opening, where the key is set, to the caption). Once a family has
-      played, it is left to the model. program_push 0 = off; needs a multi-instrument model.
+      program numbers, e.g. all 8 guitars, {128} = drums), or one such list per row; while a family has fewer than
+      push_until real notes, its programs get +program_push on the instrument head, for new notes push_from..push_notes
+      - 1 (notes are counted from the first; push_from > 0 leaves the guided opening, where the key is set, to the
+      caption). Once a family has played, it is left to the model. program_push 0 = off; needs a multi-instrument model.
     text: models with text_dim: caption vectors (text_dim,) or (B, text_dim) from musicar.text.encoder.TextEncoder; text_prefix
       models: token states (L, text_dim) or (B, L, text_dim) (encode(..., tokens=True)), whose prefix occupies the
       first text_prefix cache slots and is rebuilt with every refill.
@@ -341,12 +343,21 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             rep.prog.fill_(int(program))
     prog_mask = None
     if sample_programs and allowed_programs is not None:
-        prog_mask = torch.full((n_prog,), -float('Inf'), device=device)
-        prog_mask[torch.as_tensor(list(allowed_programs), device=device)] = 0.0
+        if all(isinstance(q, numbers.Integral) for q in allowed_programs):
+            allowed_programs = [allowed_programs] * Bo
+        allowed_programs = [None if a is None else sorted({int(q) for q in a}) for a in allowed_programs]
+        assert len(allowed_programs) == Bo, f'allowed_programs: {len(allowed_programs)} lists for {Bo} rows'
+        prog_mask = torch.zeros(Bo, n_prog)
+        for r, a in enumerate(allowed_programs):
+            if a is not None:
+                prog_mask[r] = -float('Inf')
+                prog_mask[r, a] = 0.0
+        prog_mask = prog_mask.to(device)
 
     lock_bpm = None
     if tempo_lock and tempo_bpm is not None:
         lock_bpm = torch.as_tensor(tempo_bpm, dtype=torch.float32, device=device).reshape(-1, 1).expand(Bo, 1)
+        lock_on = lock_bpm > 0  # rows without a tempo keep their time shifts
         lock_grid = 60.0 / lock_bpm.clamp(min=1.0) / tempo_div  # seconds between grid points, (Bo, 1)
         lock_dt = torch.arange(model.config.delta_time_size, dtype=torch.float32, device=device) * dt_seconds
         lock_t = torch.zeros(Bo, 1, device=device)  # seconds since the first new note's onset
@@ -356,11 +367,17 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             lock_metric[tempo_div // 2] = 0.5
     push_groups = None
     if program_push and push_programs and sample_programs:
-        families = [sorted({int(q) for q in f}) for f in push_programs if f]
-        push_groups = torch.zeros(len(families), n_prog, dtype=torch.bool, device=device)
-        for g, f in enumerate(families):
-            push_groups[g, torch.as_tensor(f, device=device)] = True
-        push_count = torch.zeros(Bo, len(families), dtype=torch.long, device=device)
+        shared = all(isinstance(q, numbers.Integral) for f in push_programs for q in f)
+        row_families = [[sorted({int(q) for q in f}) for f in fams if f]
+                        for fams in ([push_programs] * Bo if shared else push_programs)]
+        assert len(row_families) == Bo, f'push_programs: {len(row_families)} lists for {Bo} rows'
+        n_fam = max(1, max(map(len, row_families)))  # rows with fewer families: empty groups, which push nothing
+        push_groups = torch.zeros(Bo, n_fam, n_prog, dtype=torch.bool)
+        for r, fams in enumerate(row_families):
+            for g, f in enumerate(fams):
+                push_groups[r, g, f] = True
+        push_groups = push_groups.to(device)
+        push_count = torch.zeros(Bo, n_fam, dtype=torch.long, device=device)
 
     hold_at = hold_at or S
     assert hold is None or hold_at, 'hold needs hold_at (or a section_len model)'
@@ -377,9 +394,10 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             st = torch.cat([st] + [torch.zeros_like(st)] * (n_br - 1), 1)  # guided halves: null sections
             vecs = torch.cat([sec_vecs[:1], model.section_vectors(st)])
         if allowed is not None and sample_programs:
-            base = set(range(n_prog)) if allowed_programs is None else set(allowed_programs)
             mask = torch.zeros(Bo, n_prog, device=device)
             for r, a in enumerate(allowed):
+                left = allowed_programs[r] if prog_mask is not None else None
+                base = set(range(n_prog)) if left is None else set(left)
                 keep = sorted(set(a) & base) if a is not None else []
                 if keep:  # a row the lock would leave without an instrument keeps the old mask
                     mask[r] = -float('Inf')
@@ -414,7 +432,7 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             logits = logits + prog_mask
         if name == 'program' and push_groups is not None and push_from <= step_i[0] < push_notes:
             short = (push_count < push_until).float()  # (Bo, families) not played enough yet
-            logits = logits + program_push * (short @ push_groups.float()).clamp(max=1.0)
+            logits = logits + program_push * (short[:, None] @ push_groups.float())[:, 0].clamp(max=1.0)
         if name == 'pitch' and rep is not None:
             logits = rep.penalize(logits)
         if name == 'pitch' and specials and eos_ramp and length is not None:  # running over: EOS ever more likely
@@ -444,7 +462,7 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             pen = tempo_lock * ((phase - near).abs() * 2).square()
             if tempo_beat:
                 pen = pen + tempo_beat * lock_metric[near.remainder(tempo_div).long()]
-            logits = keep_first(logits, pen)
+            logits = torch.where(lock_on, keep_first(logits, pen), logits)
         if name == 'delta_time' and gap_cap is not None:
             logits = logits.masked_fill(dt_bins > gap_cap, -float('Inf'))
         if name == 'delta_time' and first_cap is not None and step_i[0] == 0:
@@ -592,7 +610,8 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             lock_t.zero_() if i == 0 else lock_t.add_(new[3][:Bo].float() * dt_seconds)
         if push_groups is not None and i < push_notes:
             real = new[0][:Bo, 0] < BOS_PITCH if specials else torch.ones(Bo, dtype=torch.bool, device=device)
-            push_count += (push_groups[:, prog_out[:Bo, n]].T & real[:, None]).long()
+            played = push_groups.gather(2, prog_out[:Bo, n].reshape(-1, 1, 1).expand(-1, push_groups.size(1), 1))
+            push_count += (played[:, :, 0] & real[:, None]).long()
         n += 1
         if hold is not None and n == hold_at:  # before section hold_at's caption arrives (below)
             sec_vecs, prog_mask = held(n)
