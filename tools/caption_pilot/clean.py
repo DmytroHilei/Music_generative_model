@@ -43,6 +43,7 @@ import fact_templates  # noqa: E402
 URL = f"http://localhost:{os.environ.get('LT_PORT', 8099)}/v2/check"
 LEVELS = ('short', 'medium', 'long')
 MIN_WORDS = dict(short=2, medium=6, long=25)     # below: filler ("placeholder", "x", "Tiny") or a cut-off caption
+MIN_WORDS_UK = dict(MIN_WORDS, long=17)         # the same text takes fewer words
 SPLIT = re.compile(r'(?<=[.!?])\s+(?=[A-ZА-ЯІЇЄҐ0-9])')
 GRAMMAR = ','.join(sorted(R.LT_FIX | R.LT_REJECT))
 
@@ -120,7 +121,8 @@ def repair(caps, lang, facts, fixes, rejects_of):
         t = re.sub(r'[\U00010000-\U0010ffff]', '', caps[lv]).strip()
         t = R.phrases(t, lang)
         fixed[lv] = words(t, fixes, facts)[0] if lang == 'uk' else t
-    filler = {lv for lv in LEVELS if len(fixed[lv].split()) < MIN_WORDS[lv] or fixed[lv].endswith(('...', '…'))}
+    least = MIN_WORDS_UK if lang == 'uk' else MIN_WORDS
+    filler = {lv for lv in LEVELS if len(fixed[lv].split()) < least[lv] or fixed[lv].endswith(('...', '…'))}
     grammar = rejects_of([fixed[lv] for lv in LEVELS]) if lang == 'uk' else [(fixed[lv], []) for lv in LEVELS]
     out = {}
     for lv, (t, rejects) in zip(LEVELS, grammar):

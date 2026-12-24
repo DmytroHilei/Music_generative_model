@@ -226,7 +226,7 @@ NO_DRUMS = dict(en=re.compile(r"\b(?:no|without(?: any)?) (?:drums|percussion|dr
 PC = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 PC_UK = {'до': 0, 'ре': 2, 'мі': 4, 'фа': 5, 'соль': 7, 'ля': 9, 'сі': 11}
 KEY_EN = re.compile(r'\b([A-G])(#|b|♯|♭|[- ]sharp|[- ]flat)?[ -](major|minor)\b')
-KEY_UK = re.compile(r'(?<!\w)(до|ре|мі|фа|соль|ля|сі)[- ]?(дієз|бемоль)?\w*[- ](мажор|мінор)\w*', I)
+KEY_UK = re.compile(r'(?<!\w)(до|ре|мі|фа|соль|ля|сі)(?:[- ]?(дієз|бемоль)\w*)?[- ](мажор|мінор)\w*', I)  # not the 'до' of 'до ре мажору'
 BPM = re.compile(r'(\d{2,3})\s*(?:bpm|beats per minute|уд\.?\s*/\s*хв|удар\w* (?:на|за) хвилину)', I)
 METER = re.compile(r'(?<![\d/])(\d{1,2}/(?:2|4|8|16))(?![\d/])')
 SCRIPT = re.compile('[ऀ-ॿ぀-ヿ一-鿿가-힯؀-ۿ֐-׿Ͱ-Ͽ]')
@@ -242,6 +242,7 @@ GENRES = {k: re.compile(rf'(?<!\w)(?:{p})(?!\w)', I) for k, p in GENRES.items()}
 DIGIT = {w: i for i, w in enumerate('zero one two three four five six seven eight nine ten eleven twelve'.split())}
 DIGIT_UK = {'одн': 1, 'дв': 2, 'три': 3, 'трьо': 3, 'чотир': 4, "п'ят": 5, 'шест': 6, 'шіст': 6, 'сім': 7, 'сем': 7, 'восьм': 8, 'вісім': 8,
             "дев'ят": 9, 'десят': 10}
+ORDINAL_UK = {'перш': 1, 'друг': 2, 'трет': 3, 'четверт': 4, 'шост': 6, 'сьом': 7}
 LENGTH_EN = re.compile(r'(?:lasting|lasts|running|runs) (?:about |around |roughly |just over |just under |nearly |almost |over |under )?'
                        r'(\w+)( and a half)? minutes?|\b(\w+)( and a half)? minutes? (?:long|in length)', I)
 LENGTH_UK = re.compile(r"трива(?:лістю|є)\s+(?:(?:близько|приблизно|понад|майже|трохи|більше|менше|менш|ніж|до|як|більш)\s+)*"
@@ -271,6 +272,70 @@ def lengths(t, lang):
             v = v + 10 if v and 'надцят' in w else v
         if v:
             out.append(v * 60 + 30 * bool(half))
+    return out
+
+
+UNITS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split()
+TENS = dict(zip('twenty thirty forty fifty'.split(), (20, 30, 40, 50)))
+NUMBER = {w: i for i, w in enumerate(UNITS)} | {t + sep + u if u else t: n + k for t, n in TENS.items() for k, u in enumerate([''] + UNITS[1:10])
+                                                for sep in '- '}
+_N = '|'.join(sorted(NUMBER, key=len, reverse=True)) + r'|\d{1,2}'
+TIME_EN = re.compile(rf"(?<![\w/:-])(?:(?P<m>a|{_N})(?P<mu>[- ]minutes?(?:,? and |,? ))(?:a )?)?(?P<s>{_N})(?P<u>[- ]seconds?)(?!\w)", I)
+ABOUT = re.compile(r"\b(?:about|around|after|approximately|roughly|nearly|almost|over|under|near|past|before|until|by|the|its|a)(?: the| a)? ?$", I)
+
+
+def round_times(t):
+    """'After about thirty-four seconds' -> 'After about thirty-five seconds': seconds above 12 to the nearest 5, 'about' in front of a
+    length that was exact. The translator writes round numbers right far more often."""
+    def words(n, digits):
+        if digits:
+            return str(n)
+        return UNITS[n] if n < 20 else next(w for w, k in NUMBER.items() if k == n)
+
+    def one(m):
+        s, lead = m['s'], m.string[:m.start()]
+        n = int(s) if s.isdigit() else NUMBER[s.lower()]
+        if n <= 12 or n % 5 == 0 or n > 59:
+            return m.group()
+        r = 5 * round(n / 5)
+        exact = '' if ABOUT.search(lead) or lead[-1:] == '-' or not lead.strip() or m['u'][0] == '-' else 'about '
+        if r == 60:
+            if m['m'] is None:
+                return exact + ('one-minute' if m['u'][0] == '-' else 'one minute')
+            k = 1 if m['m'].lower() == 'a' else int(m['m']) if m['m'].isdigit() else NUMBER[m['m'].lower()]
+            return exact + words(k + 1, m['m'].isdigit()) + ('-minute' if m['u'][0] == '-' else ' minutes')
+        return exact + (m['m'] + m['mu'] if m['m'] else '') + words(r, s.isdigit()) + m['u']
+    return TIME_EN.sub(one, t)
+
+
+TENS_UK = {'двадцят': 20, 'тридцят': 30, 'сорок': 40, "п'ятдесят": 50}
+TEENS_UK = {'десят': 10, 'одинадцят': 11, 'дванадцят': 12, 'тринадцят': 13, 'чотирнадцят': 14, "п'ятнадцят": 15, 'шістнадцят': 16,
+            'сімнадцят': 17, 'вісімнадцят': 18, "дев'ятнадцят": 19}
+
+
+def number_uk(word):
+    """A Ukrainian numeral in any case, also the first part of 'сорокап'ятисекундний'; None = no number."""
+    if m := re.match(r'\d+', word):
+        return int(m.group())
+    n = next((v for s, v in TEENS_UK.items() if word.startswith(s)), None)
+    if n is None:
+        tens = next(((s, v) for s, v in TENS_UK.items() if word.startswith(s)), None)
+        if tens:
+            rest = re.sub('^(?:ьма|ьох|ьом|ь|и|а|ма|ох)', '', word[len(tens[0]):])
+            return tens[1] + (next((v for s, v in (DIGIT_UK | ORDINAL_UK).items() if rest.startswith(s)), 0) if rest else 0)
+        n = next((v for s, v in (DIGIT_UK | ORDINAL_UK).items() if word.startswith(s)), None)
+    return n
+
+
+def seconds(t, lang):
+    """The seconds a (rounded) caption names, as a set: 'one minute and thirty seconds' -> {30}."""
+    if lang == 'en':
+        return {int(m['s']) if m['s'].isdigit() else NUMBER[m['s'].lower()] for m in TIME_EN.finditer(t)}
+    out = {30} if re.search(r'(?<!\w)(?:пів ?|полов\w+ )хвилин|половин\w*|півтор|півхвилин', t, I) else set()
+    for m in re.finditer(r"((?:[\w'-]+ ){1,2})секунд|([\w']+?)-?секундн", t.lower()):
+        ns = [number_uk(w) for w in (m.group(1) or m.group(2)).split()]
+        if ns[-1] is not None:
+            out.add(ns[-1] + (ns[0] if len(ns) == 2 and ns[0] in TENS_UK.values() and ns[-1] < 10 else 0))
     return out
 
 
