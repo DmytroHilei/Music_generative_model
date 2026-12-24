@@ -44,12 +44,15 @@
 #   pfin  the final recipe at ITERS_XL: ptf + FIN_TABLES (default genre,key), FIN_LAYERS (2), FIN_EXTRA (the instrument weights
 #         --caption_rare=True --rare_files=2);  pfins2  another seed
 #   pfinh the finishing pass (config/f1/f1_heal.py) on pfin's weights at block 8192;  pfinh2k  at 2048 (FIN_* as for pfin)
+#   pn    pfin + the note tables (loudness, pace, register, texture, expression: read from each window's own notes, at generation from
+#         the caption's words; musicar/text/note_tables.py), FIN_TABLES default genre,key,tempo,named;  pnh  the finishing pass on pn at 8192
 #   ph    the finishing pass (config/f1/f1_heal.py: 300 it at block 2048, low LR) from the weights of arm HEAL_FROM (default pc,
 #         trained before it, same OUT), with PLAIN_EXTRA; micro-batch MICRO_HEAL (4)
 # Arms on the 108M base (config/pretrain/cap108.py -> checkpoints/m108, trained first): ptf's options, when does the caption phase start?
 #   ma    after the base's own cooldown (model_bf16.pt), 3,600 it: two cooldowns, as every arm above
 #   mb    from the state before the cooldown (pre_cooldown.pt), 3,600 it: one cooldown
 #   mc    as mb with ma's total notes: 12,500 it (0.58B of the base's cooldown + 0.24B)
+#   mt    ma with V3's four tables and the instrument weights;  mn  mt + the note tables: the small, cheap pair of pfin against pn
 # p0l also keeps its weights at SNAP_ITS (2400,4800; constant LR) and scores them on the first 200 MidiCaps captions
 # ($OUT/scores_snaps.md): is the key still rising? The other p* arms keep no snapshots.
 # env: ARMS, ITERS (1200), H2H_PROMPTS (200), MICRO, OUT (results/r0), RUN (r0), AUTO_STOP=1, LORA_RANK (16),
@@ -84,6 +87,7 @@ TABLES="--tables=data/labels --table_names=genre,key"
 # the block-2048 eval reads config/f1/f1.py alone (section splices on), and the tables loader refuses splices; the
 # eval set does not use them, so they go off for the eval only
 TAB_EVAL="$TABLES --section_splice_frac=0"
+NOTE_TABLES=loudness,pace,register,texture,expression
 TABLES_T="--tables=data/tables_tempo --table_names=genre,key,tempo"  # arm px
 step() { echo "=== [r0 $(date +%T)] $*" | tee -a $OUT/steps.log; }
 ended() { echo "    exit $1 $(date +%T)" | tee -a $OUT/steps.log; }
@@ -227,6 +231,11 @@ spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), 
         ma)  free_captions $1 || return 1; BASE=checkpoints/m108/model_bf16.pt ;;
         mb)  free_captions $1 || return 1 ;;
         mc)  free_captions $1 || return 1; AI=12500 ;;
+        mt|mn) free_captions $1 || return 1; AI=3600; BASE=checkpoints/m108/model_bf16.pt; TAB_DIR=data/tables_tempo
+             TAB_NAMES=genre,key,tempo,named; [ $1 = mn ] && TAB_NAMES+=,$NOTE_TABLES
+             EVAL_EXTRA="--tables=$TAB_DIR --table_names=$TAB_NAMES --section_splice_frac=0"
+             EXTRA+=" --end_row_min=64 --save_every=0 --caption_window=True --caption_free=${FREE_SHARE:-0.75} --caption_rare=True --rare_files=2"
+             EXTRA+=" --tables=$TAB_DIR --table_names=$TAB_NAMES" ;;
         p0)  ;;
         p0s2) EXTRA+=" --seed=1338" ;;
         p0l) AI=${ITERS_XL:-7200}; EXTRA+=" --save_iters=$SNAP_ITS" ;;
@@ -253,8 +262,10 @@ spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), 
              EXTRA+=" --tables=$TAB_DIR --table_names=$TAB_NAMES ${FIN_EXTRA---caption_rare=True --rare_files=2}"
              EVAL_EXTRA="--tables=$TAB_DIR --table_names=$TAB_NAMES --section_splice_frac=0"
              [ $1 = pfins2 ] && EXTRA+=" --seed=1338" ;;
-        pfinh|pfinh2k) spec pfin || return 1  # the same notes per step at either length
-             BASE=checkpoints/r0_pfin/model_bf16.pt; CFG=config/f1/f1_heal.py; AI=300
+        pn)  FIN_TABLES=${FIN_TABLES:-genre,key,tempo,named},$NOTE_TABLES spec pfin || return 1 ;;
+        pfinh|pfinh2k|pnh) local from=pfin; [ $1 = pnh ] && from=pn
+             spec $from || return 1  # the same notes per step at either length
+             BASE=checkpoints/r0_$from/model_bf16.pt; CFG=config/f1/f1_heal.py; AI=300
              local block=8192; [ $1 = pfinh2k ] && block=2048
              WIN=$((65536 / block)); MB=$((8192 / block)); EVW=$((204800 / block)); EXTRA+=" --block_size=$block" ;;
         ph)  BASE=checkpoints/r0_${HEAL_FROM:-pc}/model_bf16.pt; CFG=config/f1/f1_heal.py; AI=300; WIN=32; MB=${MICRO_HEAL:-4}; EVW=100
@@ -308,7 +319,7 @@ if [ $need_f1 = 1 ] && [ ! -s $INIT ]; then
         --steps 2000 --batch 64 > $OUT/distill.log 2>&1
     ended $?
 fi
-if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || " $ARMS " == *" pi"* || " $ARMS " == *" pe6 "* || " $ARMS " == *" pfin"* || " $ARMS " == *" m"[abc]" "* || "${WIN_EXTRA:-}${PLAIN_EXTRA:-}" == *--tables=* ]]; then
+if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || " $ARMS " == *" pi"* || " $ARMS " == *" pe6 "* || " $ARMS " == *" pfin"* || " $ARMS " == *" pn"* || " $ARMS " == *" m"[abctn]" "* || "${WIN_EXTRA:-}${PLAIN_EXTRA:-}" == *--tables=* ]]; then
     [ -s results/caption_head/head.pt ] || step "no results/caption_head/head.pt: c4's MidiCaps eval runs with unknown tables"
     # every store train.py loads with config/f1/f1.py (train, val, val2, val_extra clean: no labels -> genre unknown)
     for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation gigamidi_clean_validation; do
@@ -320,7 +331,7 @@ if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || 
     done
 fi
 
-if [[ " $ARMS " == *" px"* || ${FIN_TABLES:-} == *tempo* ]]; then
+if [[ " $ARMS " == *" px"* || " $ARMS " == *" pn"* || " $ARMS " == *" m"[tn]" "* || ${FIN_TABLES:-} == *tempo* ]]; then
     for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation gigamidi_clean_validation; do
         [ -s data/tables_tempo/$s.tables.npz ] && continue
         step "tables of $s, with tempo"
@@ -378,6 +389,14 @@ for a in $ARMS; do
     if [ -n "$EVAL_EXTRA" ] && [ -s results/caption_head/head.pt ]; then
         $PY tools/caption_head/attach.py $D --head results/caption_head/head.pt \
             --tables $TAB_DIR/gigamidi_train.tables.npz --table-names $TAB_NAMES >> $OUT/$a/attach.log 2>&1
+    fi
+
+    if [[ $TAB_NAMES == *named* ]] && [ -s $D/caption_table_head.pt ]; then
+        mark $a note_follow
+        step "$a: loudness, pace, register, texture, expression as the caption asks (174 captions)"
+        $PY eval/compare/note_follow.py --checkpoint $D --out $OUT/note_follow/r0_$a --batch 32 > $OUT/$a/note_follow.log 2>&1
+        ended $?
+        grep -E "^\| " $OUT/$a/note_follow.log 2>/dev/null | sed 's/^/    /' | tee -a $OUT/steps.log
     fi
 
     mark $a eval2048

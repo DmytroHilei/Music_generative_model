@@ -19,6 +19,8 @@ import numpy as np
 import torch
 from torch import nn
 
+from musicar.text.note_tables import NOTE_TABLES, WIDTHS as NOTE_WIDTHS, caption_block, value_of
+
 PITCH = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B')
 KEY_NAMES = tuple(f'{p} major' for p in PITCH) + tuple(f'{p} minor' for p in PITCH)
 _LETTER = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
@@ -181,7 +183,7 @@ class CaptionTableHead(nn.Module):
 
     def __init__(self, dim=768, hidden=512, genres=ARIA_GENRES, encoder='clamp3', templates=None):
         super().__init__()
-        self.encoder_name, self.genres = encoder, tuple(genres)
+        self.encoder_name, self.genres, self.defaults = encoder, tuple(genres), {}
         self.trunk = nn.Sequential(nn.LayerNorm(dim), nn.Linear(dim, hidden), nn.GELU(), nn.Linear(hidden, hidden),
                                    nn.GELU())
         self.key_present, self.key = nn.Linear(hidden, 1), nn.Linear(hidden, 24)
@@ -246,6 +248,11 @@ def table_from_captions(head, encoder, captions, names, widths, threshold=0.5):
         assert widths[i] == TEMPO_BINS, f'tempo: {TEMPO_BINS} numbers, the model takes {widths[i]}'
         start = sum(widths[:i])
         out[:, start:start + TEMPO_BINS] = torch.from_numpy(tempo_table([caption_bpm(c) or 0 for c in captions])).to(out)
+    for i, name in enumerate(names):
+        if name in NOTE_TABLES:  # loudness, pace, register, texture, expression: also the caption's own words
+            assert widths[i] == NOTE_WIDTHS[name], f'{name}: {NOTE_WIDTHS[name]} numbers, the model takes {widths[i]}'
+            start = sum(widths[:i])
+            out[:, start:start + widths[i]] = torch.from_numpy(caption_block(name, captions, head.defaults.get(name))).to(out)
     return out
 
 
@@ -254,12 +261,12 @@ def table_from_captions(head, encoder, captions, names, widths, threshold=0.5):
 HEAD_FILE = 'caption_table_head.pt'
 
 
-def attach(head, checkpoint_dir, names, widths):
+def attach(head, checkpoint_dir, names, widths, defaults=None):
     """Save `head` next to a checkpoint as HEAD_FILE, with the model's table layout (its --table_names and their
-    widths, in order)."""
+    widths, in order). defaults: {note table: level -2 .. 2} for captions that don't name it (note_tables.caption_block)."""
     from pathlib import Path
     path = Path(checkpoint_dir) / HEAD_FILE
-    head.save(path, layout=[[n, int(w)] for n, w in zip(names, widths)])
+    head.save(path, layout=[[n, int(w)] for n, w in zip(names, widths)], **({'defaults': dict(defaults)} if defaults else {}))
     return path
 
 
@@ -273,6 +280,7 @@ def for_checkpoint(checkpoint_file, n_tab):
     ck = torch.load(path, map_location='cpu', weights_only=False)
     head = CaptionTableHead(**ck['config'])
     head.load_state_dict(ck['state'])
+    head.defaults = ck.get('defaults', {})
     names, widths = [n for n, _ in ck['layout']], [w for _, w in ck['layout']]
     assert sum(widths) == n_tab, f'{path}: layout {ck["layout"]} does not add up to the model\'s {n_tab} numbers'
     return head.eval(), names, widths
@@ -293,6 +301,8 @@ def describe(table, names, widths, genres):
             out.append(f'{round(float(v.sum()))} instruments named')
         elif name == 'tempo' and w == TEMPO_BINS:
             out.append(f'tempo {table_tempo(v.tolist()):.0f} bpm')
+        elif name in NOTE_TABLES and w == NOTE_WIDTHS[name]:
+            out.append(f'{name} {value_of(name, v.tolist()):.1f}')
         elif name == 'genre' and len(genres) == w:
             out.append(f'genre {genres[int(v.argmax())]} ({float(v.max()):.2f})')
         else:
