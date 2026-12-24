@@ -688,7 +688,10 @@ def generate_batch(model, config, args, pieces, seed, n_rows, device, progress=N
     elif args.instruments:
         allowed = [int(x) for x in args.instruments.split(',')]
     sample_instruments = args.sample_instruments
-    if args.caption_allowed is not None and config.n_programs:  # the caption's limits as a hard mask
+    if isinstance(args.text, (list, tuple)):  # caption_batch: one set per row
+        if args.caption_allowed is not None and any(a is not None for a in args.caption_allowed):
+            allowed = args.caption_allowed
+    elif args.caption_allowed is not None and config.n_programs:  # the caption's limits as a hard mask
         allowed = sorted(set(args.caption_allowed) & set(allowed)) if allowed is not None else args.caption_allowed
         if not allowed:
             raise GenerationError("the prompt's instruments and the caption's leave no instrument to play")
@@ -775,10 +778,40 @@ def generate_batch(model, config, args, pieces, seed, n_rows, device, progress=N
                 n_prompt=n_prompt, seed=seed, length=length)
 
 
+def caption_batch(gen, args, captions, seed):
+    """One Piece per caption from one batch: captions as separate rows under the same options (args.text and
+    --num-samples are ignored). For evaluations: ~5x the throughput of one Generator.run per caption. The rows share
+    the random stream, so a caption's notes depend on its batch. args.length_seconds: one length, or one per row."""
+    args = argparse.Namespace(**vars(args))
+    config, device = gen.config, gen.device
+    if (args.retrieve or args.prompt or args.val_prompt or args.negative or args.auto_negative or args.instruments or
+            args.best_of > 1 or not (config.text_dim and args.sample_instruments)):
+        raise GenerationError("caption_batch: captions only, on a caption model with sampled instruments")
+    config.block_size = args.block_size or gen.block_size
+    args.text, args.prompt_notes = list(captions), args.prompt_notes or 0
+    args.caption_allowed = None if args.loose_instruments else [allowed_programs(parse_caption(t) if t else None)
+                                                                for t in args.text]
+    text = model_text_encoder(gen.model, device).encode(args.text, tokens=config.text_prefix > 0)
+    tab = caption_tables(gen.table_head, args.text, device)
+    res = generate_batch(gen.model, config, args, [], seed, len(captions), device, text=text, tab=tab)
+    return [finish_row(res, r, r, None, args) for r in range(len(captions))]
+
+
 def steering(args):
-    """generate's tempo lock and instrument push options from --tempo-lock / --program-push and --text ({} = off)."""
+    """generate's tempo lock and instrument push options from --tempo-lock / --program-push and --text ({} = off). args.text may
+    be a list, one caption per row (caption_batch): then the tempos and the families are per row too."""
     kw = {}
     text = getattr(args, 'text', None)
+    if isinstance(text, (list, tuple)):
+        if args.tempo_lock:
+            kw.update(tempo_bpm=[float(args.tempo_bpm or caption_bpm(t) or 0) for t in text],
+                      tempo_lock=args.tempo_lock, tempo_notes=args.tempo_notes, tempo_beat=args.tempo_beat)
+        if args.program_push:
+            families = [caption_families(parse_caption(t)) if t else [] for t in text]
+            if any(families):
+                kw.update(push_programs=families, program_push=args.program_push, push_notes=args.push_notes,
+                          push_from=args.push_from)
+        return kw
     if getattr(args, 'tempo_lock', 0.0):
         bpm = args.tempo_bpm or caption_bpm(text)
         if bpm:
@@ -800,6 +833,18 @@ def negative_input(model, args, device):
         return None
     print(f"Negative caption: {neg}")
     return text_vector(model, neg, device)
+
+
+def caption_tables(table_head, captions, device):
+    """The (B, n_tab) table vectors of a batch of captions ('' = every table 'unknown'); None without a head."""
+    if table_head is None:
+        return None
+    from musicar.text.encoder import get_encoder
+    from musicar.text.table_head import table_from_captions
+    head, names, widths = table_head
+    tab = table_from_captions(head, get_encoder(head.encoder_name), list(captions), names, widths)
+    tab[[i for i, t in enumerate(captions) if not t]] = 0.0
+    return tab.to(device)
 
 
 def table_input(table_head, prompt, device):
@@ -845,7 +890,8 @@ def style_hold(model, args, device):
     if not (keep or lock):
         return None
     # the instruments the caption names, each as its set of GM programs ('guitar' = all 8 guitars)
-    families = caption_families(parse_caption(args.text) if args.text else None)
+    texts = args.text if isinstance(args.text, (list, tuple)) else None
+    row_families = [caption_families(parse_caption(t) if t else None) for t in texts or [args.text]]
 
     def hold(notes):
         pitch, velocity, duration, delta_time, programs = (t.numpy() for t in notes)
@@ -858,6 +904,7 @@ def style_hold(model, args, device):
             caps.append(hold_caption(tok, prog) if keep else '')
             counts = np.bincount(prog, minlength=129)
             present = set(np.flatnonzero((counts >= 4) & (counts >= 0.02 * len(prog))).tolist())
+            families = row_families[r if texts else 0]
             # the opening's own instruments; a named family the opening hasn't played yet stays open
             late = set().union(*(f for f in families if not f & present))
             allowed.append(sorted(present | late) if lock and present else None)

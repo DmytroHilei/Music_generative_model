@@ -142,6 +142,7 @@ def main():
     p.add_argument('--out', required=True)
     p.add_argument('--files', default='short=30000,medium=15000,long=5000,template=15000,midicaps=10000',
                    help='captioned files used per kind (train + held out)')
+    p.add_argument('--captioners', nargs='+', default=['haiku', 'qwen'], help='whose captions to use')
     p.add_argument('--synth', type=int, default=40000)
     p.add_argument('--noisy', type=float, default=0.3, help='share of train texts that also get a typo copy')
     p.add_argument('--seed', type=int, default=0)
@@ -153,7 +154,7 @@ def main():
         facts = {json.loads(l)['id']: json.loads(l)['facts'] for l in open(d / 'facts.jsonl')}
         ref = {json.loads(l)['id']: json.loads(l) for l in open(d / 'reference.jsonl')}
         caps = {}
-        for src in ('haiku', 'qwen'):
+        for src in a.captioners:
             if (d / f'{src}.jsonl').exists():
                 for line in open(d / f'{src}.jsonl'):
                     r = json.loads(line)

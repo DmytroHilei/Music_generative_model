@@ -18,6 +18,7 @@ from tqdm import tqdm
 
 from musicar.data import v1 as V1
 from musicar.data.paths import label_file
+from musicar.text.note_tables import NOTE_TABLES, WIDTHS as NOTE_WIDTHS, block as note_block, measure, shown
 
 
 BOS_PITCH, EOS_PITCH = 128, 129       # special "notes" when special_tokens=True (pitch vocab 130)
@@ -340,8 +341,10 @@ class NoteWindowDataset(Dataset):
                      before the splice) and no file caption: a caption that contradicts the context
         tables:      a folder with <store>.tables.npz per store source: per-file attribute arrays (n_files, width),
                      e.g. 'genre' probabilities, 'key' probabilities over the 24 keys (features.key_estimate's order),
-                     a one-hot 'quality'; a zero row = unknown. 'named' (last, in no file): the instruments the window's caption
-                     names (table_head.named_table; zeros without a caption). Each item then carries the (sum of widths,) vector of
+                     a one-hot 'quality'; a zero row = unknown. 'named' (after them, in no file): the instruments the window's caption
+                     names (table_head.named_table; zeros without a caption). After those, also in no file: 'loudness', 'pace',
+                     'register', 'texture', 'expression', measured on the window's own notes (musicar/text/note_tables.py; training
+                     shows a random number of them instead of table_dropout). Each item then carries the (sum of widths,) vector of
                      its file (table_names in order; MusicConfig.n_tab) after the style. Training drops each table to
                      zeros with probability table_dropout; a 'key' table is rotated with the window's transposition.
                      table_mode (validation): 'true', 'none' (zeros) or 'shuffled' (a fixed other file's vector).
@@ -447,16 +450,19 @@ class NoteWindowDataset(Dataset):
         self.caption_uk = caption_uk
         # per-file attribute tables: one float matrix per store, the named tables side by side
         self.table_names, self.table_dropout, self.table_mode = tuple(table_names), table_dropout, table_mode
-        self.tables, self.tab_slices, self.tab_width = None, {}, 0
+        self.tables, self.tab_slices, self.tab_width, self.note_tables = None, {}, 0, ()
         if tables:
             assert self.table_names and not self.csv_paths, 'tables: table_names and store sources only'
             assert not (self.pack_short or splice_frac), 'tables: one file per window (no pack_short, no splices)'
             assert table_mode in ('true', 'none', 'shuffled'), table_mode
             assert not (aug_tempo and 'tempo' in self.table_names), 'the tempo table does not follow aug_tempo'
-            named = 'named' in self.table_names
-            assert not named or (self.table_names[-1] == 'named' and captions), "'named': last of the tables, with captions"
-            file_tables = self.table_names[:-1] if named else self.table_names
-            assert file_tables, "'named' needs another table next to it"
+            self.note_tables = tuple(n for n in self.table_names if n in NOTE_TABLES)
+            rest = self.table_names[:len(self.table_names) - len(self.note_tables)]
+            assert rest + self.note_tables == self.table_names, f'{", ".join(self.note_tables)}: after the other tables'
+            named = 'named' in rest
+            assert not named or (rest[-1] == 'named' and captions), "'named': last of the file tables, with captions"
+            file_tables = rest[:-1] if named else rest
+            assert file_tables, "the tables without a file need one from a file next to them (e.g. key)"
             self.tables = []
             for store in self.store_dirs:
                 z = np.load(label_file(store.name, '.tables.npz', tables))
@@ -469,6 +475,8 @@ class NoteWindowDataset(Dataset):
             if named:
                 from musicar.text.table_head import NAMED
                 widths, self.tab_width = widths + [NAMED], self.tab_width + NAMED
+            widths = widths + [NOTE_WIDTHS[n] for n in self.note_tables]
+            self.tab_width = sum(widths)
             start = 0
             for name, w in zip(self.table_names, widths):
                 self.tab_slices[name] = slice(start, start + w)
@@ -911,7 +919,7 @@ class NoteWindowDataset(Dataset):
                 style = 0
             x = x + (torch.tensor(style),)
         if self.tables is not None:
-            x = x + (self._table_vector(file_idx, shift, caption),)
+            x = x + (self._table_vector(file_idx, shift, caption, (pitch, velocity, delta_time, program)),)
         if self.with_captions:
             x = x + (caption,)
         if self.section_len:
@@ -972,28 +980,42 @@ class NoteWindowDataset(Dataset):
             return none
         return cf, torch.tensor(e), torch.tensor(start)
 
-    def _table_vector(self, file_idx, shift=0, caption=''):
+    def _table_vector(self, file_idx, shift=0, caption='', notes=None):
         """(tab_width,) float32: the attribute tables of file_idx side by side (see `tables` in __init__), for a
         window transposed by shift semitones: the key probabilities move with the notes (index = tonic pitch class,
-        + 12 for minor). caption: the window's, for the 'named' block."""
+        + 12 for minor). caption: the window's, for the 'named' block. notes: the window's (pitch, velocity, delta_time,
+        program or None) rows as the model reads them, for the note tables."""
         if self.eval_stride:
             if self.table_mode == 'none':
                 return torch.zeros(self.tab_width)
             if self.table_mode == 'shuffled':  # a fixed other file: half the file list away
                 file_idx = (file_idx + self.n_files // 2) % self.n_files
                 caption = self._caption(file_idx)[0] if 'named' in self.tab_slices else caption
+                if self.note_tables:  # that file's first window
+                    rows, program = self._read(file_idx, 0)
+                    notes = (rows[:, 0], rows[:, 1], rows[:, 3], program)
         v = self.tables[int(self.store_ids[file_idx])][int(self.file_ids[file_idx])].copy()
         if 'named' in self.tab_slices:
             from musicar.text.table_head import named_table
             v = np.concatenate([v, named_table([caption], typos=False)[0]])
+        if self.note_tables:
+            v = np.concatenate([v, self._note_blocks(notes)])
         if shift and 'key' in self.tab_slices:
             s = self.tab_slices['key']
             v[s] = np.concatenate([np.roll(v[s][:12], shift), np.roll(v[s][12:], shift)])
         if self.augment and not self.eval_stride and self.table_dropout:
-            for s in self.tab_slices.values():
-                if random.random() < self.table_dropout:
+            for name, s in self.tab_slices.items():
+                if name not in self.note_tables and random.random() < self.table_dropout:
                     v[s] = 0.0
         return torch.from_numpy(v)
+
+    def _note_blocks(self, notes):
+        """The note tables' blocks side by side (musicar.text.note_tables), measured on a window's notes without its BOS / EOS
+        rows. Training shows a random subset of them."""
+        keep = notes[0] < BOS_PITCH
+        values = measure(*(None if x is None else x[keep].numpy() for x in notes))
+        on = shown(self.note_tables, random) if self.augment and not self.eval_stride else self.note_tables
+        return np.concatenate([note_block(n, values[n] if n in on else None) for n in self.note_tables])
 
     def _caption(self, file_idx, shift=0, window=None):
         """(caption string, transposition to apply) of a window of file_idx whose notes would be transposed by shift

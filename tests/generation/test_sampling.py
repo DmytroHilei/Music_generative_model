@@ -467,6 +467,36 @@ def test_tempo_beat():
     assert not (no_beat[dt][:, 5:34].cumsum(1) % 24 == 0).all()
 
 
+def test_steering_per_row():
+    """One tempo, instrument push and instrument mask per row: every row gets its own; a row with tempo 0, no families or a
+    None mask keeps the notes of the unsteered run (same seed); shared lists give what the same list per row gives."""
+    m = tiny(n_programs=129)
+    streams, program, _ = batch(B=4, T=4, n_programs=129)
+    dt = STREAM_ORDER.index('delta_time')
+
+    def run_with(**kw):
+        torch.manual_seed(1)
+        return generate(m, *streams, max_new_tokens=40, program=None, programs=program, return_programs=True,
+                        temperature=1.0, **KW, **kw)
+    same = lambda a, b, r: all(torch.equal(x[r], y[r]) for x, y in zip(a, b))  # noqa: E731
+    base = run_with()
+    rows = run_with(tempo_bpm=[125.0, 0.0, 150.0, 0.0], tempo_lock=50.0, tempo_notes=30)
+    assert (rows[dt][0, 5:34].cumsum(0) % 6 == 0).all() and (rows[dt][2, 5:34].cumsum(0) % 5 == 0).all()
+    assert same(base, rows, 1) and same(base, rows, 3) and not same(base, rows, 0)
+    push = run_with(push_programs=[[{40, 41}], [], [{DRUM_PROGRAM}, {0}], []], program_push=30.0)
+    prog = push[-1][:, 4:20]
+    assert torch.isin(prog[0], torch.tensor([40, 41])).sum() >= 4 and (prog[2] == DRUM_PROGRAM).sum() >= 4
+    assert (prog[2] == 0).sum() >= 4 and same(base, push, 1) and same(base, push, 3)
+    fams = [{40, 41}, {DRUM_PROGRAM}]
+    a, b = (run_with(push_programs=f, program_push=30.0) for f in (fams, [fams] * 4))
+    assert all(torch.equal(x, y) for x, y in zip(a, b))
+    masked = run_with(allowed_programs=[[0], None, [40, DRUM_PROGRAM], None])
+    assert (masked[-1][0, 4:] == 0).all() and torch.isin(masked[-1][2, 4:], torch.tensor([40, DRUM_PROGRAM])).all()
+    assert same(base, masked, 1) and same(base, masked, 3)
+    a, b = run_with(allowed_programs=[0, 40]), run_with(allowed_programs=[[0, 40]] * 4)
+    assert all(torch.equal(x, y) for x, y in zip(a, b))
+
+
 def test_push_from():
     """push_from: the notes before it are the unpushed run's (same seed), the push starts there."""
     m = tiny(n_programs=129)

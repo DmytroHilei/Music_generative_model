@@ -54,17 +54,19 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from musicar.model.checkpoint import load_model  # noqa: E402
+from musicar.model.checkpoint import load_model, resolve_checkpoint  # noqa: E402
 from musicar.data.loader import BOS_PITCH, EOS_PITCH  # noqa: E402
 from musicar.eval import sample_eval  # noqa: E402
 from musicar.generation.caption_match import (caption_bpm, caption_families, match, note_attributes,  # noqa: E402
                                                parse_caption)
 from musicar.generation.repetition import copy_share  # noqa: E402
 from musicar.generation.negative import opposite_caption  # noqa: E402
+from musicar.generation.piece import caption_tables  # noqa: E402
 from musicar.jobstatus import JobStatus  # noqa: E402
 from musicar.data.midi_io import tokens_to_midi  # noqa: E402
 from musicar.generation.sampling import generate, prompt_inputs  # noqa: E402
 from musicar.text.encoder import model_encoder, release_encoders  # noqa: E402
+from musicar.text.table_head import for_checkpoint  # noqa: E402
 
 from musicar.data.features import FIELDS, file_features  # noqa: E402
 
@@ -292,10 +294,10 @@ class Openings:
 
 
 def run_setting(model, st, prompts, vectors, neutral_vec, rows, notes, batch, openings, device, midi, out_dir,
-                progress=None, extra=None):
+                progress=None, extra=None, tables=None):
     """Every prompt under one setting: generated rows (kept best_of candidates per prompt) as metric dicts."""
     results = []
-    for (pname, text), vec in zip(prompts, vectors):
+    for i, ((pname, text), vec) in enumerate(zip(prompts, vectors)):
         wants = parse_caption(text) if text else None
         bpm = caption_bpm(text) if st.tempo_lock else None
         families = caption_families(wants) if st.push else None
@@ -326,7 +328,7 @@ def run_setting(model, st, prompts, vectors, neutral_vec, rows, notes, batch, op
                            tempo_beat=st.tempo_beat,
                            push_programs=families, program_push=st.push, push_notes=st.push_notes,
                            push_from=st.push_from,
-                           min_p=st.min_p or None, program=None, programs=programs, cond=cond,
+                           tab=None if tables is None or not text else tables[i], min_p=st.min_p or None, program=None, programs=programs, cond=cond,
                            return_programs=True, min_new=notes, text=vec if text else None,
                            text_neg=neg if text else None, cfg_scale=st.cfg if text else 1.0,
                            cfg_notes=st.cfg_notes if text else 0, cfg_end=st.cfg_end, cfg_linear=st.cfg_linear,
@@ -430,6 +432,9 @@ def main():
         assert model.config.text_dim, f'{ck} has no text input'
         with torch.no_grad():
             inputs = model_encoder(model, args.device).encode(texts, tokens=bool(model.config.text_prefix))
+            n_tab = getattr(model.config, 'n_tab', 0)  # table models: the head next to the checkpoint, as in generate.py
+            head = for_checkpoint(resolve_checkpoint(ck), n_tab) if n_tab else None
+            tables = caption_tables(head, [t for _, t in prompts], args.device)
         release_encoders()
         torch.cuda.empty_cache()
         for st in todo:
@@ -441,7 +446,7 @@ def main():
             n = len(prompts)
             res = run_setting(model, st, prompts, inputs[:n], inputs[n], args.rows, args.notes, args.batch,
                               openings.get(st.retrieve), args.device, args.midi, out / name, progress,
-                              extra={t: inputs[n + 1 + i] for i, t in enumerate(texts[n + 1:])})
+                              extra={t: inputs[n + 1 + i] for i, t in enumerate(texts[n + 1:])}, tables=tables)
             rows += [dict(checkpoint=name, iter=it, setting=st.name, spec=st.short(), cfg=st.cfg, **r) for r in res]
             write_rows(out / 'rows.csv', rows)
             print(f'{name} {st.name} ({st.short()}): {len(prompts)} prompts x {args.rows} rows'

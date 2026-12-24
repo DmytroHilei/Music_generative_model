@@ -13,6 +13,8 @@ describes an evaluation file.
 
 --clean reads <captioner>.clean.jsonl, the output of the rule pass (tools/caption_pilot/clean.py); it stops when a set
 lacks the file and prints how many captions the file does not have.
+--exclude rare_test.json rare_dev.json leaves the held-out songs of data_prep/retrain_dataset/caption_split.py out.
+--captioners qwen merges only that captioner's rows (no Haiku text: cloud/campaigns/v3_nohaiku).
 """
 import argparse
 import json
@@ -36,7 +38,11 @@ def main():
     p.add_argument('--eligible', default='results/head2head/midicaps/eligible.json',
                    help='MidiCaps evaluation pool (md5 list); "" = no exclusion')
     p.add_argument('--clean', action='store_true', help='read the rule pass (<captioner>.clean.jsonl)')
+    p.add_argument('--exclude', nargs='*', default=[], help='prompt files of caption_split.py: their songs are left out')
+    p.add_argument('--captioners', nargs='+', default=list(CAPTIONERS), choices=CAPTIONERS,
+                   help='whose captions to merge, in preference order')
     a = p.parse_args()
+    held = {(q['set'], q['set_id']) for f in a.exclude for q in json.loads(Path(f).read_text())['prompts']}
     eval_md5 = set(json.loads(Path(a.eligible).read_text())['md5']) if a.eligible else set()
     rows = defaultdict(dict)  # store -> file -> row
     n = Counter()
@@ -45,7 +51,7 @@ def main():
         for line in (d / 'files.jsonl').read_text().splitlines():
             r = json.loads(line)
             files[r['id']] = r
-        for by in CAPTIONERS:
+        for by in a.captioners:
             path = d / f'{by}.jsonl'
             if not path.exists():
                 continue
@@ -61,6 +67,9 @@ def main():
                 f = files.get(r['id'])
                 if f is None:
                     n['id not in files.jsonl'] += 1
+                    continue
+                if (d.name, r['id']) in held:
+                    n['evaluation song (--exclude)'] += 1
                     continue
                 if not complete(r):
                     n['incomplete'] += 1

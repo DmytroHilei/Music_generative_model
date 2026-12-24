@@ -16,6 +16,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from musicar.model.checkpoint import resolve_checkpoint  # noqa: E402
+from musicar.text.note_tables import WIDTHS  # noqa: E402
 from musicar.text.table_head import NAMED, CaptionTableHead, attach  # noqa: E402
 
 
@@ -25,6 +26,8 @@ def main():
     p.add_argument('--head', required=True)
     p.add_argument('--tables', required=True, help='a <store>.tables.npz the model was trained with (widths)')
     p.add_argument('--table-names', default=None, help="default: the checkpoint's --table_names")
+    p.add_argument('--default', action='append', default=[], metavar='TABLE=LEVEL',
+                   help="a note table's level (-2 .. 2) for captions that don't name it, e.g. expression=1")
     a = p.parse_args()
     path = Path(resolve_checkpoint(a.checkpoint))
     ck = torch.load(path, map_location='cpu', weights_only=False)
@@ -33,10 +36,13 @@ def main():
     names = (a.table_names or (ck.get('config') or {}).get('table_names', '')).split(',')
     names = [n for n in names if n]
     z = np.load(a.tables)
-    widths = [NAMED if n == 'named' else z[n].shape[1] for n in names]  # 'named' is read from the caption, no file has it
+    # 'named' and the note tables are read from the caption, no file has them
+    widths = [NAMED if n == 'named' else WIDTHS[n] if n in WIDTHS else z[n].shape[1] for n in names]
+    defaults = {k: float(v) for k, v in (d.split('=') for d in a.default)}
+    assert all(k in names and k in WIDTHS and abs(v) <= 2 for k, v in defaults.items()), f'--default: {a.default}'
     assert sum(widths) == n_tab, f'layout {list(zip(names, widths))} does not add up to the model\'s {n_tab}'
     head = CaptionTableHead.load(a.head)
-    out = attach(head, path.parent, names, widths)
+    out = attach(head, path.parent, names, widths, defaults)
     print(f'{out}: {list(zip(names, widths))}, encoder {head.encoder_name}, genres {list(head.genres)}')
 
 
