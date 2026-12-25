@@ -1,15 +1,17 @@
 # V3 without Haiku captions
 
 V3's caption phase (`pfin` 7,200 it, then `pfinh` 300 it at 8,192 notes) again with the same base, options and tables, but no text written by Claude
-Haiku: not in the captions and not in the caption -> table head. MidiCaps texts, Qwen captions and templates stay.
+Haiku: not in the captions and not in the caption -> table head. MidiCaps texts, Qwen captions and templates stay; Gemma 4 E4B captions
+(English, Ukrainian by the tuned translator, tools/caption_pilot/run_english.sh + run_ukrainian.sh) take Haiku's place, on all nine sets.
 About 5 h and $2.50 on an RTX 5090 at $0.49/h (V3: setup ~50 min, `pfin` 3 h 17, `pfinh` ~50 min).
 
 | | V3 | here |
 |---|---|---|
-| free-text captions, GigaMIDI files | 133,682 (Haiku 119,036, Qwen 14,646) | 14,646 (Qwen) |
-| free-text captions, Aria files | 14,000 (Haiku 12,412, Qwen 1,588) | 1,639 (Qwen) |
+| free-text captions, GigaMIDI files | 133,682 (Haiku 119,036, Qwen 14,646) | 251,555 (Gemma 236,909, Qwen 14,646) |
+| free-text captions, Aria files | 14,000 (Haiku 12,412, Qwen 1,588) | 14,000 (Gemma 12,361, Qwen 1,639) |
 
-The files without a free caption fall back to MidiCaps texts and templates, as in V3.
+The files without a free caption fall back to MidiCaps texts and templates, as in V3. Left out here and not in V3: the 2,300 held-out songs
+of `data_prep/retrain_dataset/caption_split.py` (`rare_test.json`, `rare_dev.json`), also where sets 6 / 7 hold them under other ids.
 
 | Step | Where | Command |
 |---|---|---|
@@ -23,7 +25,11 @@ falls by more than key 0.05, named 0.03, exact 0.03, match 0.03 (the limits of t
 
 Rebuild of `data/captions_nohaiku` (git-ignored):
 
-    .venv/bin/python data_prep/labels/census_captions.py --sets results/caption_census{,2,3,4,5} --out data/captions_nohaiku/train --clean \
-        --captioners qwen --exclude /data/polyhymnia_captions/rare_test.json /data/polyhymnia_captions/rare_dev.json
-    .venv/bin/python tools/caption_head/build_data.py --out DIR --captioners qwen --files short=20000,medium=20000,long=12000,template=20000,midicaps=20000
-    # then tools/caption_head/embed.py and train.py on DIR; DIR/head.pt -> data/captions_nohaiku/head.pt
+    for s in 1 2 3 4 5 6 7 8 9; do d=results/caption_census$([ $s = 1 ] || echo $s)
+        ln -sfn /data/gemma_captions/set$s/gemma_uk.jsonl $d/; ln -sfn /data/gemma_captions/set$s/gemma_uk.clean.jsonl $d/; done
+    X="/data/polyhymnia_captions/rare_test.json /data/polyhymnia_captions/rare_dev.json"
+    .venv/bin/python data_prep/labels/census_captions.py --sets results/caption_census{,2,3,4,5,6,7,8,9} --out data/captions_nohaiku/train --clean \
+        --captioners qwen gemma_uk --exclude $X
+    .venv/bin/python tools/caption_head/build_data.py --out DIR --captioners qwen gemma_uk --clean --exclude $X \
+        --files short=20000,medium=20000,long=12000,template=20000,midicaps=20000
+    # then tools/caption_head/embed.py and train.py on DIR (as in /data/caption_head_nohaiku2/full.sh); DIR/head.pt -> data/captions_nohaiku/head.pt

@@ -1,10 +1,10 @@
-"""Merge the free-text captions of the caption sets (tools/caption_pilot: results/caption_census*, Haiku / Qwen) into
+"""Merge the free-text captions of the caption sets (tools/caption_pilot: results/caption_census*, Haiku / Qwen / Gemma) into
 <out>/<store>.free.jsonl, the files musicar.text.captions.StoreCaptions reads with free_share > 0 (train.py
 --caption_free). One row per file: {"file": index in the store, "en": {short, medium, long}, "uk": {...}, "by":
 captioner, "set": set folder}.
 
-Join: each set's files.jsonl maps its ids to store + file (ids restart at 00000 in every set). A file with both a Haiku
-and a Qwen caption keeps the Haiku one, a file in two sets the first set's (name order). Dropped: rows with an empty
+Join: each set's files.jsonl maps its ids to store + file (ids restart at 00000 in every set). A file with captions of
+several captioners keeps the first in CAPTIONERS order (or --captioners order), a file in two sets the first set's (name order). Dropped: rows with an empty
 or missing short / medium / long in either language, and files whose md5 is in the MidiCaps evaluation pool
 (results/head2head/midicaps/eligible.json: the 500 head-to-head prompts are drawn from it), so no training caption
 describes an evaluation file.
@@ -13,8 +13,13 @@ describes an evaluation file.
 
 --clean reads <captioner>.clean.jsonl, the output of the rule pass (tools/caption_pilot/clean.py); it stops when a set
 lacks the file and prints how many captions the file does not have.
---exclude rare_test.json rare_dev.json leaves the held-out songs of data_prep/retrain_dataset/caption_split.py out.
---captioners qwen merges only that captioner's rows (no Haiku text: cloud/campaigns/v3_nohaiku).
+--exclude rare_test.json rare_dev.json leaves the held-out songs of data_prep/retrain_dataset/caption_split.py out, by store
+file: a song held out in one set stays out when another set has it under another id (sets 6 / 7 share 40k files with set 8).
+--captioners qwen gemma_uk merges only those captioners' rows (no Haiku text: cloud/campaigns/v3_nohaiku).
+gemma_uk = Gemma 4 E4B English + its Ukrainian translation (tools/caption_pilot/run_english.sh, run_ukrainian.sh); its files
+are written to /data/gemma_captions/set<N> and linked into the sets:
+    for s in 1 2 3 4 5 6 7 8 9; do d=results/caption_census$([ $s = 1 ] || echo $s)
+        ln -sfn /data/gemma_captions/set$s/gemma_uk.jsonl $d/; ln -sfn /data/gemma_captions/set$s/gemma_uk.clean.jsonl $d/; done
 """
 import argparse
 import json
@@ -23,7 +28,7 @@ from pathlib import Path
 
 LANGS = ('en', 'uk')
 LENGTHS = ('short', 'medium', 'long')
-CAPTIONERS = ('haiku', 'qwen')  # preference order
+CAPTIONERS = ('haiku', 'qwen', 'gemma_uk')  # preference order
 
 
 def complete(row):
@@ -33,7 +38,7 @@ def complete(row):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('--sets', nargs='+', required=True, help='caption set folders (files.jsonl + haiku / qwen.jsonl)')
+    p.add_argument('--sets', nargs='+', required=True, help='caption set folders (files.jsonl + haiku / qwen / gemma_uk.jsonl)')
     p.add_argument('--out', default='data/captions')
     p.add_argument('--eligible', default='results/head2head/midicaps/eligible.json',
                    help='MidiCaps evaluation pool (md5 list); "" = no exclusion')
@@ -44,13 +49,14 @@ def main():
     a = p.parse_args()
     held = {(q['set'], q['set_id']) for f in a.exclude for q in json.loads(Path(f).read_text())['prompts']}
     eval_md5 = set(json.loads(Path(a.eligible).read_text())['md5']) if a.eligible else set()
+    files_of = {}  # set name -> id -> files.jsonl row
+    for d in sorted(Path(s) for s in a.sets):
+        files_of[d.name] = {r['id']: r for r in map(json.loads, (d / 'files.jsonl').read_text().splitlines())}
+    held_files = {(files_of[s][i]['store'], files_of[s][i]['file']) for s, i in held if i in files_of.get(s, {})}
     rows = defaultdict(dict)  # store -> file -> row
     n = Counter()
     for d in sorted(Path(s) for s in a.sets):
-        files = {}
-        for line in (d / 'files.jsonl').read_text().splitlines():
-            r = json.loads(line)
-            files[r['id']] = r
+        files = files_of[d.name]
         for by in a.captioners:
             path = d / f'{by}.jsonl'
             if not path.exists():
@@ -68,7 +74,7 @@ def main():
                 if f is None:
                     n['id not in files.jsonl'] += 1
                     continue
-                if (d.name, r['id']) in held:
+                if (d.name, r['id']) in held or (f['store'], f['file']) in held_files:
                     n['evaluation song (--exclude)'] += 1
                     continue
                 if not complete(r):

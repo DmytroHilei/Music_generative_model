@@ -1,7 +1,8 @@
 """Training texts for the caption -> table head (musicar/text/table_head.py), with their key / genre targets.
 
 Sources:
-  caption   Haiku / Qwen captions of the caption sets (results/caption_census*/{haiku,qwen}.jsonl), EN + UK, short /
+  caption   Haiku / Qwen / Gemma captions of the caption sets (results/caption_census*/{haiku,qwen,gemma_uk}.jsonl, with
+            --clean the rule pass <captioner>.clean.jsonl), EN + UK, short /
             medium / long; targets = what the text itself names (parse_keys / parse_genres), checked against the facts
             the captioner was given (the share that agrees is printed)
   template  the sets' rendered template captions (reference.jsonl template_en / template_uk)
@@ -11,6 +12,8 @@ Sources:
             without a tonic (target: no key), EN + UK
   noisy     copies of some of the above with typos (table_head.noisy), same targets
 Held out: 5% of the captioned files (by set and id) and 2,000 synthetic prompts, each also as a typo'd copy.
+--exclude rare_test.json rare_dev.json (data_prep/retrain_dataset/caption_split.py) leaves those songs out, by store file; a file
+in two sets is used once.
 
     python tools/caption_head/build_data.py --out ../../results/caption_head    (results/ of the main checkout)
 Writes <out>/texts.jsonl: {text, source, lang, kind, split, key (-1 = none), genres [...], facts_key}.
@@ -142,28 +145,40 @@ def main():
     p.add_argument('--out', required=True)
     p.add_argument('--files', default='short=30000,medium=15000,long=5000,template=15000,midicaps=10000',
                    help='captioned files used per kind (train + held out)')
-    p.add_argument('--captioners', nargs='+', default=['haiku', 'qwen'], help='whose captions to use')
+    p.add_argument('--captioners', nargs='+', default=['haiku', 'qwen'], help='whose captions to use (haiku, qwen, gemma_uk)')
+    p.add_argument('--clean', action='store_true', help='read <captioner>.clean.jsonl (tools/caption_pilot/clean.py)')
+    p.add_argument('--exclude', nargs='*', default=[], help='prompt files of caption_split.py: their songs are left out')
     p.add_argument('--synth', type=int, default=40000)
     p.add_argument('--noisy', type=float, default=0.3, help='share of train texts that also get a typo copy')
     p.add_argument('--seed', type=int, default=0)
     a = p.parse_args()
     rng = random.Random(a.seed)
     budget = {k: int(v) for k, v in (x.split('=') for x in a.files.split(','))}
-    files = []
-    for d in sorted(Path(a.results).glob('caption_census*')):
+    sets = sorted(Path(a.results).glob('caption_census*'))
+    store_file = {d.name: {r['id']: (r['store'], r['file']) for r in map(json.loads, open(d / 'files.jsonl'))} for d in sets}
+    held = {store_file[q['set']][q['set_id']] for f in a.exclude for q in json.loads(Path(f).read_text())['prompts']}
+    files, n_held, seen = [], 0, set()
+    for d in sets:
         facts = {json.loads(l)['id']: json.loads(l)['facts'] for l in open(d / 'facts.jsonl')}
         ref = {json.loads(l)['id']: json.loads(l) for l in open(d / 'reference.jsonl')}
         caps = {}
         for src in a.captioners:
-            if (d / f'{src}.jsonl').exists():
-                for line in open(d / f'{src}.jsonl'):
+            path = d / (f'{src}.clean.jsonl' if a.clean else f'{src}.jsonl')
+            if path.exists():
+                for line in open(path):
                     r = json.loads(line)
                     if 'en' in r and r['id'] not in caps:
                         caps[r['id']] = (src, r)
         for fid, (src, r) in caps.items():
+            if store_file[d.name].get(fid) in held:
+                n_held += 1
+                continue
+            if store_file[d.name].get(fid) in seen:            # the same file in two sets (6 / 7 and 8): once
+                continue
+            seen.add(store_file[d.name].get(fid))
             files.append((d.name, fid, src, r, facts.get(fid, {}), ref.get(fid, {})))
     rng.shuffle(files)
-    print(f'{len(files):,} captioned files')
+    print(f'{len(files):,} captioned files ({n_held:,} left out by --exclude)')
 
     out, agree = [], Counter()
     for kind, n in budget.items():
