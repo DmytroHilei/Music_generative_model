@@ -6,12 +6,15 @@ and the long run's label tables, so the sweep has its own repo.
     instance: python tools/table_sweep/hub_data.py download --dir data/sweep    # then verify (sha256 of every file)
               python tools/table_sweep/hub_data.py verify --dir data/sweep [--quick]
 
-Repo: <hf user>/music-sweep (or --repo / $SWEEP_DATA_REPO), private. Left out: the MIDI copies (sources.zlib), the builders'
+Store files over 1 MB travel as zstd (<file>.zst; the manifest keeps the original size and sha256, `download`
+decompresses before the check). Repo: <hf user>/music-sweep (or --repo / $SWEEP_DATA_REPO), private. Left out: the MIDI copies (sources.zlib), the builders'
 progress files (done.txt, manifest.csv), duration_pedal.u16 (not read here) and any _scratch folder.
 """
 import argparse
 import json
 import os
+import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -22,6 +25,7 @@ import hub  # noqa: E402
 # duration_pedal.u16: read only with --v1_duration=pedal, which the sweep doesn't use
 SKIP_NAMES = {'sources.zlib', 'done.txt', 'manifest.csv', 'missing.txt', 'MANIFEST_TMP', 'duration_pedal.u16'}
 MANIFEST = 'manifest.json'
+COMPRESS_MIN = 1 << 20  # store files above this travel zstd-compressed (the grid columns shrink 7-1000x, tokens ~4x)
 
 
 def local_files(root):
@@ -60,11 +64,20 @@ def main(argv=None):
         repo = repo_name(hf, a.repo)
         hf.create_repo(repo, repo_type='dataset', private=True, exist_ok=True)
         assert hf.repo_info(repo, repo_type='dataset').private, f'{repo} is not private'
-        import tempfile
-        staging = Path(tempfile.mkdtemp(prefix='sweep_upload_'))
-        for rel, f in files.items():  # links to the files that travel, nothing copied
-            (staging / rel).parent.mkdir(parents=True, exist_ok=True)
-            (staging / rel).symlink_to(f.resolve())
+        staging = root.parent / f'{root.name}_upload'  # on the data's disk: the compressed copies (~1/8 of the stores)
+        if staging.exists():
+            shutil.rmtree(staging)
+        for rel, f in files.items():
+            if rel.startswith('stores/') and manifest[rel]['size'] > COMPRESS_MIN:
+                out = staging / f'{rel}.zst'
+                out.parent.mkdir(parents=True, exist_ok=True)
+                subprocess.run(['zstd', '-3', '-T4', '-q', '-f', str(f), '-o', str(out)], check=True)
+                manifest[rel].update(stored=f'{rel}.zst', stored_size=out.stat().st_size)
+            else:  # links to the files that travel as they are, nothing copied
+                (staging / rel).parent.mkdir(parents=True, exist_ok=True)
+                (staging / rel).symlink_to(f.resolve())
+        (root / MANIFEST).write_text(json.dumps(manifest, indent=0, sort_keys=True))
+        print(f'compressed: {sum(m.get("stored_size", m["size"]) for m in manifest.values()) / 1e9:.2f} GB to send', flush=True)
         groups = {}  # one commit per store / top folder
         for rel in manifest:
             parts = rel.split('/')
@@ -72,10 +85,10 @@ def main(argv=None):
         for g, rels in sorted(groups.items()):
             remote = {f.path: f.size for f in hf.list_repo_tree(repo, repo_type='dataset', recursive=True)
                       if getattr(f, 'size', None) is not None}
-            if all(remote.get(r) == manifest[r]['size'] for r in rels):
+            if all(remote.get(manifest[r].get('stored', r)) == manifest[r].get('stored_size', manifest[r]['size']) for r in rels):
                 print(f'{g}: already on the Hub', flush=True)
                 continue
-            size = sum(manifest[r]['size'] for r in rels) / 1e9
+            size = sum(manifest[r].get('stored_size', manifest[r]['size']) for r in rels) / 1e9
             for attempt in range(1, 4):
                 print(f'{g}: uploading {size:.2f} GB (attempt {attempt})', flush=True)
                 try:
@@ -90,6 +103,7 @@ def main(argv=None):
         hf.upload_file(path_or_fileobj=str(root / MANIFEST), path_in_repo=MANIFEST, repo_id=repo, repo_type='dataset',
                        commit_message='manifest')
         print(f'uploaded to {repo}', flush=True)
+        shutil.rmtree(staging)
         return
     if a.command == 'download':
         from huggingface_hub import snapshot_download
@@ -97,6 +111,13 @@ def main(argv=None):
         repo = repo_name(hf, a.repo)
         snapshot_download(repo, repo_type='dataset', local_dir=str(root), max_workers=a.workers)
     manifest = json.loads((root / MANIFEST).read_text())
+    packed = [(rel, e['stored']) for rel, e in manifest.items() if e.get('stored') and (root / e['stored']).exists()]
+    if packed:
+        if not shutil.which('zstd'):  # rented instances run as root
+            subprocess.run(['apt-get', 'install', '-y', '-q', 'zstd'], check=True)
+        for rel, stored in packed:
+            subprocess.run(['zstd', '-d', '-q', '-f', '--rm', str(root / stored), '-o', str(root / rel)], check=True)
+        print(f'decompressed {len(packed)} files', flush=True)
     problems = hub.verify(root, manifest, workers=a.workers, full=not a.quick)
     for x in problems[:20]:
         print(x)

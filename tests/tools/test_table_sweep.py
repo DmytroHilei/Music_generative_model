@@ -188,5 +188,66 @@ def test_caption_head_with_classifier_genres():
         assert (d / 'head18_eval.md').exists()
 
 
+def test_hub_data_round_trip(monkeypatch):
+    """upload compresses the store files over 1 MB, download decompresses them: the files come back byte for byte and pass
+    the sha256 check; small files and the other folders travel as they are; progress files stay home."""
+    import shutil
+    import types
+    sys.path.insert(0, str(ROOT / 'tools' / 'table_sweep'))
+    import hub_data
+    if not shutil.which('zstd'):
+        pytest.skip('no zstd')
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        src, remote, dst = d / 'sweep', d / 'remote', d / 'dst' / 'sweep'
+        rng = np.random.default_rng(0)
+        (src / 'stores' / 's_train').mkdir(parents=True)
+        (src / 'labels').mkdir()
+        np.repeat(rng.integers(0, 30, 400_000), 3).astype(np.uint16).tofile(src / 'stores' / 's_train' / 'tokens.u16')
+        np.zeros(1_500_000, np.uint16).tofile(src / 'stores' / 's_train' / 'meter.u16')
+        (src / 'stores' / 's_train' / 'meta.json').write_text('{"n_files": 3}')
+        (src / 'stores' / 's_train' / 'done.txt').write_text('x')
+        (src / 'labels' / 's_train.tables.npz').write_bytes(rng.bytes(3_000_000))
+        calls = []
+
+        class FakeHub:
+            def create_repo(self, *a, **k): pass
+            def repo_info(self, *a, **k): return types.SimpleNamespace(private=True)
+            def list_repo_tree(self, *a, **k):
+                return [types.SimpleNamespace(path=str(p.relative_to(remote)), size=p.stat().st_size)
+                        for p in remote.rglob('*') if p.is_file()]
+            def upload_folder(self, folder_path, path_in_repo, **k):
+                calls.append(path_in_repo)
+                shutil.copytree(folder_path, remote / path_in_repo, dirs_exist_ok=True, symlinks=False)
+            def upload_file(self, path_or_fileobj, path_in_repo, **k):
+                (remote / path_in_repo).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(path_or_fileobj, remote / path_in_repo)
+
+        monkeypatch.setattr(hub_data.hub, 'api', lambda: FakeHub())
+        monkeypatch.setattr(hub_data.hub, 'hf_user', lambda hf: 'me')
+        hub_data.main(['upload', '--dir', str(src), '--workers', '2'])
+        sent = {str(p.relative_to(remote)) for p in remote.rglob('*') if p.is_file()}
+        assert sent == {'stores/s_train/tokens.u16.zst', 'stores/s_train/meter.u16.zst', 'stores/s_train/meta.json',
+                        'labels/s_train.tables.npz', 'manifest.json'}, sent
+        assert (remote / 'stores/s_train/meter.u16.zst').stat().st_size < 10_000
+        assert not (d / 'sweep_upload').exists()  # the staging folder is removed
+        hub_data.main(['upload', '--dir', str(src), '--workers', '2'])  # a second run sends nothing again
+        assert sorted(calls) == ['labels', 'stores/s_train'], calls
+
+        hub_data_sd = types.ModuleType('huggingface_hub')
+        hub_data_sd.snapshot_download = lambda repo, local_dir, **k: shutil.copytree(remote, local_dir, dirs_exist_ok=True)
+        monkeypatch.setitem(sys.modules, 'huggingface_hub', hub_data_sd)
+        with pytest.raises(SystemExit) as e:
+            hub_data.main(['download', '--dir', str(dst), '--workers', '2'])
+        assert e.value.code == 0
+        for rel in ('stores/s_train/tokens.u16', 'stores/s_train/meter.u16', 'labels/s_train.tables.npz'):
+            assert (dst / rel).read_bytes() == (src / rel).read_bytes(), rel
+        assert not list(dst.rglob('*.zst')) and not (dst / 'stores/s_train/done.txt').exists()
+        (dst / 'stores/s_train/tokens.u16').write_bytes(b'broken')
+        with pytest.raises(SystemExit) as e:
+            hub_data.main(['verify', '--dir', str(dst)])
+        assert e.value.code == 1
+
+
 if __name__ == '__main__':
     run(globals())
