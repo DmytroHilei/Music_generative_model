@@ -200,7 +200,9 @@ case $MODE in
     data) $PY tools/table_sweep/hub_data.py download --dir $S ;;  # the sweep's data folder from the Hub, sha256 checked
     status) status ;;
     report) report; cat $OUT/report.md ;;
-    smoke)  # on the rented machine: the real model, T3's tables, 300 it with a stop / resume at ~150, then 20 caption-phase it
+    smoke)  # (med_ms: the median ms=, as the last step's carries the stop and save)
+        med_ms() { tr '\r' '\n' < "$1" | grep -oE 'ms=[0-9]+' | cut -d= -f2 | sort -n | awk '{ v[NR] = $1 } END { if (NR) print v[int((NR + 1) / 2)] }'; }
+            # on the rented machine: the real model, T3's tables, 300 it with a stop / resume at ~150, then 20 caption-phase it
         OUT=results/table_sweep_smoke; mkdir -p $OUT/t3; checks || exit 1
         rm -rf checkpoints/ts_smoke checkpoints/ts_smoke_cap
         step "smoke: 150 it, stop, resume to 300"
@@ -208,7 +210,7 @@ case $MODE in
             --gradient_accumulation_steps=$((16 / MICRO)) --max_iters=150 --eval_interval=100000 > $OUT/smoke_a.log 2>&1; ended $?
         $PY train.py "${PRE[@]}" "${DATA[@]}" --out_dir=checkpoints/ts_smoke $(tabs "${TAB[t3]}") --batch_size=$MICRO --init_from=resume \
             --gradient_accumulation_steps=$((16 / MICRO)) --max_iters=300 --eval_interval=100000 > $OUT/smoke_b.log 2>&1; ended $?
-        ms=$(tr '\r' '\n' < $OUT/smoke_b.log | grep -oE 'ms=[0-9]+' | tail -1 | cut -d= -f2)
+        ms=$(med_ms $OUT/smoke_b.log)
         cp checkpoints/ts_smoke/ckpt.pt checkpoints/ts_smoke/pre_cooldown.pt
         step "smoke: caption phase 20 it"
         # shellcheck disable=SC2046
@@ -216,7 +218,7 @@ case $MODE in
             --out_dir=checkpoints/ts_smoke_cap --table_names=$CAP_TABLES --batch_size=$MICRO_CAP \
             --gradient_accumulation_steps=$((128 / MICRO_CAP)) --act_ckpt=0 --max_iters=20 --lr_decay_iters=20 \
             --eval_interval=100000 > $OUT/smoke_cap.log 2>&1; ended $?
-        cms=$(tr '\r' '\n' < $OUT/smoke_cap.log | grep -oE 'ms=[0-9]+' | tail -1 | cut -d= -f2)
+        cms=$(med_ms $OUT/smoke_cap.log)
         $PY tools/caption_head/attach.py checkpoints/ts_smoke_cap --head $HEAD --tables $S/labels/sweepgiga_train.tables.npz \
             --table-names $CAP_TABLES > $OUT/attach.log 2>&1
         $PY eval/compare/caption_eval.py run --checkpoint checkpoints/ts_smoke_cap --prompts $PROMPTS --out $OUT/caption_eval/smoke \
