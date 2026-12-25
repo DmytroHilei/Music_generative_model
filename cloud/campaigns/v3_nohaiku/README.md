@@ -5,6 +5,15 @@ Haiku: not in the captions and not in the caption -> table head. MidiCaps texts,
 (English, Ukrainian by the tuned translator, tools/caption_pilot/run_english.sh + run_ukrainian.sh) take Haiku's place, on all nine sets.
 About 5 h and $2.50 on an RTX 5090 at $0.49/h (V3: setup ~50 min, `pfin` 3 h 17, `pfinh` ~50 min).
 
+**Two endings (2026-12-25).** `pfin` keeps its full state at 5,040 it (`--save_state_iters`, where its 7,200-it schedule starts the
+30% cooldown). After `pfinh`, `pfinl` resumes that copy with `LONG_ITERS` = 11,600: constant LR to 8,120, then its own cooldown, the
+same LR at every step as an unbroken 11,600-it run (`tests/training/test_branch_state.py`); the data order after the branch differs
+(a resume reseeds). `pfinhl` heals it as `pfinh` heals `pfin`. Ending A (`pfin`, `pfinh`) runs first, so a budget cut only shortens
+ending B (`LONG_ITERS`). About +3 h 50 for `pfinl` + `pfinhl` at V3's 1.64 s/it.
+
+Rule for ending B, fixed before the run: `pfinhl` replaces `pfinh` only if named or match rise by more than the seed gap (0.03), paired on the
+same captions, with no score falling beyond the limits above, and the held-out loss at 4,096-8,192 notes is not worse than `pfinh`'s.
+
 | | V3 | here |
 |---|---|---|
 | free-text captions, GigaMIDI files | 133,682 (Haiku 119,036, Qwen 14,646) | 251,555 (Gemma 236,909, Qwen 14,646) |
@@ -18,7 +27,7 @@ of `data_prep/retrain_dataset/caption_split.py` (`rare_test.json`, `rare_dev.jso
 | 1 | laptop | clone + secrets as in `cloud/README.md` "R0", steps 1-3 (the code must be pushed first) |
 | 2 | laptop | `cloud/campaigns/v3_nohaiku/ship.sh -p PORT root@HOST` (evaluation files, `data/captions_nohaiku`; stops if a Haiku row is in them) |
 | 3 | GPU machine | `setup_instance.sh` as in R0, step 5 |
-| 4 | GPU machine | `bash cloud/campaigns/v3_nohaiku/run.sh start` (`status`) |
+| 4 | GPU machine | `bash cloud/campaigns/v3_nohaiku/run.sh start` (`status`; `ARMS="pfin pfinh"` for ending A alone) |
 
 Rule, fixed before the run: `pfinh` here against V3's `pfinh`, the same 495 MidiCaps captions, raw `f1` preset, paired. Haiku is not needed if no score
 falls by more than key 0.05, named 0.03, exact 0.03, match 0.03 (the limits of the V3 search). One seed each; seeds differ by ~0.03 key.

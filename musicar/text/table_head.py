@@ -49,6 +49,29 @@ GENRE_WORDS = {
 }
 _GENRE_RE = {g: re.compile(r'(?<!\w)(?:' + '|'.join(w) + r')(?!\w)', re.I) for g, w in GENRE_WORDS.items()}
 
+# the 18 classes of the genre classifier (data_prep/labels/pseudo/genre_tune.py; the final list's genre_table.npz, Polyhymnia's
+# genre table) and their words: rock without metal / punk, which are classes of their own here
+CLASSIFIER_GENRES = ('classical', 'soundtrack', 'game', 'pop', 'rock', 'metal', 'punk', 'jazz', 'blues', 'folk', 'country',
+                     'latin', 'electronic', 'rnb', 'hiphop', 'ambient', 'ragtime', 'reggae')
+GENRE_WORDS_CLASSIFIER = {
+    **{g: GENRE_WORDS[g] for g in ('classical', 'soundtrack', 'pop', 'jazz', 'blues', 'folk', 'ambient', 'ragtime')},
+    'game': (r'(?:video[ -]?)?game music', r'video[ -]?games?', r'chiptunes?', r'8-bit', r'ігров\w* музик\w*',
+             r'музик\w* (?:для|з) (?:відео)?ігор', r'відеоігор\w*', r'відеогр\w*', r'чіптюн\w*'),
+    'rock': (r'rock', r'рок\b', r'рок-\w+'),
+    'metal': (r'(?:heavy |death |black |thrash |power )?metal', r'метал\b', r'хеві[- ]метал\w*', r'металіст\w*'),
+    'punk': (r'punk\w*', r'панк\w*'),
+    'country': (r'country', r'bluegrass', r'кантрі', r'блюграс\w*'),
+    'latin': (r'latin', r'salsa', r'bossa[ -]?nova', r'samba', r'tango', r'reggaeton', r'латин\w*', r'сальс\w*',
+              r'боса[ -]?нов\w*', r'босса[ -]?нов\w*', r'самб\w*', r'танго', r'регетон\w*'),
+    'electronic': (r'electronic\w*', r'edm', r'techno', r'house music', r'trance', r'dubstep', r'drum and bass', r'synthwave',
+                   r'електронн\w*', r'техно', r'транс\b', r'дабстеп\w*', r'синтвейв\w*'),
+    'rnb': (r'r&b', r'r ?n ?b', r'rhythm and blues', r'soul', r'funk\w*', r'ритм[- ]?(?:енд|н)[- ]?блюз\w*', r'соул', r'фанк\w*'),
+    'hiphop': (r'hip[- ]?hop', r'rap', r'хіп[- ]?хоп\w*', r'реп\b'),
+    'reggae': (r'reggae', r'ska', r'реггі', r'реге\b', r'регі\b', r'ска\b'),
+}
+_GENRE_RE_CLASSIFIER = {g: re.compile(r'(?<!\w)(?:' + '|'.join(w) + r')(?!\w)', re.I)
+                        for g, w in GENRE_WORDS_CLASSIFIER.items()}
+
 
 def key_index(tonic, accidental, mode):
     """Key index 0..23 from a parsed tonic (pitch class), an accidental (+1 / -1 / 0) and 'major' / 'minor'."""
@@ -71,8 +94,10 @@ def parse_keys(text):
 
 
 def parse_genres(text, classes=ARIA_GENRES):
-    """Genre classes a caption names (word match, EN and UK), in the order of `classes`."""
-    return [g for g in classes if g in _GENRE_RE and _GENRE_RE[g].search(text)]
+    """Genre classes a caption names (word match, EN and UK), in the order of `classes`: the classifier's 18 classes
+    (CLASSIFIER_GENRES) with their own words, any other class list with the Aria words."""
+    table = _GENRE_RE_CLASSIFIER if tuple(classes) == CLASSIFIER_GENRES else _GENRE_RE
+    return [g for g in classes if g in table and table[g].search(text)]
 
 
 def key_name_to_index(name):

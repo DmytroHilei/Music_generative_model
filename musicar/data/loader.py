@@ -341,14 +341,18 @@ class NoteWindowDataset(Dataset):
                      before the splice) and no file caption: a caption that contradicts the context
         tables:      a folder with <store>.tables.npz per store source: per-file attribute arrays (n_files, width),
                      e.g. 'genre' probabilities, 'key' probabilities over the 24 keys (features.key_estimate's order),
-                     a one-hot 'quality'; a zero row = unknown. 'named' (after them, in no file): the instruments the window's caption
-                     names (table_head.named_table; zeros without a caption). After those, also in no file: 'loudness', 'pace',
+                     a one-hot 'quality'; a zero row = unknown. 'named': with captions (after the file tables, in no file) the
+                     instruments the window's caption names (table_head.named_table; zeros without a caption); without captions an
+                     array of the file like the others (build_tables.py --named: the file's own instruments, 129 wide). After those,
+                     also in no file: 'loudness', 'pace',
                      'register', 'texture', 'expression', measured on the window's own notes (musicar/text/note_tables.py; training
                      shows a random number of them instead of table_dropout). Each item then carries the (sum of widths,) vector of
                      its file (table_names in order; MusicConfig.n_tab) after the style. Training drops each table to
                      zeros with probability table_dropout; a 'key' table is rotated with the window's transposition.
                      table_mode (validation): 'true', 'none' (zeros) or 'shuffled' (a fixed other file's vector).
-                     Not with pack_short, splice windows or one_pass (several files in one window).
+                     With pack_short (training) every item carries (block_size, sum of widths) instead: each packed piece's
+                     rows get its own file's vector (dropout per piece, note tables on its own notes), padding rows zeros.
+                     Not with splice windows or one_pass; 'named' from the caption not with pack_short.
         grid:        token format v1 (musicar/data/v1.py): the per-note columns to return as one (block_size,
                      len(grid)) input after the programs (MusicConfig.grid), e.g. ('beat', 'bar', 'tempo',
                      'meter', 'pedal'). v1 stores read them from <column>.u16; the timing columns are 'unknown'
@@ -451,16 +455,20 @@ class NoteWindowDataset(Dataset):
         # per-file attribute tables: one float matrix per store, the named tables side by side
         self.table_names, self.table_dropout, self.table_mode = tuple(table_names), table_dropout, table_mode
         self.tables, self.tab_slices, self.tab_width, self.note_tables = None, {}, 0, ()
+        self.named_from_caption = False
         if tables:
             assert self.table_names and not self.csv_paths, 'tables: table_names and store sources only'
-            assert not (self.pack_short or splice_frac), 'tables: one file per window (no pack_short, no splices)'
+            assert not splice_frac, 'tables: one file per window (no splices)'
             assert table_mode in ('true', 'none', 'shuffled'), table_mode
             assert not (aug_tempo and 'tempo' in self.table_names), 'the tempo table does not follow aug_tempo'
             self.note_tables = tuple(n for n in self.table_names if n in NOTE_TABLES)
             rest = self.table_names[:len(self.table_names) - len(self.note_tables)]
             assert rest + self.note_tables == self.table_names, f'{", ".join(self.note_tables)}: after the other tables'
-            named = 'named' in rest
-            assert not named or (rest[-1] == 'named' and captions), "'named': last of the file tables, with captions"
+            # 'named' comes from the caption when there are captions (table_head.named_table, last of the file tables), else
+            # it is an array of the .tables.npz like the others (build_tables.py --named: the file's own instruments)
+            named = 'named' in rest and bool(captions)
+            assert not named or rest[-1] == 'named', "'named' from the caption: last of the file tables"
+            assert not (named and self.pack_short), "'named' from the caption: one file per window (no pack_short)"
             file_tables = rest[:-1] if named else rest
             assert file_tables, "the tables without a file need one from a file next to them (e.g. key)"
             self.tables = []
@@ -472,6 +480,10 @@ class NoteWindowDataset(Dataset):
                 assert not self.tab_width or sum(widths) == self.tab_width, 'tables: widths differ between stores'
                 self.tables.append(np.concatenate(parts, axis=1))
                 self.tab_width = sum(widths)
+                if 'named' in file_tables:
+                    from musicar.text.table_head import NAMED
+                    assert widths[file_tables.index('named')] == NAMED, f"{store.name}: 'named' table is not {NAMED} wide"
+            self.named_from_caption = named
             if named:
                 from musicar.text.table_head import NAMED
                 widths, self.tab_width = widths + [NAMED], self.tab_width + NAMED
@@ -850,6 +862,7 @@ class NoteWindowDataset(Dataset):
                     v = int(self.lengths[file_idx]) - end - 1               # EOS at window row `end`
 
         splice = change if not self.eval_stride and change is not None and len(change) == 5 else None
+        pieces = None  # packed windows: (file index, rows) of each piece
         tail = 0.0  # seconds of the (last) piece after the window, for remain
         head = 0.0  # onset of the window's first row in its piece, for elapsed
         if splice is not None:
@@ -861,7 +874,11 @@ class NoteWindowDataset(Dataset):
             tail = self._tail_seconds(splice[3], splice[4] + self.block_size) if self.remain else 0.0
             head = self._head_seconds(file_idx, v) if self.elapsed else 0.0
         elif self.pack_short and self.short[file_idx]:
-            rows, program, tail = self._read_packed(file_idx)  # starts at the file's BOS: head 0
+            pieces = None
+            if self.tables is not None:  # each piece carries its own file's tables
+                rows, program, tail, pieces = self._read_packed(file_idx, with_pieces=True)
+            else:
+                rows, program, tail = self._read_packed(file_idx)  # starts at the file's BOS: head 0
         else:
             rows, program = self._read(file_idx, v)
             tail = self._tail_seconds(file_idx, v + self.block_size) if self.remain else 0.0
@@ -919,7 +936,11 @@ class NoteWindowDataset(Dataset):
                 style = 0
             x = x + (torch.tensor(style),)
         if self.tables is not None:
-            x = x + (self._table_vector(file_idx, shift, caption, (pitch, velocity, delta_time, program)),)
+            notes = (pitch, velocity, delta_time, program)
+            if self.pack_short:  # training with packed windows: one vector per row, (block_size, tab_width)
+                x = x + (self._table_rows(file_idx, pieces, n_rows, shift, caption, notes),)
+            else:
+                x = x + (self._table_vector(file_idx, shift, caption, notes),)
         if self.with_captions:
             x = x + (caption,)
         if self.section_len:
@@ -990,12 +1011,12 @@ class NoteWindowDataset(Dataset):
                 return torch.zeros(self.tab_width)
             if self.table_mode == 'shuffled':  # a fixed other file: half the file list away
                 file_idx = (file_idx + self.n_files // 2) % self.n_files
-                caption = self._caption(file_idx)[0] if 'named' in self.tab_slices else caption
+                caption = self._caption(file_idx)[0] if self.named_from_caption else caption
                 if self.note_tables:  # that file's first window
                     rows, program = self._read(file_idx, 0)
                     notes = (rows[:, 0], rows[:, 1], rows[:, 3], program)
         v = self.tables[int(self.store_ids[file_idx])][int(self.file_ids[file_idx])].copy()
-        if 'named' in self.tab_slices:
+        if self.named_from_caption:
             from musicar.text.table_head import named_table
             v = np.concatenate([v, named_table([caption], typos=False)[0]])
         if self.note_tables:
@@ -1008,6 +1029,21 @@ class NoteWindowDataset(Dataset):
                 if name not in self.note_tables and random.random() < self.table_dropout:
                     v[s] = 0.0
         return torch.from_numpy(v)
+
+    def _table_rows(self, file_idx, pieces, n_rows, shift, caption, notes):
+        """(block_size, tab_width) float32 of a pack_short training window: the rows of each piece get the tables of that
+        piece's file (dropout drawn per piece, note tables measured on the piece's own notes); rows after the last
+        piece (padding) get zeros. A window of one file repeats its vector."""
+        T = self.block_size
+        if pieces is None:
+            return self._table_vector(file_idx, shift, caption, notes).expand(T, -1).clone()
+        out = torch.zeros(T + 1, self.tab_width)
+        a = 0
+        for f, n in pieces:
+            part = tuple(None if t is None else t[a:a + n] for t in notes)
+            out[a:a + n] = self._table_vector(f, shift, '', part)
+            a += n
+        return out[:-1]
 
     def _note_blocks(self, notes):
         """The note tables' blocks side by side (musicar.text.note_tables), measured on a window's notes without its BOS / EOS
@@ -1109,14 +1145,16 @@ class NoteWindowDataset(Dataset):
             np.zeros(hi - lo, np.int64)
         return tok, prog
 
-    def _read_packed(self, file_idx):
+    def _read_packed(self, file_idx, with_pieces=False):
         """A short file followed by random short files of the same store (drawn per note), whole, cut at
-        block_size + 1 rows; (rows, programs, seconds of the cut file after the cut)."""
+        block_size + 1 rows; (rows, programs, seconds of the cut file after the cut[, pieces: (file index, rows in the
+        window) of each file in order])."""
         idx, cum = self.short_files[int(self.store_ids[file_idx])]
-        parts = [self._read(file_idx, 0)]
+        parts, picked = [self._read(file_idx, 0)], []
         n_rows = len(parts[0][0])
         while n_rows < self.block_size + 1:
             j = int(idx[np.searchsorted(cum, random.randrange(int(cum[-1])), side="right")])
+            picked.append(j)
             parts.append(self._read(j, 0))
             n_rows += len(parts[-1][0])
         rows = torch.cat([r for r, _ in parts])[:self.block_size + 1]
@@ -1125,6 +1163,14 @@ class NoteWindowDataset(Dataset):
         if self.remain:  # the last file's last row in the window: virtual row len(last) - 1 - (rows cut off)
             last = j if len(parts) > 1 else file_idx
             tail = self._tail_seconds(last, len(parts[-1][0]) - 1 - (n_rows - self.block_size - 1))
+        if with_pieces:  # (file index, rows of the window) per piece, for the per-file tables
+            files = [file_idx] + picked
+            left, pieces = self.block_size + 1, []
+            for f, (r, _) in zip(files, parts):
+                if left > 0:
+                    pieces.append((f, min(len(r), left)))
+                    left -= len(r)
+            return rows, program, tail, pieces
         return rows, program, tail
 
     @staticmethod

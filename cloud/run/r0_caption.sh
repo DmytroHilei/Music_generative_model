@@ -44,6 +44,9 @@
 #   pfin  the final recipe at ITERS_XL: ptf + FIN_TABLES (default genre,key), FIN_LAYERS (2), FIN_EXTRA (the instrument weights
 #         --caption_rare=True --rare_files=2);  pfins2  another seed
 #   pfinh the finishing pass (config/f1/f1_heal.py) on pfin's weights at block 8192;  pfinh2k  at 2048 (FIN_* as for pfin)
+#   pfinl the longer ending of pfin (two endings, cloud/campaigns/v3_nohaiku): resumes pfin's copy at BRANCH_IT (5,040, where pfin's
+#         7,200-it schedule starts its cooldown; pfin keeps it when BRANCH_IT is set) with LONG_ITERS (11,600): constant LR to 8,120,
+#         then its own cooldown; the LR at every step is the one an unbroken 11,600-it run has.  pfinhl  the finishing pass on it
 #   pn    pfin + the note tables (loudness, pace, register, texture, expression: read from each window's own notes, at generation from
 #         the caption's words; musicar/text/note_tables.py), FIN_TABLES default genre,key,tempo,named;  pnh  the finishing pass on pn at 8192
 #   ph    the finishing pass (config/f1/f1_heal.py: 300 it at block 2048, low LR) from the weights of arm HEAL_FROM (default pc,
@@ -53,6 +56,7 @@
 #   mb    from the state before the cooldown (pre_cooldown.pt), 3,600 it: one cooldown
 #   mc    as mb with ma's total notes: 12,500 it (0.58B of the base's cooldown + 0.24B)
 #   mt    ma with V3's four tables and the instrument weights;  mn  mt + the note tables: the small, cheap pair of pfin against pn
+# LONG_CONTEXT=1: the pfinh* arms also get eval/probes/long_context.py (loss by position to 8,192 notes).
 # p0l also keeps its weights at SNAP_ITS (2400,4800; constant LR) and scores them on the first 200 MidiCaps captions
 # ($OUT/scores_snaps.md): is the key still rising? The other p* arms keep no snapshots.
 # env: ARMS, ITERS (1200), H2H_PROMPTS (200), MICRO, OUT (results/r0), RUN (r0), AUTO_STOP=1, LORA_RANK (16),
@@ -223,7 +227,7 @@ free_captions() {  # the free-text captions are there (flat or under captions/tr
 }
 spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), WIN (windows per step), MB (micro-batch), EVW (eval windows)
     LAYERS=2; EXTRA="--aug_transpose=-5,5"; EVAL_EXTRA=""; AI=$ITERS  # AI: this arm's iterations
-    TAB_DIR=data/labels; TAB_NAMES=genre,key; BASE=$INIT; CFG=""; WIN=128; MB=${MICRO:-32}; EVW=400
+    TAB_DIR=data/labels; TAB_NAMES=genre,key; BASE=$INIT; CFG=""; WIN=128; MB=${MICRO:-32}; EVW=400; RESUME=""
     [[ $1 == p* ]] && { BASE=$PLAIN; AI=${ITERS_LONG:-3600}; EXTRA+=" --end_row_min=64 --save_every=0"; }
     [[ $1 == m[abc] ]] && { AI=3600; BASE=checkpoints/m108/pre_cooldown.pt; EVAL_EXTRA="$TAB_EVAL"
         EXTRA+=" --end_row_min=64 --save_every=0 --caption_window=True --caption_free=${FREE_SHARE:-0.75} $TABLES"; }
@@ -261,9 +265,12 @@ spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), 
              [[ $TAB_NAMES == *tempo* ]] && TAB_DIR=data/tables_tempo
              EXTRA+=" --tables=$TAB_DIR --table_names=$TAB_NAMES ${FIN_EXTRA---caption_rare=True --rare_files=2}"
              EVAL_EXTRA="--tables=$TAB_DIR --table_names=$TAB_NAMES --section_splice_frac=0"
-             [ $1 = pfins2 ] && EXTRA+=" --seed=1338" ;;
+             [ $1 = pfins2 ] && EXTRA+=" --seed=1338"
+             [ $1 = pfin ] && [ -n "${BRANCH_IT:-}" ] && [ -z "${NO_BRANCH:-}" ] && EXTRA+=" --save_state_iters=$BRANCH_IT" ;;
+        pfinl) NO_BRANCH=1 spec pfin || return 1; AI=${LONG_ITERS:-11600}
+             RESUME=checkpoints/r0_pfin/state_it${BRANCH_IT:-5040}.pt; BASE=$RESUME ;;
         pn)  FIN_TABLES=${FIN_TABLES:-genre,key,tempo,named},$NOTE_TABLES spec pfin || return 1 ;;
-        pfinh|pfinh2k|pnh) local from=pfin; [ $1 = pnh ] && from=pn
+        pfinh|pfinh2k|pnh|pfinhl) local from=pfin; [ $1 = pnh ] && from=pn; [ $1 = pfinhl ] && from=pfinl
              spec $from || return 1  # the same notes per step at either length
              BASE=checkpoints/r0_$from/model_bf16.pt; CFG=config/f1/f1_heal.py; AI=300
              local block=8192; [ $1 = pfinh2k ] && block=2048
@@ -342,7 +349,7 @@ if [[ " $ARMS " == *" px"* || " $ARMS " == *" pn"* || " $ARMS " == *" m"[tn]" "*
 fi
 
 # 1. the micro-batch: the largest that runs 10 steps of the heaviest arm (all arms use it: same batches)
-HEAVY=$(for a in pe6 pfin pfins2 piw pi px pxl ma mb mc c3a c3b c1b c4 c0 ptf ptw pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
+HEAVY=$(for a in pe6 pfin pfins2 pfinl piw pi px pxl ma mb mc c3a c3b c1b c4 c0 ptf ptw pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
 [ -n "$HEAVY" ] || HEAVY=$([ $need_f1 = 1 ] && echo c0 || echo p0)
 spec ${HEAVY:-c0} || { step "${HEAVY:-c0}: can't start"; exit 1; }
 MICRO=${MICRO:-}
@@ -374,8 +381,12 @@ for a in $ARMS; do
         rm -rf $D
         mark $a training
         step "$a: encoder top $LAYERS, $AI it from $BASE, $EXTRA"
+        START=(--init_ckpt=$BASE)
+        if [ -n "$RESUME" ]; then  # a branch: the copied state goes on with this arm's schedule (train.py save_state_iters)
+            mkdir -p $D && cp $RESUME $D/ckpt.pt && START=(--init_from=resume)
+        fi
         # shellcheck disable=SC2086
-        $PY train.py config/f1/f1.py config/f1/f1_cap.py config/f1/f1_enc.py $CFG --init_ckpt=$BASE --text_encoder=clamp3 \
+        $PY train.py config/f1/f1.py config/f1/f1_cap.py config/f1/f1_enc.py $CFG "${START[@]}" --text_encoder=clamp3 \
             --text_train_layers=$LAYERS --out_dir=$D --wandb_run_name=r0-$a --max_iters=$AI --lr_decay_iters=$AI \
             --batch_size=$MB --gradient_accumulation_steps=$((WIN / MB)) --act_ckpt=0 \
             --eval_iters=$(( (EVW + MB - 1) / MB )) $EXTRA > $OUT/$a/train.log 2>&1
@@ -407,6 +418,15 @@ for a in $ARMS; do
         --out_dir=checkpoints/r0_eval2048 $EVAL_EXTRA > $OUT/$a/eval2048.log 2>&1
     ended $?
     tr '\r' '\n' < $OUT/$a/eval2048.log | grep -E "^step 0:" | cut -c1-300 | sed 's/^/    /' | tee -a $OUT/steps.log
+
+    if [ "${LONG_CONTEXT:-0}" = 1 ] && [[ $a == pfinh* ]]; then  # the two endings' long pieces: loss by position to 8,192 notes
+        mark $a long_context
+        step "$a: held-out loss by position, contexts 2,048 / 4,096 / 8,192 (32 files)"
+        $PY eval/probes/long_context.py --checkpoints $D --blocks 2048,4096,8192 --files 32 --batch 2 \
+            --out $OUT/$a/long_context > $OUT/$a/long_context.log 2>&1
+        ended $?
+        grep -E "^\| " $OUT/$a/long_context/summary.md 2>/dev/null | head -12 | sed 's/^/    /' | tee -a $OUT/steps.log
+    fi
 
     mark $a length
     step "$a: length control (30 / 60 / 120 s and none, 128 pieces each)"

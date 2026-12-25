@@ -74,6 +74,9 @@ profile_wait = 3           # profile_steps steps timed as they run, profile_step
 profile_trace = False      # forward, data + captions, backward, clip, optimizer), then one step under torch.profiler
                            # inside an nsys capture range (nsys profile --capture-range=cudaProfilerApi, NVTX ranges
                            # per phase); report in out_dir/profile.txt; profile_trace: + out_dir/profile_trace.json
+save_state_iters = ''      # e.g. '5040': full resumable state (weights + optimizer) to out_dir/state_it<N>.pt before step N,
+                           # a branch point: copy it to <new out_dir>/ckpt.pt and resume with another lr_decay_iters
+                           # (two endings of one constant-LR run, cloud/campaigns/table_sweep)
 save_pre_cooldown = True   # wsd: full resumable state to out_dir/pre_cooldown.pt just before the cooldown starts, so a
                            # later stage can continue the constant-LR phase on more data and do its own cooldown
 init_ckpt = 'checkpoints/ckpt.pt'  # used by 'finetune'
@@ -651,6 +654,7 @@ else:
     wandb_run_id = None
 
 save_iter_set = set(as_list(save_iters, int) or ())
+state_iter_set = set(as_list(save_state_iters, int) or ())
 cooldown_iter = cooldown_start(lr_decay_iters, cooldown_frac)  # wsd only
 
 
@@ -950,6 +954,8 @@ for iter_num in pbar:
         # the weights + optimizer after the last constant-LR step; continue from it with init_from='resume' after
         # copying it to <new out_dir>/ckpt.pt (data, max_iters and lr_decay_iters come from the new config)
         save_resumable(iter_num, 'pre_cooldown.pt')
+    if iter_num in state_iter_set and iter_num > 0:  # branch point: the same state as a resume would read
+        save_resumable(iter_num, f'state_it{iter_num}.pt')
 
     # forward backward update, with gradient accumulation; a CUDA OOM retries the step (see oom_retries)
     for attempt in range(oom_retries + 1):
