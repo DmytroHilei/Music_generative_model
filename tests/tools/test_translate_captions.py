@@ -53,6 +53,22 @@ def test_busy_is_not_tense():
     assert T.polish('A busy, tense piece', 'Напружений твір') == 'Напружений твір'
 
 
+def test_retemplate(tmp_path):
+    import json
+    import random
+    import fact_templates
+    f = dict(FACTS, composer_or_artist='Bach', composer_or_artist_uk='Бах')
+    (tmp_path / 'facts.jsonl').write_text(''.join(json.dumps(dict(id=i, facts=f)) + '\n' for i in ('1', '2')))
+    rows = [dict(id='1', en=dict(short='a', medium='b', long='c'), uk=dict(short='old', medium='x', long='y'), captioner='gemma',
+                 clean={'uk.short': 'template: lost key'}),
+            dict(id='2', en=dict(short='a', medium='b', long='c'), uk=dict(short='z', medium='x', long='y'), captioner='gemma', clean={})]
+    (tmp_path / 'gemma_uk.jsonl').write_text(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows))
+    assert T.retemplate(tmp_path, 'gemma') == (2, 1)
+    got = [json.loads(line) for line in (tmp_path / 'gemma_uk.jsonl').open()]
+    assert got[0]['uk']['short'] == fact_templates.captions(f, random.Random('1uk'), 'uk')['short'] and 'Бах' in got[0]['uk']['short']
+    assert got[0]['uk']['medium'] == 'x' and got[1] == rows[1] and got[0]['clean'] == rows[0]['clean']
+
+
 def test_retry_and_template():
     en = dict(short='Soft pop piece in D minor', medium='A soft pop piece in D minor for piano.', long='A soft piece in D major. ' + 'It is calm. ' * 12)
     good = {en['short']: 'Тихий поп-твір у ре мінорі'}

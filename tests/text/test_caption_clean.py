@@ -91,6 +91,29 @@ def test_filler_becomes_a_template():
     assert R.problems('Тихий твір', 'en', R.Facts(FACTS)) == ['foreign script']
 
 
+def test_a_repeated_word_becomes_a_template():
+    good = dict(short='Quiet pop piece in D minor', medium='A quiet pop piece in D minor for piano, strings and drums.',
+                long='A quiet pop piece in D minor. ' + 'Piano, strings and drums play softly in the middle register. ' * 2 + 'It stays quiet to the very end.')
+    got = K.repair(dict(good, medium='A quiet pop piece with a light, light, light feel for piano.'), 'en', R.Facts(FACTS), {}, None)
+    assert got['medium'] == (None, 'template', ['repeated word']) and got['short'][1] is None and got['long'][1] is None
+    assert K.REPEAT.search('завершується ударними ударними ударними') and K.REPEAT.search('рухливим, рухливим рухливим')
+    assert not K.REPEAT.search('дуже, дуже тихо') and not K.REPEAT.search('ча-ча-ча, ля ля ля')
+
+
+def test_templates_name_the_composer():
+    for who, who_uk, want_uk in (('Bach', 'Бах', 'Бах'), ('Nirvana', 'Nirvana', 'Nirvana'), ('Guillaume Lasceux', None, 'Guillaume Lasceux')):
+        f = dict(FACTS, composer_or_artist=who, composer_or_artist_uk=who_uk)
+        en, uk = F.captions(f, random.Random(1), 'en'), F.captions(f, random.Random(1), 'uk')
+        assert all(f'by {who}' in t for t in en.values()), en
+        assert all(want_uk in t for t in uk.values()) and uk['short'].endswith(f'автор — {want_uk}'), uk
+        for lang, c in (('en', en), ('uk', uk)):
+            assert all(R.problems(t, lang, R.Facts(f)) == [] for t in c.values()), c
+    plain = F.captions(FACTS, random.Random(1), 'uk')
+    assert not any('автор' in t.lower() for t in plain.values())
+    assert F.captions(dict(FACTS, instruments=[], sections=[], ensemble='0 pitched instruments, no drums'), random.Random(1), 'uk') == \
+        dict(short='', medium='', long='')                              # a file without notes: nothing to describe
+
+
 def test_templates_follow_the_facts():
     rng = random.Random(0)
     names = list(V.INSTRUMENT)

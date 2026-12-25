@@ -13,7 +13,7 @@ Per caption:
      case rules reject (minus their known false alarms), the style rules are off.
   3. facts (both languages): instruments, key, BPM, time signature, length, invented genre, foreign words
   A rejected sentence is dropped from a long caption when the first sentence and >= 30 words remain, else the caption is
-  replaced by the template.
+  replaced by the template. A caption with a word three times in a row is replaced by the template too.
 The Ukrainian of --template-uk captioners (default qwen: 28% of its files have clean Ukrainian, and wrong word senses pass
 any rule) is written from the facts for every file.
 
@@ -45,6 +45,7 @@ LEVELS = ('short', 'medium', 'long')
 MIN_WORDS = dict(short=2, medium=6, long=25)     # below: filler ("placeholder", "x", "Tiny") or a cut-off caption
 MIN_WORDS_UK = dict(MIN_WORDS, long=17)         # the same text takes fewer words
 SPLIT = re.compile(r'(?<=[.!?])\s+(?=[A-ZА-ЯІЇЄҐ0-9])')
+REPEAT = re.compile(r'(?<!\w)(\w{3,})(?:[ ,]+\1(?!\w)){2,}', re.I)     # a word three times in a row ('легкої, легкої, легкої')
 GRAMMAR = ','.join(sorted(R.LT_FIX | R.LT_REJECT))
 
 
@@ -135,6 +136,9 @@ def repair(caps, lang, facts, fixes, rejects_of):
             return why
         if lv in filler or len(filler) > 1:             # two of three are filler: the third is a false start too
             out[lv] = None, 'template', ['filler']
+            continue
+        if REPEAT.search(t):                            # the translator's or captioner's loop
+            out[lv] = None, 'template', ['repeated word']
             continue
         why = reasons(t, 0)
         if not why:

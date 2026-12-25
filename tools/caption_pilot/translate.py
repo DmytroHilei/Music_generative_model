@@ -2,6 +2,7 @@
 compared with it, clean.py then checks the Ukrainian.
 
     tools/caption_pilot/run_ukrainian.sh 8 9 1 2 3 5 4 6 7                       # this and clean.py for every set
+    .venv/bin/python tools/caption_pilot/translate.py --retemplate --sets <set> ...    # templates again from fact_templates.py, no model
 
 Per caption:
   1. English: round_times and the checks of clean.py; what fails is the template of both languages
@@ -153,9 +154,34 @@ def translate(rows, facts_of, translator, retry, count):
     return out
 
 
+def retemplate(folder, name, tag=''):
+    """The templates of <folder>/<name>_uk<tag>.jsonl written again by the current fact_templates.py, with the seeds translate() used;
+    every other caption and field stays. (files, captions changed)."""
+    path = folder / f'{name}_uk{tag}.jsonl'
+    with (folder / 'facts.jsonl').open() as fh:
+        facts = {line[8:line.index('"', 8)]: line for line in fh}
+    tmp, files, changed = path.with_name(path.name + '.part'), 0, 0
+    with path.open() as src, tmp.open('w') as dst:
+        for line in src:
+            r, tpl = json.loads(line), {}
+            for key, why in (r.get('clean') or {}).items():
+                if not why.startswith('template'):
+                    continue
+                lang, lv = key.split('.')
+                if lang not in tpl:
+                    tpl[lang] = fact_templates.captions(json.loads(facts[r['id']])['facts'], random.Random(f"{r['id']}{lang}"), lang)
+                if r[lang][lv] != tpl[lang][lv]:
+                    r[lang][lv], changed = tpl[lang][lv], changed + 1
+            files += 1
+            dst.write(json.dumps(r, ensure_ascii=False) + '\n')
+    tmp.replace(path)
+    return files, changed
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--sets', nargs='+', type=Path, required=True, help='folders with <name>.jsonl and facts.jsonl')
+    p.add_argument('--retemplate', action='store_true', help='only write the templates of <name>_uk.jsonl again (no model)')
     p.add_argument('--name', default='gemma')
     p.add_argument('--model', default='/data/small_captioners/tune/opus_music2')
     p.add_argument('--batch', type=int, default=64)
@@ -166,6 +192,11 @@ def main():
     p.add_argument('--tag', default='', help='suffix of the output name (tests)')
     p.add_argument('--device', default='cuda')
     a = p.parse_args()
+    if a.retemplate:
+        for folder in a.sets:
+            files, changed = retemplate(folder, a.name, a.tag)
+            print(f'{folder.name}: {files:,} files, {changed:,} template captions changed', flush=True)
+        return
     translator = Translator(a.model, a.batch, a.device)
     for folder in a.sets:
         src, dst = folder / f'{a.name}.jsonl', folder / f'{a.name}_uk{a.tag}.jsonl'

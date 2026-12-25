@@ -88,6 +88,16 @@ def names(facts, k):
     return [n for n in big if n in V.INSTRUMENT][:k]
 
 
+def who_en(facts):
+    """The composer or artist of the file, '' if unknown."""
+    return (facts.get('composer_or_artist') or '').strip()
+
+
+def who_uk(facts):
+    """The same in Ukrainian; bands and names without a Ukrainian spelling stay as in English (Nirvana, Queen)."""
+    return (facts.get('composer_or_artist_uk') or facts.get('composer_or_artist') or '').strip()
+
+
 def uk_form(name, case):
     """0 nominative, 1 genitive, 2 instrumental."""
     return V.INSTRUMENT[name][1][0][case]
@@ -183,6 +193,7 @@ def list_uk(items, case, k=3):
 
 def uk(f, rng, limit=3):
     drums_only = f['ensemble'] == 'drums only'
+    who = who_uk(f)
     out = {}
     # short
     ns = names(f, 3)
@@ -192,7 +203,7 @@ def uk(f, rng, limit=3):
         s = f'{np}{post} для {list_uk(ns, 1)}' + (f' {key}' if key else '')
     else:
         s = f'{np}{post}: {list_uk(ns, 0)}' + (f', {key_uk(f, False)}' if key else '')
-    out['short'] = cap(s)
+    out['short'] = cap(s) + (f', автор — {who}' if who else '')
     # medium
     ns = names(f, 4)
     np, post = np_uk(f, rng)
@@ -200,10 +211,13 @@ def uk(f, rng, limit=3):
         f', тривалість — близько {span_uk(f["seconds"], 1)}.'
     tail = '' if drums_only else sound_uk(f, rng)
     tempo = tempo_uk(f, rng)
-    out['medium'] = cap(s) + (f' {cap(tail)}.' if tail else '') + (f' {cap(tempo)}.' if tempo else '')
+    out['medium'] = cap(s) + (f' Автор — {who}.' if who else '') + (f' {cap(tail)}.' if tail else '') + \
+        (f' {cap(tempo)}.' if tempo else '')
     # long
     np, post = np_uk(f, rng)
     s = [cap(f'{np}{post}' + (f' {key}' if key else '') + f' тривалістю близько {span_uk(f["seconds"], 1)}.')]
+    if who:
+        s.append(f'Автор — {who}.')
     if tempo:
         s.append(cap(tempo) + '.')
     secs = f.get('sections') or []
@@ -256,12 +270,13 @@ def article(s):
 def en(f, rng, limit=3):
     drums_only = f['ensemble'] == 'drums only'
     key = f' in {f["key"]}' if f.get('key') else ''
+    by = f' by {who_en(f)}' if who_en(f) else ''
     out = {}
     ns = names(f, 4)
 
     def head(adjectives, k):
         adj, noun, solo = np_en(f, rng, adjectives)
-        s = f'{adj} {noun}'.strip()
+        s = f'{adj} {noun}'.strip() + by
         return s if solo else f'{s} for {join(ns[:k], "and")}'
     out['short'] = cap(head(1, 3) + key)
     reg = {'low': 'a low register', 'middle': 'a middle register', 'high': 'a high register'}.get(word(f.get('register')))
@@ -273,7 +288,7 @@ def en(f, rng, limit=3):
     out['medium'] = cap(article(head(2, 4) + key)) + f', about {span_en(f["seconds"])} long' + \
         (f', with {tail}.' if tail else '.') + (f' It runs at {tempo}.' if f.get('tempo_bpm') else '')
     adj, noun, _ = np_en(f, rng)
-    s = [cap(article(f'{adj} {noun}'.strip() + key)) + f', about {span_en(f["seconds"])} long.']
+    s = [cap(article(f'{adj} {noun}'.strip() + by + key)) + f', about {span_en(f["seconds"])} long.']
     if f.get('tempo_bpm'):
         s.append(f'It runs at {tempo}.')
     secs = f.get('sections') or []
@@ -299,6 +314,8 @@ def en(f, rng, limit=3):
 
 
 def captions(facts, rng, lang):
+    if not names(facts, 4):                      # no instrument at all (a file without notes): nothing to describe, clean.py drops the file
+        return dict.fromkeys(('short', 'medium', 'long'), '')
     out = (uk if lang == 'uk' else en)(facts, rng, 3)
     if len(out['long'].split()) > 90:            # the prompt's upper bound for a long caption
         out = (uk if lang == 'uk' else en)(facts, rng, 1)
