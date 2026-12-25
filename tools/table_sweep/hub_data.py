@@ -2,23 +2,25 @@
 through a private Hugging Face dataset repo, with a size + sha256 manifest. cloud/sync/data.py moves only the v0 store files
 and the long run's label tables, so the sweep has its own repo.
 
-    laptop:   python tools/table_sweep/hub_data.py upload --dir data/sweep      # resumable (upload_large_folder)
+    laptop:   python tools/table_sweep/hub_data.py upload --dir data/sweep      # one commit per store / folder; a re-run skips those there
     instance: python tools/table_sweep/hub_data.py download --dir data/sweep    # then verify (sha256 of every file)
               python tools/table_sweep/hub_data.py verify --dir data/sweep [--quick]
 
 Repo: <hf user>/music-sweep (or --repo / $SWEEP_DATA_REPO), private. Left out: the MIDI copies (sources.zlib), the builders'
-progress files (done.txt, manifest.csv) and any _scratch folder.
+progress files (done.txt, manifest.csv), duration_pedal.u16 (not read here) and any _scratch folder.
 """
 import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'cloud' / 'sync'))
 import hub  # noqa: E402
 
-SKIP_NAMES = {'sources.zlib', 'done.txt', 'manifest.csv', 'missing.txt', 'MANIFEST_TMP'}
+# duration_pedal.u16: read only with --v1_duration=pedal, which the sweep doesn't use
+SKIP_NAMES = {'sources.zlib', 'done.txt', 'manifest.csv', 'missing.txt', 'MANIFEST_TMP', 'duration_pedal.u16'}
 MANIFEST = 'manifest.json'
 
 
@@ -58,9 +60,33 @@ def main(argv=None):
         repo = repo_name(hf, a.repo)
         hf.create_repo(repo, repo_type='dataset', private=True, exist_ok=True)
         assert hf.repo_info(repo, repo_type='dataset').private, f'{repo} is not private'
-        ignore = [f'**/{n}' for n in SKIP_NAMES] + [n for n in SKIP_NAMES] + ['**/_scratch/**', '**/.*', MANIFEST]
-        hf.upload_large_folder(repo_id=repo, folder_path=str(root), repo_type='dataset', ignore_patterns=ignore,
-                               num_workers=a.workers)
+        import tempfile
+        staging = Path(tempfile.mkdtemp(prefix='sweep_upload_'))
+        for rel, f in files.items():  # links to the files that travel, nothing copied
+            (staging / rel).parent.mkdir(parents=True, exist_ok=True)
+            (staging / rel).symlink_to(f.resolve())
+        groups = {}  # one commit per store / top folder
+        for rel in manifest:
+            parts = rel.split('/')
+            groups.setdefault('/'.join(parts[:2]) if parts[0] == 'stores' and len(parts) > 2 else parts[0], []).append(rel)
+        for g, rels in sorted(groups.items()):
+            remote = {f.path: f.size for f in hf.list_repo_tree(repo, repo_type='dataset', recursive=True)
+                      if getattr(f, 'size', None) is not None}
+            if all(remote.get(r) == manifest[r]['size'] for r in rels):
+                print(f'{g}: already on the Hub', flush=True)
+                continue
+            size = sum(manifest[r]['size'] for r in rels) / 1e9
+            for attempt in range(1, 4):
+                print(f'{g}: uploading {size:.2f} GB (attempt {attempt})', flush=True)
+                try:
+                    hf.upload_folder(repo_id=repo, repo_type='dataset', folder_path=str(staging / g), path_in_repo=g,
+                                     commit_message=g)
+                    break
+                except Exception as e:  # network hiccup: retry; a re-run of the command skips what is there
+                    print(f'  failed: {type(e).__name__}: {getattr(e, "server_message", "")} {str(e)[:1500]}', flush=True)
+                    time.sleep(60 * attempt)
+                    if attempt == 3:
+                        raise SystemExit(f'{g}: upload failed 3 times; run the same command again to continue')
         hf.upload_file(path_or_fileobj=str(root / MANIFEST), path_in_repo=MANIFEST, repo_id=repo, repo_type='dataset',
                        commit_message='manifest')
         print(f'uploaded to {repo}', flush=True)

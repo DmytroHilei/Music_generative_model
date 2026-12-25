@@ -8,7 +8,7 @@
 # genre_table.npz), HELD (md5 lists / prompt files that must not be in any training store, space separated), CAPTIONS (the no-Haiku
 # captions: <store>.free.jsonl), SOURCE_LABELS (label rows with md5), SETS (caption sets' files.jsonl glob), HEAD_DATA (the caption
 # head's texts.jsonl + emb.npy, no Haiku), EVAL_PROMPTS (caption_eval prompt files), WORKERS, MIN_FREE_GB, DELETE_MIDI=1 (remove
-# GIGA_TRAIN once its store is complete: disk for the Galaxy store).
+# GIGA_TRAIN once its store is complete: disk for the Galaxy store), GENRE_PY (+ GENRE_PYTHONPATH): step 3b.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
@@ -67,6 +67,14 @@ for s in $NAMES; do
     [ -s $LAB/$s.tables.npz ] || { say "tables $s"; $PY tools/pilots/build_tables.py --store $ST/$s --labels $LAB \
         --genre-npz $FINAL/genre_table.npz --named --tempo; }
 done
+
+# 3b. held-out GigaMIDI files are "unknown" in genre_table.npz: their genre from the classifier itself (a CUDA python with musicar_tok:
+# GENRE_PY, GENRE_PYTHONPATH), on the MIDI in GIGA_VAL
+if [ -n "${GENRE_PY:-}" ] && grep -q '"genre_known": 0.0' $LAB/sweepgiga_validation.tables.json; then
+    say "genre of sweepgiga_validation from the classifier"
+    PYTHONPATH=$PWD:${GENRE_PYTHONPATH:-} $GENRE_PY tools/table_sweep/genre_heldout.py --store $ST/sweepgiga_validation --labels $LAB --midi $GIGA_VAL
+fi
+grep -q '"genre_known": 0.0' $LAB/sweepgiga_validation.tables.json && echo "WARNING: sweepgiga_validation has no genre (set GENRE_PY)"
 
 # 4. source labels and the no-Haiku free captions, moved to the stores' file indices by md5
 EXC=(); for h in $HELD; do EXC+=(--exclude $h); done

@@ -35,17 +35,17 @@ grows into the caption phase's layout: the old table columns stay, the new ones 
 - The note tables follow the note-tables rule (order +0.05 in EN or UK, no fall in either).
 - One seed per arm (no seed-2 arm, for the budget): the noise floor is the known seed gap.
 
-## Data (`data/sweep`, private Hub repo `<user>/music-sweep`, `tools/table_sweep/build.sh`)
+## Data (`data/sweep`, 19.3 GB, private Hub repo `<user>/music-sweep`, `tools/table_sweep/build.sh`)
 
 | Store | Files | Notes | From |
 |---|---|---|---|
-| sweepgiga_train | GIGA_TRAIN_FILES | GIGA_TRAIN_NOTES | the final list's `keep_gigamidi` (GigaMIDI v2 parquets on the Hub, by md5): every captioned file that is there + others |
-| sweepgalaxy_train | GALAXY_TRAIN_FILES | GALAXY_TRAIN_NOTES | `keep_galaxy` from the local `galaxy_new` sources.zlib: the 8,000 captioned files + a random sample |
-| sweepgiga_validation | GIGA_VAL_FILES | GIGA_VAL_NOTES | 4,000 random of `heldout_gigamidi_validation` |
+| sweepgiga_train | 192,816 | 568.4M | the final list's `keep_gigamidi` (GigaMIDI v2 parquets on the Hub, by md5): every captioned file (all 192,816 found), no uncaptioned ones |
+| sweepgalaxy_train | 323,000 | 382.8M | `keep_galaxy` from the local `galaxy_new` sources.zlib: the 8,000 captioned files + a random sample |
+| sweepgiga_validation | 2,286 | 5.1M | 4,000 random of `heldout_gigamidi_validation`, 2,286 kept (the rest under 64 notes or drums only); genre from the classifier itself (`tools/table_sweep/genre_heldout.py`: held-out files are unknown in `genre_table.npz`) |
 | sweepgalaxy_validation | 5,000 | 5.9M | `heldout_galaxy_validation` |
 
-Not as Polyhymnia: Discover (74% of Polyhymnia's list) is not on the laptop, so the multi-instrument part is GigaMIDI alone. Piano is
-about half of the notes, as in Polyhymnia. The 1.2B notes per arm read the UNIQUE_NOTES unique notes about PASSES times (Polyhymnia:
+Not as Polyhymnia: Discover (74% of Polyhymnia's list) is not on the laptop, so the multi-instrument part is GigaMIDI alone. Galaxy piano
+is 40% of the notes, plus GigaMIDI's own solo-piano files (Polyhymnia: 50%). The 1.2B notes per arm read the 0.95B unique notes about 1.26 times (Polyhymnia:
 ~2.0). The training stores hold none of the held-out songs (`heldout_*`, `pinned_heldout_twins`, `heldout_captioned`, `heldout_extra`,
 the MidiCaps test and rare prompts): `build.sh` refuses otherwise, and `tools/table_sweep/labels.py` refuses a Haiku caption row.
 Captions: the rows of `data/captions_nohaiku` (by store and file) moved to the sweep stores by the md5 that the caption sets state
