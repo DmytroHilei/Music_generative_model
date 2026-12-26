@@ -24,6 +24,9 @@ and data-center GPUs and the Raspberry Pi 5, one runner per machine class, one s
 | File | What |
 |---|---|
 | `key_card_evals.sh` | The model-card evals of musicar-L-caption v2 (2026-12-10): the text head-to-head (28 captions x 16 pieces) scored with every stored system, and length control at 30 / 60 / 120 s |
+- `models/v3_release_evals.sh`: release evals of musicar-L-caption version 3 on the laptop (the two fixed rules, then the card's
+  measurements with the shipped presets); `models/v3_pair.py` = the paired MidiCaps comparison, `models/pos_probe.py` = loss by
+  position to 8,192 notes.
 
 Planned: a MIDI-model benchmark suite in the manner of LLM benchmark suites: several tasks and metrics (continuation,
 text-to-MIDI, piano, structure, preference), every open model including ours on the same prompts, one table. The
