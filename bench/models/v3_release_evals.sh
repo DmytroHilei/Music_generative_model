@@ -90,6 +90,11 @@ fi
 
 if has pick; then
   if [ -z "${PICK:-}" ]; then
+    for e in pfinh pfinhl; do  # the rules need both endings in full: 495+ files each, the pair table and the position losses
+      n=$(ls $H/midicaps/nh_$e/*.mid 2>/dev/null | wc -l)
+      [ "$n" -ge 495 ] || { step "pick: nh_$e has $n files, stopping (rerun, or set PICK)"; exit 1; }
+    done
+    grep -q "^- ending rule" $O/pair.md 2>/dev/null && [ -s $O/pos.json ] || { step "pick: pair.md or pos.json missing, stopping"; exit 1; }
     PICK=pfinh
     long=$($PY - <<'PY' 2>/dev/null
 import json, numpy as np
@@ -97,6 +102,7 @@ r = json.load(open('results/v3_release/pos.json'))['res']
 print(f"{np.mean(r['nh_pfinhl']['long'][-1]) - np.mean(r['nh_pfinh']['long'][-1]):+.4f}")
 PY
 )
+    [ -n "$long" ] || { step "pick: no position loss for both endings, stopping"; exit 1; }
     if grep -q "nh_pfinhl REPLACES" $O/pair.md 2>/dev/null && [ -n "$long" ] && [[ "$long" != +* || "$long" == "+0.0000" ]]; then
       PICK=pfinhl
     fi
