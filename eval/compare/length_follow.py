@@ -135,9 +135,21 @@ def main():
         for length in runs:
             t0 = time.time()
             n_new = int(args.stop_at * (length or max(lengths)) * args.max_nps)
-            arrays, size = [], args.batch or args.rows
-            for first in range(0, args.rows, size):
-                arrays += generate_rows(model, args, length, n_new, min(size, args.rows - first), args.seed + first // size)
+            size = args.batch or args.rows
+            while True:  # out of GPU memory (an 8,192-note model's cache at batch 32: 15 GB): half the batch, this length again
+                try:
+                    arrays = []
+                    for first in range(0, args.rows, size):
+                        arrays += generate_rows(model, args, length, n_new, min(size, args.rows - first),
+                                                args.seed + first // size)
+                    break
+                except torch.OutOfMemoryError:
+                    if size == 1:
+                        raise
+                    arrays = []
+                    torch.cuda.empty_cache()
+                    size = max(1, size // 2)
+                    print(f'{name} length {length}: out of GPU memory, batch {size}', flush=True)
             label = 'none' if length is None else f'{length:g}'
             for r, row in enumerate(arrays):
                 notes, end_s = end_of(row[0][0], row[3][0])
