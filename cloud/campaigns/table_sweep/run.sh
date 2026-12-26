@@ -19,7 +19,9 @@ OUT=${OUT:-results/table_sweep}
 S=${SWEEP_DIR:-data/sweep}
 ARMS=${ARMS:-"t0 t1 t2 t3 t4"}
 NOTE=loudness,pace,register,texture,expression
-declare -A TAB=([t0]="" [t1]=genre [t2]=genre,key [t3]=genre,key,tempo,named [t4]=genre,key,tempo,named,$NOTE)
+declare -A TAB=([t0]="" [t1]=genre [t2]=genre,key [t3]=genre,key,tempo,named [t4]=genre,key,tempo,named,$NOTE [t2s2]=genre,key)
+declare -A SEED=([t2s2]=2)           # the other arms: the configs' 1337 (cloud/campaigns/table_sweep/seed2.sh runs t2s2)
+REPORT=${REPORT:-report.md}
 CAP_TABLES=genre,key,tempo,named     # every arm's caption phase: V3's four (T0 adds them all here, as musicar-L did)
 HEAD=$S/caption_head/head18.pt       # caption -> table head with the classifier's 18 genres (tools/caption_head/train.py --genres classifier)
 PROMPTS="$S/eval/midicaps_test.json $S/eval/rare_test.json"
@@ -85,7 +87,7 @@ pretrain() {  # arm -> checkpoints/ts_<arm>/pre_cooldown.pt
     step "$a: pretraining, tables '${TAB[$a]:-none}'${start:+ (resumed)}"
     # shellcheck disable=SC2046
     $PY train.py "${PRE[@]}" "${DATA[@]}" --out_dir=$D --wandb_run_name=ts-$a $(tabs "${TAB[$a]}") --batch_size=$MICRO \
-        --gradient_accumulation_steps=$((16 / MICRO)) "${start[@]}" "${SIZE[@]}" ${PRE_IT} >> $OUT/$a/pre.log 2>&1
+        --gradient_accumulation_steps=$((16 / MICRO)) "${start[@]}" "${SIZE[@]}" ${PRE_IT} ${SEED[$a]:+--seed=${SEED[$a]}} >> $OUT/$a/pre.log 2>&1
     code=$?; ended $code
     [ $code = 0 ] && [ -s $D/pre_cooldown.pt ] && rm -f $D/ckpt.pt
     [ -s $D/pre_cooldown.pt ]
@@ -126,7 +128,7 @@ caption_phase() {  # pre_cooldown.pt -> checkpoints/ts_<arm>_cap: the m-arms' 3,
         # shellcheck disable=SC2046
         $PY train.py "${CAP[@]}" $(cap_data) --init_ckpt=checkpoints/ts_$a/pre_cooldown.pt --text_encoder=clamp3 --text_train_layers=2 \
             --out_dir=$D --table_names=$names --batch_size=$MICRO_CAP \
-            --gradient_accumulation_steps=$((128 / MICRO_CAP)) --act_ckpt=0 --eval_iters=$EVAL_IT "${CAP_SIZE[@]}" ${CAP_IT} \
+            --gradient_accumulation_steps=$((128 / MICRO_CAP)) --act_ckpt=0 --eval_iters=$EVAL_IT "${CAP_SIZE[@]}" ${CAP_IT} ${SEED[$a]:+--seed=${SEED[$a]}} \
             > $OUT/$a/cap.log 2>&1
         code=$?; ended $code
         [ $code = 0 ] && rm -f $D/ckpt.pt
@@ -170,7 +172,7 @@ report() {  # every arm against T0 and against the arm before it, paired (captio
             prev=$a
         done
         [ -s $OUT/note_follow/ts_t4/summary.md ] && { echo; echo "## T4 note tables"; cat $OUT/note_follow/ts_t4/summary.md; }
-    } > $OUT/report.md
+    } > $OUT/$REPORT
 }
 
 run() {
