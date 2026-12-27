@@ -272,6 +272,7 @@ spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), 
         pn)  FIN_TABLES=${FIN_TABLES:-genre,key,tempo,named},$NOTE_TABLES spec pfin || return 1 ;;
         pfinh|pfinh2k|pnh|pfinhl) local from=pfin; [ $1 = pnh ] && from=pn; [ $1 = pfinhl ] && from=pfinl
              spec $from || return 1  # the same notes per step at either length
+             RESUME=""  # from pfinl: its branch state is not this pass's start (2026-12-26: pfinhl resumed at 5,040 of 300 it)
              BASE=checkpoints/r0_$from/model_bf16.pt; CFG=config/f1/f1_heal.py; AI=300
              local block=8192; [ $1 = pfinh2k ] && block=2048
              WIN=$((65536 / block)); MB=$((8192 / block)); EVW=$((204800 / block)); EXTRA+=" --block_size=$block" ;;
