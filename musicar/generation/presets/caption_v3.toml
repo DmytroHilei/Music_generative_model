@@ -1,15 +1,33 @@
-# musicar-L-caption version 3 (caption model with attribute tables): the changes the V3 decoding search's winner f1 makes to
-# caption_v2 (plan and rule: context/text/decoding_search_v3.md). Stack it on caption_v2, which keeps the gap caps
-# (first-gap 1, max-gap 4): generate.py --config caption_v2 --config caption_v3 --text "..." (later presets override earlier ones).
+# musicar-L-caption version 3 (caption model with attribute tables): generate.py --config caption_v3 --text "..." --length-seconds 60
+# Self-contained: caption_v2's options (guidance 4 on the first 32 notes, runaway guard, gap caps, no end before 85% of the length)
+# with the changes of the V3 decoding search's winner f1 (plan and rule: context/text/decoding_search_v3.md): top-p 0.9 -> 0.96, DRY
+# 3 -> 1 with 16 repeated chords allowed (8), tempo lock 10 -> 4, instrument push 10 -> 5, no style hold, eos-ramp 0.5 -> 1.
 # Searched on the first V3 build (2026-12-24), stage 3, 300 dev captions, 60 s, against caption_v2: R 0.309 -> 0.240
 # (-0.069, 95% -0.101 to -0.040), every gate passed (key -0.013, named -0.016, exact -0.003, match -0.011), ends within
 # 15% of the asked length 0.42 -> 0.83, copies 0.001 -> 0.025. Stage 4: 180-s pieces R 0.656 / 0.604 -> 0.439 / 0.432
 # (context 2,048 / 8,192); short captions loops 0.065, copies 0.104 (veto at 0.15 / 0.22).
 checkpoint = "checkpoints/v3"
+block-size = 2048
+keep-style = false
+lock-instruments = true
+sample-instruments = true
+cfg-scale = 4.0
+cfg-notes = 32
+cfg-end = 1.0
+temperature = 1.1
 top-p = 0.96
 dry-multiplier = 1
+dry-key = "pitch_class"
 dry-allowed = 16
-tempo-lock = 4
-program-push = 5
-keep-style = false
+dry-base = 1.15
 eos-ramp = 1.0
+length-stop = 1.2
+eos-floor = 0.85
+max-new-tokens = 2048
+runaway-nps = 40
+program-push = 5
+tempo-lock = 4
+tempo-notes = 64
+tempo-beat = 2
+first-gap = 1
+max-gap = 4
