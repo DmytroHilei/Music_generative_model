@@ -55,8 +55,10 @@
 #   ma    after the base's own cooldown (model_bf16.pt), 3,600 it: two cooldowns, as every arm above
 #   mb    from the state before the cooldown (pre_cooldown.pt), 3,600 it: one cooldown
 #   mc    as mb with ma's total notes: 12,500 it (0.58B of the base's cooldown + 0.24B)
+#   mv    mc with V3's four tables and the instrument weights: V3's recipe at 108M (cloud/campaigns/s_caption);  mvh  the finishing pass
+#         (config/f1/f1_heal.py) on it at block 8192
 #   mt    ma with V3's four tables and the instrument weights;  mn  mt + the note tables: the small, cheap pair of pfin against pn
-# LONG_CONTEXT=1: the pfinh* arms also get eval/probes/long_context.py (loss by position to 8,192 notes).
+# LONG_CONTEXT=1: the pfinh* arms and mvh also get eval/probes/long_context.py (loss by position to 8,192 notes).
 # p0l also keeps its weights at SNAP_ITS (2400,4800; constant LR) and scores them on the first 200 MidiCaps captions
 # ($OUT/scores_snaps.md): is the key still rising? The other p* arms keep no snapshots.
 # env: ARMS, ITERS (1200), H2H_PROMPTS (200), MICRO, OUT (results/r0), RUN (r0), AUTO_STOP=1, LORA_RANK (16),
@@ -240,6 +242,9 @@ spec() {  # arm -> BASE LAYERS EXTRA EVAL_EXTRA AI, CFG (one more config file), 
              EVAL_EXTRA="--tables=$TAB_DIR --table_names=$TAB_NAMES --section_splice_frac=0"
              EXTRA+=" --end_row_min=64 --save_every=0 --caption_window=True --caption_free=${FREE_SHARE:-0.75} --caption_rare=True --rare_files=2"
              EXTRA+=" --tables=$TAB_DIR --table_names=$TAB_NAMES" ;;
+        mv)  spec mt || return 1; AI=12500; BASE=checkpoints/m108/pre_cooldown.pt ;;
+        mvh) spec mv || return 1; BASE=checkpoints/r0_mv/model_bf16.pt; CFG=config/f1/f1_heal.py; AI=300  # 65,536 notes per step, as mv
+             WIN=8; MB=1; EVW=25; EXTRA+=" --block_size=8192" ;;
         p0)  ;;
         p0s2) EXTRA+=" --seed=1338" ;;
         p0l) AI=${ITERS_XL:-7200}; EXTRA+=" --save_iters=$SNAP_ITS" ;;
@@ -327,7 +332,7 @@ if [ $need_f1 = 1 ] && [ ! -s $INIT ]; then
         --steps 2000 --batch 64 > $OUT/distill.log 2>&1
     ended $?
 fi
-if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || " $ARMS " == *" pi"* || " $ARMS " == *" pe6 "* || " $ARMS " == *" pfin"* || " $ARMS " == *" pn"* || " $ARMS " == *" m"[abctn]" "* || "${WIN_EXTRA:-}${PLAIN_EXTRA:-}" == *--tables=* ]]; then
+if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || " $ARMS " == *" pi"* || " $ARMS " == *" pe6 "* || " $ARMS " == *" pfin"* || " $ARMS " == *" pn"* || " $ARMS " == *" m"[abctnv]* || "${WIN_EXTRA:-}${PLAIN_EXTRA:-}" == *--tables=* ]]; then
     [ -s results/caption_head/head.pt ] || step "no results/caption_head/head.pt: c4's MidiCaps eval runs with unknown tables"
     # every store train.py loads with config/f1/f1.py (train, val, val2, val_extra clean: no labels -> genre unknown)
     for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation gigamidi_clean_validation; do
@@ -339,7 +344,7 @@ if [[ " $ARMS " == *" c4 "* || " $ARMS " == *" c7 "* || " $ARMS " == *" pt"* || 
     done
 fi
 
-if [[ " $ARMS " == *" px"* || " $ARMS " == *" pn"* || " $ARMS " == *" m"[tn]" "* || ${FIN_TABLES:-} == *tempo* ]]; then
+if [[ " $ARMS " == *" px"* || " $ARMS " == *" pn"* || " $ARMS " == *" m"[tnv]* || ${FIN_TABLES:-} == *tempo* ]]; then
     for s in gigamidi_train aria_train gigamidi_heldout_validation aria_validation gigamidi_clean_validation; do
         [ -s data/tables_tempo/$s.tables.npz ] && continue
         step "tables of $s, with tempo"
@@ -350,7 +355,7 @@ if [[ " $ARMS " == *" px"* || " $ARMS " == *" pn"* || " $ARMS " == *" m"[tn]" "*
 fi
 
 # 1. the micro-batch: the largest that runs 10 steps of the heaviest arm (all arms use it: same batches)
-HEAVY=$(for a in pe6 pfin pfins2 pfinl piw pi px pxl ma mb mc c3a c3b c1b c4 c0 ptf ptw pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
+HEAVY=$(for a in pe6 pfin pfins2 pfinl piw pi px pxl mv ma mb mc c3a c3b c1b c4 c0 ptf ptw pt pc pw pf p0 p0s2 p0l pcs2; do [[ " $ARMS " == *" $a "* ]] && { echo $a; break; }; done)
 [ -n "$HEAVY" ] || HEAVY=$([ $need_f1 = 1 ] && echo c0 || echo p0)
 spec ${HEAVY:-c0} || { step "${HEAVY:-c0}: can't start"; exit 1; }
 MICRO=${MICRO:-}
@@ -420,7 +425,7 @@ for a in $ARMS; do
     ended $?
     tr '\r' '\n' < $OUT/$a/eval2048.log | grep -E "^step 0:" | cut -c1-300 | sed 's/^/    /' | tee -a $OUT/steps.log
 
-    if [ "${LONG_CONTEXT:-0}" = 1 ] && [[ $a == pfinh* ]]; then  # the two endings' long pieces: loss by position to 8,192 notes
+    if [ "${LONG_CONTEXT:-0}" = 1 ] && [[ $a == pfinh* || $a == mvh ]]; then  # the two endings' long pieces: loss by position to 8,192 notes
         mark $a long_context
         step "$a: held-out loss by position, contexts 2,048 / 4,096 / 8,192 (32 files)"
         $PY eval/probes/long_context.py --checkpoints $D --blocks 2048,4096,8192 --files 32 --batch 2 \
