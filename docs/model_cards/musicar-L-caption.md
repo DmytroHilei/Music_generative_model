@@ -62,7 +62,9 @@ thresholds.
 1. **Base:** [musicar-L](https://huggingface.co/Dimitri-206265/musicar-L), pretrained on GigaMIDI, Aria-MIDI and Discover MIDI.
 2. **Captions:** 11,600 steps of 65,536 notes in 512-note windows. The [CLaMP 3](https://arxiv.org/abs/2502.10362) text encoder is
    trained along (top 2 layers), and tables of genre, key, tempo and instruments are filled from the caption.
-3. **Long pieces:** 300 steps at 8,192 notes.
+3. **Healing pass over long context:** 300 steps in 8,192-note windows at a low learning rate. Step 2 sees only 512 notes at a
+   time, which makes the model worse at longer pieces; this pass wins that back (held-out loss over 2,048 notes: 1.985 before,
+   1.935 after, lower is better).
 
 8-bit AdamW at 10⁻⁴ (3·10⁻⁵ in step 3), about 6 hours on one RTX 5090. Captions: 265,555 files described by Gemma 4 E4B and Qwen
 from their computed features, plus MidiCaps and templates; 30% are in Ukrainian.

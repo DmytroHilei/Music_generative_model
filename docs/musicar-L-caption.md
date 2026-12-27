@@ -257,7 +257,12 @@ less common instruments first, and files with less common instruments are drawn 
 | Long run: captions, sections, length | 31,098 | 2,048 notes | RTX 5090, ~14 h | 1, 2 |
 | Caption phase, version 2: CLaMP 3 layers trained | 3,600 | 512 notes | RTX 5090, ~2 h | 2 |
 | Caption phase, version 3: CLaMP 3 layers and attribute tables | 11,600 | 512 notes | RTX 5090, ~5 h | 3 |
-| Long-window pass, version 3 | 300 | 8,192 notes | RTX 5090, ~30 min | 3 |
+| Healing pass, version 3 | 300 | 8,192 notes | RTX 5090, ~30 min | 3 |
+
+**Healing pass.** The caption phase trains on 512-note windows, and long pieces pay for it: the held-out loss over 2,048 notes was
+1.985 nats per note after it. 300 steps with the same captions in 8,192-note windows (learning rate 3·10⁻⁵ after a 20-step
+warmup) bring it to 1.935. The price is a little caption following: on 495 MidiCaps captions with version 1's preset the exact key
+goes from 0.879 to 0.834 and the caption match from 0.858 to 0.821.
 
 Version 3 starts again from musicar-L, not from version 2. Version 2 continued version 1's long run: before its caption phase, new
 adapters were fitted to CLaMP 3 (2,000 steps) to give the vectors the version 1 adapters gave on LaBSE. Objective: the sum of
