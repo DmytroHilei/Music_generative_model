@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 'use client';
 
 // A chat: each message is a caption and the piece it produced. /chat/new is an empty chat until the first prompt.

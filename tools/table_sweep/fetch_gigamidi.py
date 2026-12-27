@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """The GigaMIDI files of an md5 list, read from the Hub's parquet files in place (HTTP range reads per row group: the md5
 column first, the MIDI column only for row groups with a match), written as <out>/<md5>.mid. For the table sweep's v1 stores
 (cloud/campaigns/table_sweep): the captioned training files of the final list, and held-out validation files.

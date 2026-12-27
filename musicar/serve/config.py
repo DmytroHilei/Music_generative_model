@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """The engine's settings: config/serve/engine.toml, any key overridable (python -m musicar.serve --help)."""
 
 from dataclasses import dataclass, field, fields

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """drop_late, wd_split and stack (hypotheses/, scaling plan items 1-2) on CPU models:
 python tests/hypotheses/test_scaling_hyps.py  (or pytest tests/)."""
 

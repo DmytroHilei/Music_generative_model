@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Caption set around the rarer instruments: the files of the prepared, not yet captioned sets 6-7 (MidiCaps pool), always
 next a file with the instrument that has the fewest captioned files so far; few instruments and a large share first.
 The facts lose tempi that are 120 (the MIDI default), < 50 or >= 200, and `ensemble` names the characteristic instruments

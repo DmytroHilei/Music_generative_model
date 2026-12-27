@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """synth_leak: a planted transposed copy of held-out music is found, unrelated music is not (CPU):
 python tests/tools/test_synth_leak.py  (or pytest tests/)."""
 

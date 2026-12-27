@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Haiku over several caption folders, one after another. A finished folder is skipped; a folder whose facts are still
 # being written (no 'exit' line in its prepare.log) is taken as far as it goes and visited again after the next one.
 # Usage: tools/caption_pilot/run_all.sh [DIR ...]        default: every results/caption_census* folder, in name order

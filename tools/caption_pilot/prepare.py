@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Caption pilot, step 1: pick files of the old stores that have features and labels, and write what the captioners see.
 

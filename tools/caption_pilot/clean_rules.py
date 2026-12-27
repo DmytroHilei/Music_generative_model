@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Rules of clean.py: which Ukrainian words are music terms or fixable misspellings, phrase fixes, which LanguageTool
 rules may edit or reject a caption, and the checks of a caption against its facts. No LLM. Tuned 2026-12-22 on the
 Haiku / Qwen captions of results/caption_census*."""

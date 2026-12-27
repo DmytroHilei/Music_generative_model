@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Grader check GPU part: waits for build_tiers.py to finish and the GPU to be idle for 2 min, then musicar
 # generation (.venv-cuda) -> scoring (grader venv) -> analysis. Launch inside a scope (memory cap, OOM-avoid):
 #   systemd-run --user --scope -p MemoryMax=12G -p ManagedOOMPreference=avoid bash eval/grader_check/run_gpu.sh RUN GRADER_VENV

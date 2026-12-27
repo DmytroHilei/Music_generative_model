@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 // A Standard MIDI File (format 1) from the note list, written in the browser: one track per program, drums on
 // channel 10, 120 bpm with 480 ticks per beat (so 1 s = 960 ticks).
 

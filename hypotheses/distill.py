@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Token-level distillation from an ensemble of members (scaling plan 2026-11-20, items 3-4, E-E5 distill4): the loss
 is alpha x the plain CE + (1 - alpha) x the sum over the five heads (program, pitch, duration, velocity, delta_time) of
 KL(teacher || student), the teacher being the mean of the members' softmaxes at temperature T. Every head sees the

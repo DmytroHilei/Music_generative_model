@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Run the engine: python -m musicar.serve [--config config/serve/engine.toml] [--any-setting value] [--port 8000]"""
 
 import argparse

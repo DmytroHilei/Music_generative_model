@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 // The words of the captions the model was trained on: the home page's blocks, the example captions, the random prompt and
 // the composer's checks. The captions are free text of three lengths (about 9, 22 and 56 words) that name dynamics, tempo,
 // genre, key, lead and other instruments, texture, register, metre, chords and how the sections change. Words they hardly

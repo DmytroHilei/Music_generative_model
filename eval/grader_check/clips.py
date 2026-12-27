@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Shared clip helpers for the grader check: MIDI -> musicar note list (tokenizer round trip) -> 30 s window ->
 MIDI -> one MP3 per soundfont. Notes are (onset s, program, pitch, duration s, velocity), program 128 = drums,
 as musicar.data.midi_io.note_events yields them."""

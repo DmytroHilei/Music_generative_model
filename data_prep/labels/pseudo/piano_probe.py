@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Piano genre from the model's hidden states (soft genre for the v1 pretraining, step 2): a small head on musicar-L's
 mean-pooled layer states (eval/probes/embed_probe.py), trained on the Aria-MIDI genres, scored on aria_validation.

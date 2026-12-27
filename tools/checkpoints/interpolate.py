@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Weight interpolation between a pretrained base and a fine-tune of it (WiSE-FT, Wortsman et al. 2022):
 theta = (1 - alpha) * theta_base + alpha * theta_finetune, one bf16 checkpoint per alpha. alpha 0 = the base, 1 = the

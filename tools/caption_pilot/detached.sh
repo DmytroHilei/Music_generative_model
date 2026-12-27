@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Runs a command as a user service, away from the terminal, and keeps the laptop awake while it runs: the lid
 # switch, sleep and idle are blocked until the command ends. With the lid still closed at that moment the laptop
 # then suspends. Plug in the charger: on battery GNOME suspends after 15 idle minutes anyway.

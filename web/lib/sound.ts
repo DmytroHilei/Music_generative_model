@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 'use client';
 
 // The SoundFont: MuseScore_General GM (SF3, public/soundfont, put there by scripts/assets.mjs) played by

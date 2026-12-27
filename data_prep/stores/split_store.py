@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Split a token store into two by a hash of each file's tokens, e.g. the clean GigaMIDI test split (never seen in
 pretraining) into a replay store for fine-tunes and a smaller held-out test (2026-10-12):

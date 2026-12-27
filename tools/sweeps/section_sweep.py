@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Section captions: short arms at the same notes seen (config/pilots/section_pilot.py: 480 it x 65,536 notes from
 text_t2_v3_long, ~15 min each), then the teacher-forced probe (eval/probes/section_gain.py) and optionally the

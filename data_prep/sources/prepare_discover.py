@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Tokenize Discover MIDI straight from its .tar.gz into token stores, deduplicating against GigaMIDI and within itself
 in the same pass.

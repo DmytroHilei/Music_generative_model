@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 The engine's HTTP API, the contract in context/inference/app.md "Engine API":
 

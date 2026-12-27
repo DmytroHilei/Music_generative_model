@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Head-to-head task, reuse and bootstrap logic (CPU, no model, no store): python tests/eval/test_head2head.py  (or
 pytest tests/)."""
 

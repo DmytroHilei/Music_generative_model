@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Generation evaluations queued for a free GPU. Every generation result with drums before the drum-duration fix
 (2026-10-20, musicar/generation/sampling.py) is wrong (busy openings collapsed into stacked duplicates), so these are

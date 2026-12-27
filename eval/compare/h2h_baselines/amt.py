@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Anticipatory Music Transformer large (stanford-crfm/music-large-800k, 780M) on the head-to-head continuation
 prompts. The authors' sampler (anticipation.sample.add_token: top-p, a 1,017-token sliding window, no KV cache) in

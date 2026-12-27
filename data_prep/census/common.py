@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Shared paths and source order of the data census (data_prep/census/). Note hashes: data_prep/common/hashes.py; store
 access: data_prep/common/store.py.

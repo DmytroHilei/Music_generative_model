@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Convert a folder of MP3s to MIDI using piano_transcription_inference,
 then write a CSV compatible with NoteWindowDataset for fine-tuning.

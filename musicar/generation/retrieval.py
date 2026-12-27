@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Caption retrieval over a captioned token store (generate.py --retrieve): which real openings fit a caption.
 

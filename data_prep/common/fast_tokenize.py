@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Fast, bit-identical drop-in replacements for musicar.data.loader.tokenize_tracks / tokenize_midi.
 

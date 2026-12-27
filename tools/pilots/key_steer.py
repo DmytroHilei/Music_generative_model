@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Pilot A4: does a requested key show up in generated pieces?
 
 For each of the 24 keys, --rows pieces of --notes notes are sampled from BOS with the key block of the model's table

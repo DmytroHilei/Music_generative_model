@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Single-track octave shift. In a window with several pitched instruments, the notes of one of them (a random program
 present; drums never) move up or down 12 semitones, input and target alike, if they all stay in 0..127 (the other
 direction is tried when the drawn one doesn't fit; neither = no shift). The other parts stay where they are, so the

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Self-test of minhash_full.py on synthetic stores:
     python tests/data_prep/test_minhash_full.py      (or tests/run.py data_prep)

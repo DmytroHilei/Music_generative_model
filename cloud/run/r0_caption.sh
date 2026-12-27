@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Plan R0 (context/retrain/gh200_retrain.md "R0", 2026-12-20): caption path and encoder arms on one rented 5090, the
 # harness of cloud/run/enc_all.sh. Every arm = the F1 caption phase (config/f1/f1_cap.py + f1_enc.py: block 512, half
 # the windows at piece starts, own WSD decay, 128 windows per step) for ITERS iterations from the long run's weights with

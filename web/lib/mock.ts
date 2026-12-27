@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 // A stand-in engine for building the page without the GPU: it answers like /v1 and streams one of the docs/listen
 // pieces (web/public/listen) at the laptop's speed, picked by the words of the prompt.
 

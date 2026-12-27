@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Blind listening test of caption models on this machine: the same captions, one piece per model, shuffled and unlabelled.
 

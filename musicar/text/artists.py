@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Composer / artist names for captions (musicar/text/captions.py), hand-written 2026-10-20 from the names with the most
 files: the GigaMIDI v2 'artist' field (label rows 'gigamidi') and the Aria 'composer' metadata (label rows 'aria',

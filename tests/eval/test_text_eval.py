@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """text_eval settings and scores (CPU, no model): python tests/eval/test_text_eval.py  (or pytest tests/)."""
 
 import math

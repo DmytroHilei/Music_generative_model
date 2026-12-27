@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # MP3 -> MP4 with a constant-Q spectrum (ffmpeg showcqt) and a caption line, for sharing generated samples.
 # Usage: tools/render_video.sh in.mp3 out.mp4 "caption text" [seconds]
 in=$1; out=$2; text=$3; secs=${4:-60}

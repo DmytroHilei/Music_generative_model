@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Prepare GiantMIDI-Piano for combined training with MAESTRO.
 

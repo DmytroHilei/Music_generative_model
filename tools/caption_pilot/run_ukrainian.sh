@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # The Ukrainian of the English captions: waits until run_english.sh is through, then per set translate.py (GPU) and clean.py (CPU, next to
 # the translation of the following set). Resumes: the same command goes on where it stopped.
 #   systemd-run --user --unit caption-uk --collect -p MemoryMax=6G -p MemorySwapMax=0 -p ManagedOOMPreference=avoid \

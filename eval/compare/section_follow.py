@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Do section captions steer a whole piece? (context/text/text_control.md, "Section captions"). Generation from BOS,
 --notes new notes, every measure per segment of --seg notes (eval/compare/text_follow.py's metrics):

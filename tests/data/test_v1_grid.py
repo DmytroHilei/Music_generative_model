@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Token format v1 in the loader and the model (plan B1, musicar/data/v1.py): grid columns read from a v1 store, the
 grid_share mask, pedal durations, v0 stores and BOS / EOS as 'unknown', and growth from a model without grid inputs
 that keeps the loss at step 0."""

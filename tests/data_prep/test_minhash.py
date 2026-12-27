@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Self-test of minhash.py on synthetic files:
     python tests/data_prep/test_minhash.py      (or tests/run.py data_prep)

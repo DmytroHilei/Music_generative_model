@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Text control checks (CPU, tiny models, synthetic stores): python tests/text/test_text.py  (or pytest tests/)."""
 
 import json

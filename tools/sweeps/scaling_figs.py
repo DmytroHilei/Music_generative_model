@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Data files of the two scaling figures (docs/figures/scaling_isoflop.tex, scaling_repeat.tex) from the 5090 runs.
 

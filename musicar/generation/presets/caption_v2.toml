@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # musicar-L-caption v2 from captions (2026-12-11, musicar 0.3.7; DRY allowed 8 since 0.3.8): f1's options with the v2
 # decoding-settings search's winner b04 (results/gen_search/v2, context/text/decoding_search.md): guidance 4
 # on the first 32 notes, then none (cfg-end 1), T 1.1, top-p 0.9, DRY 3 on pitch-class chords. 0.3.8: DRY allows 8

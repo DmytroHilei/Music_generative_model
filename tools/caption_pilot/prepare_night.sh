@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Night set: 45,000 census-kept GigaMIDI files (first copies at MinHash J < 0.8, tokens read from the USB drive),
 # cleaning rules, MidiCaps fields for Lakh files; pilot files and the 60 night test files excluded.
 # Mix: MidiCaps / Lakh 40%, GigaMIDI with genre / artist labels 40%, without labels 20%. Any prefix of the run order

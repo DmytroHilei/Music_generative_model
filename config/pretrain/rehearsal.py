@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Dress rehearsal of the cloud pipeline (cloud/README.md): config/pretrain/long_450m.py with a tiny model and fast saves,
 # so setup -> preflight -> launch -> sync -> stop -> host loss -> pull -> resume -> finish runs in minutes.
 exec(open('config/pretrain/long_450m.py').read())

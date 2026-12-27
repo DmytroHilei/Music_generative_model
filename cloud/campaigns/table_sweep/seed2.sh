@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # T2 (genre, key) again with seed 2, after the campaign already running on this instance (the sweep, then the V3 retrain):
 # logs/HOLD_STOP keeps that campaign's own stop from firing, then arm t2s2 runs, then the instance stops.
 #   WAIT_PID=<pid of the running queue> DEADLINE=<epoch s> setsid nohup bash cloud/campaigns/table_sweep/seed2.sh > logs/seed2.log 2>&1 < /dev/null &

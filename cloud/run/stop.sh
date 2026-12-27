@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Graceful stop: no restart, train.py saves a resumable checkpoint at the end of its current step (SIGTERM),
 # then one final push to the Hub. Resume later (any machine) with cloud/run/launch.sh after `cloud/sync/ckpt.py pull`.
 #   cloud/run/stop.sh [run name]

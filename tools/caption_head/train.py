@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Train and evaluate the caption -> table head (musicar/text/table_head.py) on <dir>/texts.jsonl + emb.npy.
 
     MUSICAR_CACHE=... python tools/caption_head/train.py --dir results/caption_head \

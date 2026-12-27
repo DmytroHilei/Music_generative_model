@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Laptop -> the rented instance, for F1: what its GitHub clone lacks.
 #   cloud/run/f1_ship.sh code    -p PORT root@HOST   # seconds: the uncommitted code + cloud/secrets.env
 #   cloud/run/f1_ship.sh weights -p PORT root@HOST   # 1.9 GB: the long run's init + the laptop's caption-phase weights

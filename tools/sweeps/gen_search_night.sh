@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # The night of 2026-10-27/28 on the laptop (context/text/decoding_search.md): pull the F1 weights from the Hub
 # once the instance has finished, then run the decoding-settings search in its own systemd scope (the OOM killer
 # leaves it alone) with a wall-clock budget, so the morning finds results/gen_search/f1/summary.md.

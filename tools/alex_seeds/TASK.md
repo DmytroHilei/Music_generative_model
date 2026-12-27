@@ -77,7 +77,7 @@ compared side by side. If the round trip of Piano-Seed-2/6 already sounds dry or
 in the tokenizer.
 
 **Step 1: continuations.**
-- Models: `musicar-L` (main). If time allows: `musicar-S-piano` on the piano seeds, and `musicar-L-caption` without
+- Models: `musicar-L` (main). If time allows: the earlier piano model (`big_107M`) on the piano seeds, and `musicar-L-caption` without
   `--text` (unconditional) on all seeds.
 - Prompts, two variants per seed:
   - `p128`: first 128 notes (`--prompt-notes 128`)

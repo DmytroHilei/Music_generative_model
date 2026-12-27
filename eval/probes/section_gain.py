@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Where do section captions act? (context/text/text_control.md, "Section captions"). Teacher-forced CE of held-out
 labeled windows with the model's own section captions vs another file's (shuffled), vs none (null captions) and vs

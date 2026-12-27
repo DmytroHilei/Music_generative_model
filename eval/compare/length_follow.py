@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Do pieces end at the requested length? (length control, roadmap item 11; MusicConfig.n_remain.) Generation from BOS
 with --length-seconds L for every L in --lengths, plus a 'none' run (no length: where the model ends on its own), rows

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Drift eval of a policy on held-out openings (an eval pair directory from real_cont_pairs.py; only its openings and
 real continuations are used). Per opening the policy continues --cont-notes notes at --temperature (plain sampling,

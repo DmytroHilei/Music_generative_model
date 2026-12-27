@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Caption -> table head (musicar/text/table_head.py): the key / genre parsers on EN / UK spellings, the key templates,
 the table layout (unknown blocks zero), save / load. Run: python tests/text/test_table_head.py (or pytest tests/)."""
 

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 A checkpoint as the Hub repos hold it (musicar/hub.py, read_checkpoint): model.safetensors (bf16, no pickle) and
 config.json (library, model_args, dtype, iter_num, text_encoder), plus text_encoder.safetensors when the checkpoint

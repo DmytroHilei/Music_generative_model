@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Move the token stores between the laptop and the rented GPU through a private Hugging Face dataset repo.
 

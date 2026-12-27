@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Attribute tables from a window's own notes (musicar/text/note_tables.py): the measures, the blocks, the caption's words (EN / UK),
 the loader's side (notes as the model reads them, a random number shown in training) and a table head with a default. Run:
 python tests/text/test_note_tables.py (or pytest tests/)."""

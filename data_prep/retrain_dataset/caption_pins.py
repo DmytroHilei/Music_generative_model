@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Pin list: the files of the caption sets as md5s of the final list, so that no later dedup or selection step drops them.
 

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 // Plays a note list as it grows: notes (and their note-offs) are scheduled a little ahead of the playhead, so
 // playback can start while the engine is still writing. Sound: the MuseScore_General SoundFont (sound.ts); if it can't load,
 // a small built-in synth. One player sounds at a time.

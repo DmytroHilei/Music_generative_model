@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Section captions v2: change-aware section captions on the new label tables (merge of worktree-caption-datasets-survey
 # 2026-10-20: GigaMIDI v2 metadata styles, composer / artist captions, Aria genre + composer; the tables were in
 # data/labels_next until the swap into data/labels on 2026-10-24). An overlay on text_pilot.py + section_pilot.py + section_long.py

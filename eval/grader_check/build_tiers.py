@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Grader check, step 1a (CPU): the human-made and synthetic tiers as 30 s clips, rendered with every soundfont.
 

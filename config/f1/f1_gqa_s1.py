@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Optional GQA conversion of the finished F1 model for the Pi (F1 itself is full attention since 2026-10-25), stage 1
 # of the layer-by-layer conversion (arm 'lw' of tools/sweeps/gqa_convert.py at 107M): an overlay on config/f1/f1.py
 # (+ f1_local.py on the laptop). The pca merge of each layer's K / V (16 calibration batches through the teacher

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Ends a Haiku run (run_all.sh) at a level of the Max 5-hour usage: reads the usage once a minute (usage.py, one tiny
 # Haiku request per reading) and creates the run's stop file one point below the level, so that the requests in
 # flight finish at about the level. The run does not start again by itself, also not after the window resets.

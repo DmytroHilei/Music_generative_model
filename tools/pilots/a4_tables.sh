@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Pilot A4 (2026-12-20): per-file attribute vectors added at every position (MusicConfig.n_tab, train.py --tables).
 # Same recipe as pilot A2 (10x384, 160M notes of the Aria piano store in random windows, no window conditions); the
 # baseline without tables is A2's arm e. Tables from tools/pilots/build_tables.py: genre = one-hot of the Aria

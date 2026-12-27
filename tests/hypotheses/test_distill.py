@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """distill (hypotheses/distill.py) on CPU tiny models: python tests/hypotheses/test_distill.py  (or pytest tests/)."""
 
 import sys

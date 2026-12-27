@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """gen_search's pick, grid and cost logic (CPU, no model): python tests/tools/test_gen_search.py  (or pytest tests/)."""
 
 import random

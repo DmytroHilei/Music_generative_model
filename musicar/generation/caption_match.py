@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 What a caption asks for that can be checked on notes, and how well notes (or a store file) match it: best-of-N in
 generate.py and the attribute part of caption retrieval (musicar/generation/retrieval.py).

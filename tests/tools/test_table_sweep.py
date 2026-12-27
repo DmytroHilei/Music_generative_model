@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Data tools of the table sweep (cloud/campaigns/table_sweep): the 18 classifier genres read from caption words,
 build_tables.py --genre-npz / --named, tools/table_sweep/labels.py (labels and captions moved to a store by md5, held-out
 songs and Haiku captions refused), fetch_gigamidi.py on a local parquet, and the caption head with the classifier genres.

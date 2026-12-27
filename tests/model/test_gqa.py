@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """MHA -> GQA conversion, layer by layer (musicar/model/gqa.py; CPU, tiny models):
 python tests/model/test_gqa.py  (or pytest tests/)."""
 

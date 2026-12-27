@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Scaling ladder: model size x notes seen with long_450m's recipe on the laptop stores (config/pretrain/scale_ladder.py).
 

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Piece lists for the DPO sweep: real GigaMIDI pieces that musicar-L-caption never trained on, with or without their
 MidiCaps caption, and a held-out eval list kept apart from them.

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Does a text-conditioned model follow its prompt? (context/archive/text_control.md, build step 10)
 

@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # On the rented GPU, once: Python packages, a GPU check, then the whole search at toy size. Safe to run again.
 #   cd ~/music && bash cloud/campaigns/v3_search/setup.sh
 set -euo pipefail

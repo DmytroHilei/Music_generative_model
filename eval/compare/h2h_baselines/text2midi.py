@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Text2midi (amaai-lab/text2midi) on the head-to-head text prompts. Runs in checkpoints/baselines/env_text2midi (its
 pinned transformers 4.47 / miditok 3.0.3 / symusic 0.5.5; torch from the main .venv through a .pth file).

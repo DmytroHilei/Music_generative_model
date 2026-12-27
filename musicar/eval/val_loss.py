@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Validation loss: optimized loss and true per-head CE over a fixed set of windows."""
 
 import torch

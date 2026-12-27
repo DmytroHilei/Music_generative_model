@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """tests/ci_report.py checks (no GPU): python tests/tools/test_ci_report.py  (or tests/run.py)."""
 
 import json

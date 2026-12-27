@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 MIDI-LLM (slseanwu/MIDI-LLM_Llama-3.2-1B) on the head-to-head text prompts, as the authors' generate_transformers.py
 runs it: their system prompt + caption + ' ', the AMT MIDI BOS, T 1.0, top-p 0.98, 2,046 new tokens (682 AMT

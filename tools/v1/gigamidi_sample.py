@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Random multi-instrument GigaMIDI files for the B pair stores, read from the Hub's parquet files in place (random row
 groups, HTTP range reads: no full download), written as <out>/<md5>.mid until --mb megabytes of MIDI (the parquets
 have no note count; tools/v1/pair_stores.py stops at its own --notes).

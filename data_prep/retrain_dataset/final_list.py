@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Final file list for the v1 retrain: census (7 sources, loose level) + the new Galaxy files, after MinHash.
 

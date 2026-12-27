@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Genre classifier for piano and multi-instrument files: musicar-L's middle layers fine-tuned on the classification loss.
 

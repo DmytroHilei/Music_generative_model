@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 How much a GQA merge (musicar/model/gqa.py) breaks a checkpoint before any training, on the CPU: per layer the
 relative output error of the merged attention vs the original (mean-pool and pca) and the spread of the pca layer's

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Fake quantization for inference-quality checks (context/inference/pi.md): weights, activations and the KV
 cache are rounded to the values int8 / int4 kernels on the Pi would hold, and the model keeps computing in its own

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """musicar/generation/repetition.py checks (CPU): python tests/generation/test_repetition.py  (or tests/run.py)."""
 
 import sys

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Sampling from a GPT: batched generation with a KV cache and a CUDA-graph one-note step."""
 
 import numbers

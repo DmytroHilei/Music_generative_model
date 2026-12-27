@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Invite tokens: shown once when made; only their SHA-256 is kept (SQLite, engine.toml tokens_db). A name (a person) can
 hold several tokens: one per invite link, and one per browser that signs in with GitHub (the page's sign-in asks the

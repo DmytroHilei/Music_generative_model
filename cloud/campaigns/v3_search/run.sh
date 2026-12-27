@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # On the rented GPU: the search in the background. It survives a closed ssh session and resumes where it stopped.
 #   cd ~/music && bash cloud/campaigns/v3_search/run.sh start | status | stop      (start --smoke: toy size, for tests)
 # When it is done the machine stops itself (disk kept) as soon as the laptop's pull.sh has the results, after an hour at the

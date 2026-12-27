@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Two endings of one constant-LR run (train.py --save_state_iters, cloud/campaigns/table_sweep): the state a long run saves
 at the branch step is exactly the state a short run has at its own cooldown start (same seed, same data up to there), a
 resume from it under the short schedule runs to the end, and the real schedules (7,200 / 11,600 steps, 30% cooldown) agree

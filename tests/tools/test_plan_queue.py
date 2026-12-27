@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """cloud/campaigns/scaling/plan_queue.sh in dry mode on a fake queue (CPU, ~10 s): python tests/tools/test_plan_queue.py (or pytest).
 Covers pop order, need= deferral and promotion, an mv edit while a line runs, a gate inserting lines, the OPT guard,
 a timeout killing the whole process group, the retry limit, the catch-all and the idle stop with AUTO_STOP=0."""

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Checks and sizing on the training machine before the long run; writes checkpoints/<run>/run.env for cloud/run/launch.sh.
 

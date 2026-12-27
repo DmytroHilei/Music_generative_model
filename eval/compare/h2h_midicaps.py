@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 The MidiCaps test set in the head-to-head (eval/compare/head2head.py): the home ground of Text2midi and MIDI-LLM, which
 trained on the MidiCaps train rows. 500 captions, one file each from F1, Text2midi and MIDI-LLM.

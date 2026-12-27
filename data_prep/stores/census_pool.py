@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Census GigaMIDI pool: the census GigaMIDI train + validation stores in one store, minus the held-out twins.
 

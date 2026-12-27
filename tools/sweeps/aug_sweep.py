@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Augmentation search on a repeated-data run (census doc "Data augmentation ideas", hypotheses/aug_*): 42M with the
 scale ladder's recipe (config/pretrain/scale_ladder.py) on a fixed quarter of the GigaMIDI replay store's files

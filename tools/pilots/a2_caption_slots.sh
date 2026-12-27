@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Pilot A2 (2026-12-20): when and how the caption enters a model trained from scratch. 10x384 (19.8M), 160M notes of
 # the Aria piano store in random windows (half at piece starts, short files padded), no window conditions, frozen
 # CLaMP 3 text tower. Held-out set: data/cache/ariafrac_validation (tools/pilots/prep_aria_frac.py).

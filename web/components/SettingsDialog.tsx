@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 'use client';
 
 // Where the page finds the engine: the mock, the laptop through this site's /v1 (next dev forwards it), or a URL; and

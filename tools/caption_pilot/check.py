@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Caption pilot, step 3: automatic checks of each captioner's output, and a blind A/B review page.
 

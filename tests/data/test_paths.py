@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """musicar/data/paths.py: label / caption tables in the sorted layout, the flat one, or neither."""
 
 import sys

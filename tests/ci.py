@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """One test session for the whole repo on this machine (CPU + the CUDA GPU), like a CI run before a merge:
 
   .venv/bin/python tests/ci.py               # everything, ~7 min
@@ -301,14 +302,15 @@ def config_keys(s):
 @test('package')
 def package(s):
     """The wheel pip / uv build from this checkout (what 'pip install git+...' installs; built from a copy of
-    pyproject.toml + musicar/ with the venv's setuptools): the generation presets and the musicar-generate script in
-    it, and only the inference packages required (pandas, wandb, transformers, ... in the extras)."""
+    pyproject.toml + the license files + musicar/ with the venv's setuptools): the generation presets, the license
+    files and the musicar-generate script in it, and only the inference packages required (pandas, wandb, transformers, ... in the extras)."""
     uv = shutil.which('uv')
     if not uv:
         raise Skip('no uv on PATH')
     src, out = s.work / 'package', s.work / 'dist'
     shutil.copytree(ROOT / 'musicar', src / 'musicar', ignore=shutil.ignore_patterns('__pycache__'))
-    shutil.copy(ROOT / 'pyproject.toml', src)
+    for name in ('pyproject.toml', 'LICENSE', 'THIRD_PARTY_LICENSES.md'):
+        shutil.copy(ROOT / name, src)
     s.run([uv, 'build', '--wheel', '--no-build-isolation', '--python', PY, '--out-dir', out, src])
     with zipfile.ZipFile(next(out.glob('musicar-*.whl'))) as z:
         names = z.namelist()
@@ -319,8 +321,9 @@ def package(s):
             if ln.startswith('Requires-Dist:') and 'extra ==' not in ln]
     heavy = [r for r in core if re.match(r'(pandas|wandb|rich|torchao|transformers|spylls|fastapi|uvicorn|httpx)\b', r)]
     script = 'musicar-generate = musicar.cli:main' in info.get('entry_points.txt', '')
+    licensed = 'License-Expression: MIT' in info['METADATA'] and {'LICENSE', 'THIRD_PARTY_LICENSES.md'} <= set(info)
     problems = ([f'presets {presets} vs {shipped}'] if presets != shipped or not shipped else []) + \
-        ([] if script else ['no musicar-generate']) + \
+        ([] if script else ['no musicar-generate']) + ([] if licensed else ['no license files']) + \
         [f'{f} missing' for f in ('musicar/hub.py', 'musicar/cli.py', 'musicar/eval/sample_reference.json')
          if f not in names] + ([f'core requires {heavy}'] if heavy else [])
     if problems:

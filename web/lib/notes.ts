@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 // A note as the engine sends it: [onset_s, program, pitch, duration_s, velocity], program 128 = drums.
 export type Note = [number, number, number, number, number];
 

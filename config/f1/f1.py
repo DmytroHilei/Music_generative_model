@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # F1: the caption run of the 450M on a rented RTX 5090 (context/archive/plan_5h_2026-10-23.md "Path to F1",
 # text_control.md "Runs"). Continues long_450m_final with everything the 107M pilots settled, in one run:
 #   - T2 text prefix (16 vectors from frozen LaBSE), EN + UK captions, adapter at 10x LR (text_pilot.py)

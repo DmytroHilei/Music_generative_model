@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # llama-server with your local Qwen4 for captioning: thinking off, no tools, 64K q8_0 KV shared by 4 slots of 16K,
 # no RAM prompt cache (it grew to 8 GB in the pilot and only the system prompt is ever reused, from the slot itself).
 # Same GPU split as ~/models/qwen4/start_server.sh (-ngl 99 --n-cpu-moe 34). Runs in the foreground; Ctrl-C stops it.

@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # GH200 benchmark (one H100-class GPU with 96 GB on an ARM64 host): notes/s, FP8 vs BF16 and peak memory of the
 # candidate shapes for a 40-60 h pretraining run (0.64-0.82B, 26x1536 first), the two H100 reference shapes and one
 # profile of the 26x1536 step. Synthetic batches: no data, tokens or secrets needed.

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Progress of the English captioning run (run_english.sh): files done per set, speed over the last minutes, finish time.
 Only reads files, so it is safe while the run goes on.
     python3 tools/caption_pilot/progress.py            once

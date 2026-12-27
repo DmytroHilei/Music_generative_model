@@ -25,7 +25,7 @@ Dmytro Hilei, bachelor student · [code](https://github.com/DmytroHilei/Music_ge
 | Runs on small hardware | 127 notes/s on an 8 GB laptop GPU, 1.1 GiB of memory, about 5× real time | |
 
 All comparisons use the same prompts for every system, each with its authors' sampling settings
-([tables and method](../../README.md#comparison-with-other-open-models)). Two limits of these results: on our own
+([tables and method](../comparison.md)). Two limits of these results: on our own
 density statistic AMT large and musicar-L are too close to rank, and on solo piano Aria medium is level or ahead on
 CLaMP 3.
 
@@ -62,7 +62,7 @@ not 2.5B because the open MIDI corpora hold about 8–9B unique notes.
 
 ## What comes back
 
-- Weights, code and training logs of every run under the current licence (CC BY-NC-SA 4.0), on Hugging Face.
+- Weights and training logs of every run under CC BY-NC-SA 4.0 on Hugging Face, the code under MIT on GitHub.
 - The forecast against the measured loss, published whether it holds or not.
 - The head-to-head tables rerun with the new models, and a blind listening test
   ([the test page](https://musicar-ivory.vercel.app/compare/index.html?test)).

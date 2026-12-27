@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Caption -> attribute tables (MusicConfig.n_tab): the table values of a model with per-file tables come from the
 caption at generation, so nobody types numbers (user rule 2026-12-20).
 

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Precision vs coverage of pseudo-labels: how many unlabeled songs could get a genre / emotion word, and how often it
 would be right. Text-control plan 15h (labels for the songs without MidiCaps / XMIDI labels).

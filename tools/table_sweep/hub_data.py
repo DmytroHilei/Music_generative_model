@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """The table sweep's data folder (v1 stores with their grid columns and files.csv, tables, labels, captions, eval prompts)
 through a private Hugging Face dataset repo, with a size + sha256 manifest. cloud/sync/data.py moves only the v0 store files
 and the long run's label tables, so the sweep has its own repo.

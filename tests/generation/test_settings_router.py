@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Settings router checks (numpy only): python tests/generation/test_settings_router.py  (or pytest tests/)."""
 
 import json

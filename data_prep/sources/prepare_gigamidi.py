@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Tokenize GigaMIDI straight from its downloaded archive into token stores, without extracting anything to disk.
 

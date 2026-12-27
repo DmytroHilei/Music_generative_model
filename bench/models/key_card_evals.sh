@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # The model-card evals of musicar-L-caption v2 (2026-12-10) that cloud/campaigns/encoders/enc_all.sh does not run, started next to
 # it: waits for the arm's weights, then in parallel (1) the text head-to-head (28 captions x 16 pieces, --system f1 at
 # 60 s, as published for v1) scored with every stored system, (2) length control at 30 / 60 / 120 s, 32 rows each.

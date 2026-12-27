@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Iso-FLOP set on the census GigaMIDI pool, one pass (context/archive/scaling_plan_inputs_2026-11-20/02_brief_isoflop.md,
 master plan section 3(C) and 8.3). One arm = one train.py run of config/pretrain/scale_ladder.py with --one_pass.

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Attention -> linear attention conversion test on the 107M section model (context/inference/optimizations.md "Paper
 search before F1"; musicar/model/linear_attn.py). v2_A0's attention in 10 of its 14 blocks becomes a Gated DeltaNet

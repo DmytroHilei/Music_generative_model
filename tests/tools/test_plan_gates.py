@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """tools/sweeps/plan_gates.py on fake runs.json files, one case per gate branch (CPU, < 5 s):
 python tests/tools/test_plan_gates.py  (or pytest tests/)."""
 

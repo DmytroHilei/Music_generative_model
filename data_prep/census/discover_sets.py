@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Census Discover sets (scaling plan 2026-11-20, block B): dense-file stats for every file of the census Discover export
 and four token stores, from one stream of stores_discover.tar.zst (12.7 GB; read through zstd -dc, never unpacked).

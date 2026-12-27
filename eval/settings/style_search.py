@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Post-run sweep: the best generation settings per style, chosen without the winner's curse.
 

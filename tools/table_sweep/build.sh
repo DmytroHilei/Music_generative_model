@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # The table sweep's data folder (cloud/campaigns/table_sweep/README.md "Data"), on the laptop, step by step; a step whose output is
 # there is skipped. Run every step under a RAM cap (~/.claude/CLAUDE.md):
 #   systemd-run --user --scope -q -p MemoryMax=5G -p MemorySwapMax=0 tools/table_sweep/build.sh

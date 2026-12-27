@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Captions written from the facts alone (no LLM): short / medium / long, English and Ukrainian. clean.py puts one in
 the place of a caption its rules cannot repair. Ukrainian forms come from musicar/text/vocab.py (declined instrument
 names, adjective pairs), so every sentence agrees; wording is drawn with the given rng.

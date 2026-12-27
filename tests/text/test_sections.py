@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Section captions (CPU, tiny models, synthetic stores): python tests/text/test_sections.py  (or pytest tests/)."""
 
 import hashlib

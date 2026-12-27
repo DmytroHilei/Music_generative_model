@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Opening input corruption. The first `notes` input notes after a BOS of the captioned windows have the attributes in
 `streams` replaced, each note with probability p, by those of a random real note of the batch; the targets stay. The
 in-context evidence about the opening's instruments / dynamics / harmony gets weaker, so the caption is worth more

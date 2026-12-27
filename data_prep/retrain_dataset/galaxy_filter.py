@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Rule filter for the Galaxy files of the final list, and a random pool of the solo-piano survivors for the genre
 classifier (the Galaxy piano that goes into v1 is picked from this pool by genre later).

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Attribute tables read from a window's own notes (train.py --table_names, after the file tables and 'named'): no label
 file, so every store has them. Five numbers of a window (measure), each a block of soft weights on a few centres:
 

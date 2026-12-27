@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Piano genre classifier from note statistics (soft genre for the v1 pretraining, step 1): trained on the Aria-MIDI
 metadata genres, scored on aria_validation. The 16 note features are musicar.data.features (Python) = musicar_tok

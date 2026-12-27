@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # The long multi-instrument pretraining run: ~450M from scratch with the new block, on a rented RTX 5090 (vast.ai).
 # Decisions (2026-10-03, agents.md): scratch + RMSNorm/SwiGLU/QK-norm (−0.75 val CE over 3 seeds), 450M (iso-FLOP fit
 # for a ~EUR 20 budget, still trainable on the laptop at micro 1), mix GigaMIDI .4 / Aria .3 / Discover(27%) .3.

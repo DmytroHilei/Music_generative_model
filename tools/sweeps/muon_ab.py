@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Muon variants at 42M (todo c7cb78dd; optimizations.md "Paper search before F1"): the abl_2048 recipe (12L x 512, new
 block, Muon 1e-3 WSD, 1,500 it x 65,536 notes) on the local stores (config/pretrain/abl_2048_local.py), one arm per

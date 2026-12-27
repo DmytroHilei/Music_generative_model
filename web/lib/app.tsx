@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 'use client';
 
 // The page's state: settings, chats (IndexedDB) and the runner that turns a prompt into a streaming piece. It sits in

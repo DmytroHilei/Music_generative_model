@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Per-file attribute tables of a store for pilots A4 / A6 (train.py --tables): <labels>/<store>.tables.npz.
 
   genre  (n_files, n_classes): one-hot of the Aria metadata genre; for other stores (multi-instrument GigaMIDI) the

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """The last N evaluations and sample evaluations of a training log as two small tables (used by cloud/status/status.sh).
     python3 cloud/status/status_tables.py logs/long_450m.log [N]
 Only the standard library: runs with the system python3."""

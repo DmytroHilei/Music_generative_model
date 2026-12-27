@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Per-file hashes and shape stats of token stores, in store order, into census/hashes/<out>.npz.
 

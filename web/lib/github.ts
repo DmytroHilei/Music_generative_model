@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 // Sign in with GitHub (server side, used by app/api/auth/github/*): who the visitor is, whether the owner approved
 // their access request, and the engine token for them. Access requests are issues of ACCESS_REPO opened with the
 // "Request access" form (label access-request); the owner approves one by adding the label approved.

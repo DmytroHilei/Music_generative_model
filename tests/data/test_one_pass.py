@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """One-pass window plan (musicar/data/loader.py one_pass_plan, NoteWindowDataset one_pass, PlanSampler; train.py
 --one_pass): every target row covered once per epoch, deterministic, a resumed stream equal to the uninterrupted one,
 and the default path (one_pass off) identical to the code before it (stored digests / losses of 94097c7).

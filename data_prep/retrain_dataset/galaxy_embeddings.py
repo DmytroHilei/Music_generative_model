@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Galaxy midisimx embeddings, kept only for our non-duplicate Galaxy files (the v1 galaxy_new store).
 

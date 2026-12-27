@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Caption following on the large held-out sets (Polyhymnia): one piece per caption, generated in batches, scored on the notes.
 

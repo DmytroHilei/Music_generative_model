@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Head-to-head against other open MIDI models (roadmap 8b, context/research/music_models.md): every system writes MIDI
 files for one frozen prompt set, and every file is scored the same way after being read back from the MIDI
@@ -118,7 +119,7 @@ SYSTEMS = {
     # the 108M base of the one-or-two-cooldowns test (config/pretrain/cap108.py, its end) and the released small models
     'm108': dict(presets=[], all=dict(checkpoint='checkpoints/m108', temperature=0.9, sample_instruments=True)),
     'musicar_s': dict(presets=[], all=dict(checkpoint='checkpoints/musicar-S', temperature=0.9, sample_instruments=True)),
-    'musicar_s_piano': dict(presets=[], all=dict(checkpoint='checkpoints/musicar-S-piano', temperature=0.9)),
+    'piano_107m': dict(presets=[], all=dict(checkpoint='checkpoints/big_107M', temperature=0.9)),
     's50': dict(presets=['s50']),  # the 107M caption pilot
     'piano': dict(presets=['piano']),  # not released
     'ua_2048_v2': dict(presets=[], all=dict(checkpoint='checkpoints/ua_2048_v2', temperature=0.9)),  # not released

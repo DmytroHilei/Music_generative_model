@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # After the F1 long run: cloud/sync/ckpt.py loop runs this once the run is DONE and its final checkpoint is on the Hub
 # (launch.sh POST_RUN, time limit POST_RUN_LIMIT_MIN), then uploads results/f1_post to <user>/f1-results (private) and,
 # with AUTO_STOP=1, stops the instance. A step that fails is logged and the next one runs (~40 min on the 5090):

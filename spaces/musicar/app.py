@@ -1,5 +1,6 @@
-"""musicar demo Space on ZeroGPU: text to MIDI with musicar-L-caption (English or Ukrainian), and MIDI from the start
-or continuing an uploaded file with musicar-L and musicar-S.
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
+"""musicar demo Space on ZeroGPU: text to MIDI with musicar-L-caption and musicar-S-caption (English or
+Ukrainian), and MIDI from the start or continuing an uploaded file with musicar-L and musicar-S.
 
 Models: https://huggingface.co/Dimitri-206265 - code: https://github.com/DmytroHilei/Music_generative_model
 
@@ -48,16 +49,16 @@ COLAB = ("https://colab.research.google.com/github/DmytroHilei/Music_generative_
          "notebooks/musicar_colab.ipynb")
 
 # cap = most notes per request; notes / temperature = the controls' start values; rate = notes per second on the
-# Space's GPU (bf16), about 75% of the speed measured there at 2,048 notes (caption 96 at 1,173 notes, L 156,
-# S version 1 326), for the GPU time a request asks ZeroGPU for (gpu_seconds)
+# Space's GPU (bf16), 75% of the speed measured there or less (README.md), for the GPU time a request asks ZeroGPU for (gpu_seconds)
 MODELS = {
     "musicar-L-caption": dict(cap=2048, notes=2048, temperature=1.1, piano=False, text=True, rate=70),
+    "musicar-S-caption": dict(cap=2048, notes=2048, temperature=1.1, piano=False, text=True, rate=100),
     "musicar-L": dict(cap=2048, notes=1024, temperature=0.9, piano=False, text=False, rate=120),
     "musicar-S": dict(cap=2048, notes=1024, temperature=0.9, piano=False, text=False, rate=250),
 }
-NOTES_PER_SECOND = 80  # the caption model's note budget per second of music asked for (the densest example wrote 82)
+NOTES_PER_SECOND = 80  # the caption models' note budget per second of music asked for (the densest example wrote 82)
 START_S, MAX_GPU_S = 8, 60  # a request's GPU start-up (worker, weights, CUDA graph) and the most it asks for
-# the caption model follows pace, loudness, register, key, tempo and most named instruments (model card)
+# the caption models follow pace, loudness, register, key, tempo and most named instruments (model card)
 EXAMPLES = ["a calm, slow and quiet piano piece",
             "a fast, loud piece with electric guitar and drums",
             "a slow piece for strings in D minor",
@@ -75,8 +76,9 @@ if DEVICE == "cpu":
     torch.set_num_threads(int(os.environ.get("MUSICAR_THREADS", os.cpu_count() or 2)))
 # all models on DEVICE at startup (on ZeroGPU emulated until a request), bf16 on ZeroGPU's Blackwell GPUs
 LOADED = {name: musicar.from_pretrained(name, device=DEVICE, dtype="bf16" if ZERO_GPU else "auto") for name in MODELS}
-piece.model_text_encoder(LOADED["musicar-L-caption"].model, DEVICE)  # the caption model's own text encoder, loaded
-# once here (cached per device; the GPU worker inherits it)
+for model_name in MODELS:  # each caption model's own text encoder, loaded once here (the GPU worker inherits it)
+    if MODELS[model_name]["text"]:
+        piece.model_text_encoder(LOADED[model_name].model, DEVICE)
 
 
 def sweep():
@@ -300,8 +302,9 @@ with gr.Blocks(title="musicar", delete_cache=(3600, KEEP_S)) as demo:  # Gradio'
     gr.Markdown(
         "# musicar\n"
         "MIDI from the [musicar](https://github.com/DmytroHilei/Music_generative_model) models, written one note at "
-        "a time. [musicar-L-caption](https://huggingface.co/Dimitri-206265/musicar-L-caption) writes from a "
-        "description in English or Ukrainian (477M). [musicar-L](https://huggingface.co/Dimitri-206265/musicar-L) (464M) and "
+        "a time. [musicar-L-caption](https://huggingface.co/Dimitri-206265/musicar-L-caption) (477M) and "
+        "[musicar-S-caption](https://huggingface.co/Dimitri-206265/musicar-S-caption) (119M) write from a "
+        "description in English or Ukrainian. [musicar-L](https://huggingface.co/Dimitri-206265/musicar-L) (464M) and "
         "[musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) (108M) start on "
         "their own or continue an uploaded MIDI file, which usually sounds best: from the start they mostly stay with "
         "one instrument.  \n"

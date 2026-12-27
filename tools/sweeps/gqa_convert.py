@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 MHA -> GQA conversion layer by layer on the 107M section model (musicar/model/gqa.py): v2_A0's 12 key / value heads
 become 4 (groups of 3, as F1's 18 -> 6), then the forgetting-sweep recipe for 1,500 it (config/pilots/section_forget.py

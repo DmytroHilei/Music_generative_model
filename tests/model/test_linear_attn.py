@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Gated DeltaNet linear attention and the attention -> linear conversion (CPU, tiny models):
 python tests/model/test_linear_attn.py  (or pytest tests/)."""
 

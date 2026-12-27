@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 G4c of the scaling plan (§8.6): the share of a synthetic store's files with a held-out neighbour at cosine >= 0.95,
 against the same share for files of the real quarter they were prompted from. A synthetic share more than 1 point

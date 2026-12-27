@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Piano caption set: labelled Aria files and Galaxy files with a probe genre, written like prepare.py's sets.
 

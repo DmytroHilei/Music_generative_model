@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # 108M base for the "one cooldown or two" test of the caption phase (2026-12-23, context/retrain/caption_phase_todo.md run 3): the recipe
 # of long_450m.py at the scaling study's 14x768 and its 32,768 notes per step, GigaMIDI + Aria, 27 notes per parameter:
 #   89,000 steps = 2.92B notes; constant LR to step 71,200 (2.33B), then the WSD cooldown (0.58B)

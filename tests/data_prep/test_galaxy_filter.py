@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 import numpy as np
 
 from data_prep.retrain_dataset.galaxy_filter import RULES, draw_pool, rule_flags

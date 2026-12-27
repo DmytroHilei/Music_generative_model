@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 'use client';
 
 // A one-line message above the page (the result of a GitHub sign-in), until dismissed.

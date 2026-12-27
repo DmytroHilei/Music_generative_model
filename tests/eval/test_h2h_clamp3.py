@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """h2h_clamp3 maths and patching (CPU, no model): python tests/run.py h2h_clamp3  (or pytest tests/)."""
 
 import sys

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Laptop -> GPU machine: the evaluation files, the captions without Haiku text and the table head trained without it (sha256 checked).
 #   cloud/campaigns/v3_nohaiku/ship.sh -p PORT root@HOST
 set -euo pipefail

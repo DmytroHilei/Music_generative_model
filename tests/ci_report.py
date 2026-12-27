@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Reports of tests/ci.py sessions, written from each run's summary.json (layout after pytest-html's
 --self-contained-html: one file that opens from disk, no server):
 

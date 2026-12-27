@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Validation sub-stores of a pilot-B pair (tools/v1/pair_stores.py) by the v1 files' grid_share, the same files in v0
 and v1, so the grid arms' gain can be read where their timing inputs are known (grid_share >= threshold) and where
 they are 'unknown':

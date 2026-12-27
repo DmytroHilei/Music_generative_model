@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Caption set around the rarer instruments from the rest of GigaMIDI: files of the final training list that pass
 prepare.py's rules and are in no caption set yet; always next a file with the instrument that has the fewest captioned (or
 prepared) files, files with a genre / artist label and 2-8 instruments first. Tokens are read from the Hub store by range,

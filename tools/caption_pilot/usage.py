@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Max subscription usage now. The claude CLI prints a rate_limit_event in stream-json mode; one tiny Haiku request
 per reading. Prints '<5-hour %> <weekly %> <5-hour reset, epoch s>' (100 when the CLI reports a limit); exit 1 when
 there is no reading.

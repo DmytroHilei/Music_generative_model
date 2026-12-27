@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Fit of the scaling ladder (tools/sweeps/scale_ladder.py): L(N, D) = E + A * N^-a + B * D^-b in nats per note on the
 held-out GigaMIDI windows, N = parameters, D = notes seen.

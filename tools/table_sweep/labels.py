@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Caption inputs of a table-sweep store (a v1 store with files.csv md5s, cloud/campaigns/table_sweep): the rows of other
 stores' label and caption tables moved to this store's file indices by md5.
 

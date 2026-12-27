@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Class folding, splits, windows and the score report of data_prep/labels/pseudo/genre_tune.py."""
 
 import json

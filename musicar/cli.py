@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 musicar-generate (installed with the package; python generate.py in the repo is the same): MIDI from a checkpoint or a
 released model, the command line over musicar/generation/piece.py (options: --help).

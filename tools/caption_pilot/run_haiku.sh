@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Caption pilot step 2a: Claude Haiku through Claude Code on your Max subscription (no API key used).
 # Usage: tools/caption_pilot/run_haiku.sh [N files, default 1000] [extra caption.py options, e.g. --parallel 3]
 # Resumable: rerun the same command after a stop or a usage limit.

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Export a training checkpoint for inference/storage: bf16 weights, no optimizer state (~6x smaller).
 

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
+# Parts from CLaMP 3 (MIT, Copyright (c) 2025 Sander Wood), see THIRD_PARTY_LICENSES.md
 """
 CLaMP 3 score of the head-to-head (eval/compare/head2head.py): how near a system's files lie to their captions, and on
 midicaps how near its files lie to real ones, in the space of CLaMP 3's C2 checkpoint (the symbolic music + text one).

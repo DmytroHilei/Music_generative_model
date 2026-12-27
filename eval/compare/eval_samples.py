@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Objective sanity metrics for generated MIDI: compare simple statistics of generated files with real files.
 

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Where the notes' attention goes in a caption model: per layer, the share of the note queries' attention on the
 front token (window position 0 of a model without a prefix), on the T2 caption prefix slots and on the section slots,

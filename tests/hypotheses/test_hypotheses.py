@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Hypotheses (hypotheses/): the loader and the hooks of each one, on tiny models (CPU):
 python tests/hypotheses/test_hypotheses.py  (or pytest tests/)."""
 

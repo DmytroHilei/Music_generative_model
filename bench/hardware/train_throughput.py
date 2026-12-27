@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 GPU-side training throughput benchmark on synthetic data (no data loader): forward + backward + AdamW step.
 

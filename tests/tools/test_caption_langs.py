@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """caption.py --langs en: the request asks for English only and a row without Ukrainian is complete."""
 import json
 import sys

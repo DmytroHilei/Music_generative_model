@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """(From logs/night/pos_probe.py, 2026-12-24.) Loss by position in the piece, no captions, same clean held-out files for every checkpoint: one window of L notes from the file start ('long'),
 and 512-note windows every 512 notes, notes 256-512 of each scored ('short'; 'same' = the long pass on those notes). Per-file means -> paired bootstrap over files."""
 import sys, json, time; from pathlib import Path

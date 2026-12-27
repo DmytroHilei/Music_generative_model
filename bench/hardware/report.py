@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Markdown report of train_throughput.py --out files: best configuration per shape, FP8 vs BF16, peak memory under the cap, the
 speed factor against a reference GPU on the same configuration, and the hours of the compute-request runs at the

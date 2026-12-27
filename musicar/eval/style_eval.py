@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Per-style generative evaluation: does the model continue songs of different kinds the way real songs continue?
 

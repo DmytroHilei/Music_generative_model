@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Compare sampling settings without listening: continue the same real prompts under several settings and
 measure the continuations against what the piece really does next.

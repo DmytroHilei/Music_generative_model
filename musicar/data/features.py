@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Per-song note features (the caption tables' measures, data_prep/labels/computed/song_features.py writes them for every store
 file): length, density, pitch statistics, velocity, key (Krumhansl-Schmuckler, musicar/eval/structure_eval.py),
 tempo (onset autocorrelation) and the instruments with >= 2% of the notes. Also used on generated notes

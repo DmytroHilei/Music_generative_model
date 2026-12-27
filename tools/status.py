@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Live dashboard of everything running in this project: training runs, data jobs, GPU, disk.
 

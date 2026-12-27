@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Aria (loubb/aria-medium-base, model-gen: the continuation fine-tune, 659M) on the head-to-head piano prompts. The
 authors' CUDA sampler (aria.inference.sample_cuda.sample_batch, bf16 weights + autocast) at the README's settings

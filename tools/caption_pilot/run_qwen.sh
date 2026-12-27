@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Caption pilot step 2b: local Qwen. Start your server first (see README.md), then:
 #   tools/caption_pilot/run_qwen.sh [N files, default 1000] [extra caption.py options]
 # Settings come from these variables (defaults for llama-server):

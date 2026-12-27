@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Encoder comparison of the F1 caption phase on one instance (2026-12-09; config/f1/f1_enc.py). The same caption phase
 # from the long run's final weights without transposition (the key fix) per arm, then the evals per arm, results
 # uploaded to <user>/enc-results after every arm. Needs: setup_instance.sh with the F1 stores, then from the laptop

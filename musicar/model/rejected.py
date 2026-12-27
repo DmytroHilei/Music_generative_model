@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Architecture options that were tested and rejected, kept for later reuse. Nothing in the training / sampling code
 imports this module; model.py has no hooks for these. Each entry lists its result (context/experiment_log.md)

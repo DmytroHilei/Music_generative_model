@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 The engine's jobs: requests wait in a FIFO queue (at most max_queue), one worker thread runs them one at a time on the
 model (loaded at the first job, freed after idle_unload_min without jobs), and every job keeps the list of its events,

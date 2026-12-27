@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Per-file loss of a model on a token store, grouped by genre label and instrument family: where the model is weak.
 

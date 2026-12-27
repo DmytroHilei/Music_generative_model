@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """tools/caption_pilot/translate.py without a model: round times, what a translation lost, retry and template."""
 import collections
 import sys

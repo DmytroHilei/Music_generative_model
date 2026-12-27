@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Progress of sampling jobs (generate.py, sample_sweep.py) for the dashboard: one JSON file per process in logs/jobs/.
 

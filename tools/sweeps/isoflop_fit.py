@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Iso-FLOP fit: per budget C a parabola CE = E + A (ln N - ln N*)^2 over the main-recipe arms (lr 1e-3, seed 1337,
 32,768 notes/step), its vertex N*, D* = C / (6 N*), r* = D*/N* (raw, and with a plateau offset t0: D_eff = D* -

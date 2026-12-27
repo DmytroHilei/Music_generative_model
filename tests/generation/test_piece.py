@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """musicar/generation/piece.py (CPU, tiny model): settings, the note stream. Run: python tests/generation/test_piece.py
 (or pytest tests/)."""
 

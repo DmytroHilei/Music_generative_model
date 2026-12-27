@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Proxy distillation of the 107M's caption reading into the 450M, on the opening. The 107M T2 model reads captions
 (early-notes text gain +0.031: text_t2_v3_long); the 450M does not. Proxy tuning (Liu et al. 2024, arXiv 2401.08565)
 adds a small tuned model's logit shift to a large model at decoding: logits_450(x | null) + alpha * (logits_107(x | c)

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # English captions of the prepared sets with a small model that fits into the laptop GPU (Gemma 4 E4B Q4_K_M); the
 # Ukrainian is translated from them afterwards. Resumes: the same command goes on where it stopped.
 #   MEM=7G ON_AC=1 tools/caption_pilot/detached.sh caption-gemma tools/caption_pilot/run_english.sh 8 9 1 2 3 5 4 6 7

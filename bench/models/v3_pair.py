@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Paired comparison of caption-model builds on the first 500 MidiCaps test captions (495 scored), the rules of
 cloud/campaigns/v3_nohaiku/README.md applied. Each system is a folder of <prompt id>_0.mid from
 `head2head.py ours --task midicaps` (raw f1 preset for the rules).

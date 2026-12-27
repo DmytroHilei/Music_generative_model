@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """h2h_midicaps scores and selection (CPU, no model, no store): python tests/run.py h2h_midicaps  (or pytest tests/)."""
 
 import sys

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Winner of a DPO sweep by the rule fixed before the results (2026-12-21): an arm passes when
   - NLL of the real continuations rises by at most --max-nll (0.02 nats / note) over the reference,

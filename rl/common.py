@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Shared pieces of the DPO stage (rl/): the teacher-forced scoring forward, the pairs.npz reader, caption states.
 

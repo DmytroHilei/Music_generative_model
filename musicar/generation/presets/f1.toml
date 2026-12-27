@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # F1 from captions (2026-10-28, the app engine's default): the 450M with caption, section and length inputs after
 # the 600-it caption phase (f1_cap; the long run's final weights in checkpoints/f1 fail the search's gates), from BOS,
 # with the gen_search winner b19 (guidance 2.5, T 1.1, DRY 3 on pitch-class chords). --length-seconds is the model's

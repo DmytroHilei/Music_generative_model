@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Split weight decay: Muon's matrices, the input embeddings and the rest of AdamW's decayed group each get their own
 decay. build_muon_optimizer puts the embedding tables (note streams, program, instrument-set and density condition)
 in AdamW's decayed group with the heads (musicar/training/optim.py), so a global --weight_decay moves all three.

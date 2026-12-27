@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Where the loss goes: per-note CE of every head on held-out windows, broken down by position in the window, note type
 (chord note dt=0 / onset, drums / pitched, instrument family), target value, plus

@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Release evals of musicar-L-caption version 3 (the build without Haiku captions) on the laptop, one model on the GPU at a
 # time, every step under a RAM cap. Repeats the measurements behind the version-2 numbers in README.md and
 # docs/model_cards/musicar-L-caption.md with the same prompts and scorers, then the two fixed rules of

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 A token store of musicar-L continuations of real openings from different styles: synthetic training data (census doc
 "Data augmentation ideas", idea 12; tools/sweeps/aug_sweep.py arm synth25; later more of it for bigger models).

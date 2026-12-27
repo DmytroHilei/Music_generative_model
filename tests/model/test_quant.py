@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Fake quantization (CPU, tiny models): python tests/model/test_quant.py  (or pytest tests/)."""
 
 import sys

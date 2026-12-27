@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Ensembles of the repeated-data members (scaling plan 2026-11-20, items 3-4, E-E3): K-member mixtures of the 42M
 members trained on the replay quarter (checkpoints/members/control_sN) and, as the reference, of the fresh-data

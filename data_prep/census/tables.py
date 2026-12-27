@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Per-source file tables of the census: one row per LISTED file of a source, in a fixed order, with the hashes and stats
 needed by global_index.py / usable.py / manifest.py. Cached in <census>/hashes/table_<source>.npz and rebuilt when an

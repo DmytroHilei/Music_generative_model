@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Does the caption fade with distance because of position (RoPE), or because later notes no longer need it?
 
 On a T2 caption model (16 caption slots in front of the notes), teacher-forced on held-out captioned windows that start

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """generate.py and its library (musicar/generation/piece.py): prompt rows, caption masks, presets (CPU). Run: python
 tests/generation/test_generate_prompt.py  (or pytest tests/)."""
 

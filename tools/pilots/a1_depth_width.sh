@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Pilot A1 (2026-12-20): depth vs width at equal size. Three shapes of ~19.8M parameters (width / depth 38, 64, 80),
 # each one pass over 160M notes of the Aria piano store on the laptop GPU (BF16, ~27 min per run), scored on a
 # held-out 2% of the store's files (data/cache/ariaheld_validation, left out of training by the skip list).

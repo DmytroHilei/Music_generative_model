@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 'use client';
 
 // Home: the big prompt box, ingredient chips and the sample cards. Compose opens a new chat with the piece writing.

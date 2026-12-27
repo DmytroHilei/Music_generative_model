@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Autotuning of the generation settings: which sampling parameters make the samples closest to real music, overall and
 per kind of music. Runs on any checkpoint (e.g. a Hub snapshot) on the laptop GPU.

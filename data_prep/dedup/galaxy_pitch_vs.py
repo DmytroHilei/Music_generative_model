@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Timing-blind check of the Galaxy candidates against census stores: does a census file have a pitch-sequence twin
 among the Galaxy files that the timing-exact MinHash missed (re-transcriptions, tempo-scaled or re-quantised copies)?

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Captions per file of a token store, for text control (context/archive/text_control.md, build step 5).
 

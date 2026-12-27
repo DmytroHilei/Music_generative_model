@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Local Qwen over several caption folders, one after another, sharing them with Haiku: a file Haiku has captioned is
 # skipped (also one it captions while this runs), a finished folder is skipped, a folder a Haiku run is on is left to
 # Haiku. Qwen takes a folder from the front; run_all.sh (Haiku) takes a folder Qwen is on from the back.

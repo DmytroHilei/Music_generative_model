@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Counterfactual hinge on the opening (file captions). The own caption must beat another window's caption by eta nats
 per note over the first `notes` notes after BOS: loss += weight * max(0, eta - (CE_other - CE_own)), the two CEs from
 forwards of the batch cropped to those notes (the prefix and positions 0..notes-1; causal, so the own-caption logits

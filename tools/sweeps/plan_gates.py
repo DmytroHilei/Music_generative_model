@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Decision gates of the 2026-11-20 scaling plan (context/archive/scaling_plan_inputs_2026-11-20/01_MASTER_PLAN_assembled.md
 §8, K3b), called by cloud/campaigns/scaling/plan_queue.sh from `gate=<name>` queue lines:

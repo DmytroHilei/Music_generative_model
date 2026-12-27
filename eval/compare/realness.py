@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """How far a system's pieces are from the real files of the same captions, in the statistics of the notes: a quality
 score for decoding settings that caption following cannot saturate (context/text/decoding_search_v3.md).
 

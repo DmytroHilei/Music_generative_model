@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 End-to-end test of the census tools on tiny synthetic stores and csvs (in the formats the prepare_* scripts write):
     python tests/data_prep/test_tools.py      (or tests/run.py data_prep)

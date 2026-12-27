@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 SkyTNT midi-model (MidiTokenizerV2) on the head-to-head continuation prompts: tv2o-large (asigalov61/Music-Llama,
 the 'large' of the SkyTNT Space) or tv2o-medium (skytnt/midi-model-tv2o-medium). The prompt is tokenized as the

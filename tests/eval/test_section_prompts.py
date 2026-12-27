@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """section_follow prompt sets and summaries (CPU, no model): python tests/eval/test_section_prompts.py  (or pytest tests/)."""
 
 import argparse

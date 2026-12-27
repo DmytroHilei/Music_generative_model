@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Change-aware section captions: an overlay on section_long.py (A256, change oversampling, 8,000 it) that changes only
 # the section captions: what differs from the previous section is always named (the instrument that entered, 'loud'
 # after a soft section, 'without drums' when the drums stop; musicar/text/captions.py section_changed). Same data,

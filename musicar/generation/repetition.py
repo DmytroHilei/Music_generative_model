@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Verbatim repetition of pitched passages: a sampling penalty against it and its measure.
 

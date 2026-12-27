@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """data_prep/stores/synth_store.py (CPU, tiny model): genre groups and draws, shards, resume, merge, the store's
 contents. Run: python tests/data/test_synth_store.py (or pytest tests/)."""
 

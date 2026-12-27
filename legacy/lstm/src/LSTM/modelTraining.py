@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 import tensorflow as tf
 from tensorflow.keras.datasets import imdb
 import numpy as np

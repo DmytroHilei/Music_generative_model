@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Census level 5: partial-overlap near-duplicates that survive the `loose` dedup, estimated with MinHash on a sample.
 

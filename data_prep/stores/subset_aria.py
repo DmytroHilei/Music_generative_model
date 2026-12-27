@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Cuts a genre subset out of the tokenized Aria store (the source archive isn't needed):
 

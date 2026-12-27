@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # The augmentation search (tools/sweeps/aug_sweep.py) on the instance in one go after the clone (cloud/README.md
 # "Augmentation search"):
 #   1. setup: packages, the replay + held-out stores, musicar-L's weights from the Hub (WEIGHTS)

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 'use client';
 
 // The prompt box. Home: large, types example captions while empty (Tab takes the one shown), dice, Compose.
