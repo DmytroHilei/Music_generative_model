@@ -154,6 +154,9 @@ const joinAnd = (xs: string[], and = 'and') => (xs.length < 2 ? xs.join('') : `$
 const an = (s: string) => (/^[aeiou]/i.test(s) ? 'An ' : 'A ') + s;
 const some = (xs: (string | null | false | undefined)[]) => xs.filter(Boolean) as string[];
 
+// «зі» before two consonants: зі скрипкою, зі струнними
+const withUk = (x: string) => (/^с[кт]/.test(x) ? 'зі ' : 'з ') + x;
+
 function buildUk(sel: Selection): string {
   const word = (f: Field, id: string | null) => row(f).words.find((x) => x.id === id);
   const form = (f: Single) => word(f, sel[f])?.form;
@@ -164,7 +167,7 @@ function buildUk(sel: Selection): string {
   if (sel.inst.length) {
     const lead = word('inst', sel.inst[0])!.uk;
     s += `: ${/і$/.test(lead) ? 'ведуть' : 'веде'} ${lead}`;
-    if (sel.inst.length > 1) s += `, з ${joinAnd(sel.inst.slice(1).map((i) => word('inst', i)!.form), 'та')}`;
+    if (sel.inst.length > 1) s += `, ${withUk(joinAnd(sel.inst.slice(1).map((i) => word('inst', i)!.form), 'та'))}`;
   }
   const more = some([form('texture'), form('register')]).join(', ');
   const up = (x: string) => x[0].toUpperCase() + x.slice(1);
@@ -184,7 +187,7 @@ export function build(sel: Selection, lang: Lang): string {
 
 // what a block adds at the end of a prompt written by hand
 function phrase(f: Field, x: Word, lang: Lang): string {
-  if (lang === 'uk') return f === 'inst' ? `з ${x.form}` : f === 'metre' ? `розмір ${x.id}` : x.form;
+  if (lang === 'uk') return f === 'inst' ? withUk(x.form) : f === 'metre' ? `розмір ${x.id}` : x.form;
   if (f === 'inst') return `with ${x.id}`;
   if (f === 'key') return `in ${x.id}`;
   if (f === 'register') return `in the ${x.id}`;
@@ -242,17 +245,52 @@ const BANDS: Record<string, string[][]> = {
   soundtrack: [['strings', 'choir'], ['piano', 'strings'], ['harp', 'strings', 'choir']],
   metal: [['distorted guitar', 'electric bass', 'drums']],
 };
-const MOODS: Record<string, string[]> = { metal: ['dark', 'energetic', 'epic'], rock: ['energetic', 'happy', 'dark'] };
+const MOODS: Record<string, string[]> = {
+  pop: ['gentle', 'happy', 'energetic', 'romantic'], rock: ['energetic', 'happy', 'dark', 'epic'],
+  classical: ['gentle', 'romantic', 'energetic', 'dark', 'epic'], jazz: ['gentle', 'happy', 'energetic', 'romantic'],
+  folk: ['gentle', 'happy', 'energetic', 'romantic'], electronic: ['happy', 'energetic', 'dark', 'epic', 'dreamy', 'meditative'],
+  soundtrack: ['gentle', 'happy', 'energetic', 'romantic', 'dark', 'epic', 'dreamy', 'meditative'], metal: ['dark', 'energetic', 'epic'],
+};
+const MAJOR = ['C major', 'G major', 'F major', 'D major'], MINOR = ['A minor', 'E minor', 'D minor', 'C minor'];
+// words that don't go together, from pairs the training captions seldom have and from plain sense; each pair stands once
+const CLASH: Record<string, string[]> = {
+  gentle: ['fast', '150 BPM', 'loud', 'thick texture', 'busy texture'],
+  romantic: ['fast', '150 BPM', 'loud', 'busy texture'],
+  meditative: ['fast', '120 BPM', '150 BPM', 'loud', 'busy texture'],
+  dreamy: ['fast', '150 BPM', 'loud'],
+  happy: ['slow', '70 BPM', ...MINOR],
+  energetic: ['slow', '70 BPM', 'soft', 'sparse texture', 'thin texture'],
+  epic: ['soft', 'thin texture'],
+  dark: MAJOR,
+  metal: ['slow', '70 BPM', '100 BPM', 'soft', 'sparse texture', 'thin texture', 'high register', '3/4', '6/8', ...MAJOR],
+  rock: ['slow', '70 BPM', 'soft', 'high register', '3/4', '6/8'],
+  pop: ['low register', '3/4', '6/8'],
+  electronic: ['low register', '3/4', '6/8'],
+  jazz: ['low register', '6/8'],
+  soft: ['thick texture', 'busy texture'],
+  loud: ['sparse texture', 'thin texture'],
+  slow: ['busy texture'],
+  '70 BPM': ['busy texture'],
+  'high register': ['electric bass', 'double bass'],
+  'low register': ['flute', 'violin', 'trumpet', 'harp'],
+};
+const clash = (a: string, b: string) => !!(CLASH[a]?.includes(b) || CLASH[b]?.includes(a));
 
+// 45% an example, else blocks drawn one after another, each among the values that go with the ones before it
 export function randomPrompt(lang: Lang): string {
   if (Math.random() < 0.45) return R(EXAMPLES[lang][R<Level>(['short', 'medium', 'rich', 'rich'])]);
-  const pick = (f: Single, p = 1) => (Math.random() < p ? R(row(f).words).id : null);
-  const genre = R(Object.keys(BANDS));
-  const bpm = pick('bpm', 0.35);
+  const genre = R(Object.keys(BANDS)), inst = R(BANDS[genre]), mood = R(MOODS[genre]);
+  const said = [genre, mood, ...inst];
+  const pick = (f: Single, p = 1) => {
+    const fit = row(f).words.map((x) => x.id).filter((id) => !said.some((s) => clash(s, id)));
+    if (!fit.length || Math.random() >= p) return null;
+    said.push(R(fit));
+    return said[said.length - 1];
+  };
+  const key = pick('key'), bpm = pick('bpm', 0.35);
   return build({
-    genre, inst: R(BANDS[genre]), mood: MOODS[genre] ? R(MOODS[genre]) : pick('mood'), key: pick('key'),
-    tempo: bpm ? null : pick('tempo', 0.7), bpm, dynamics: pick('dynamics', 0.5), texture: pick('texture', 0.5),
-    register: pick('register', 0.3), metre: pick('metre', 0.3),
+    genre, inst, mood, key, bpm, tempo: bpm ? null : pick('tempo', 0.7), dynamics: pick('dynamics', 0.5),
+    texture: pick('texture', 0.5), register: pick('register', 0.3), metre: pick('metre', 0.3),
   }, lang);
 }
 
