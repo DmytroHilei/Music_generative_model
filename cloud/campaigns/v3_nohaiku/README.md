@@ -14,6 +14,13 @@ ending B (`LONG_ITERS`). About +3 h 50 for `pfinl` + `pfinhl` at V3's 1.64 s/it.
 Rule for ending B, fixed before the run: `pfinhl` replaces `pfinh` only if named or match rise by more than the seed gap (0.03), paired on the
 same captions, with no score falling beyond the limits above, and the held-out loss at 4,096-8,192 notes is not worse than `pfinh`'s.
 
+**Result (2026-12-27): the release is `pfinhl` (ending B), against this rule.** 495 captions, raw `f1`, paired, `pfinhl` - `pfinh`: named +0.023
+(+0.007 to +0.039), match +0.019 (+0.001 to +0.038), both under the 0.03 bar; key +0.032 (-0.012 to +0.077); loss at 4,096-8,192 notes +0.013
+(+0.010 to +0.015). The rule keeps `pfinh`. Chosen after it by the user: under the shipped preset `pfinhl` leads on key, tempo, instruments, match
+and length (none of the gaps beyond chance), pieces stop at 2,048 notes, and in a blind test (25 captions, best of 4, one listener,
+`eval/compare/blind_listen.py`) `pfinh` / `pfinhl` / V2 were liked best 9 / 8 / 8 times and fitted the caption best 7 / 11 / 7 times. Both endings pass
+the Haiku rule below.
+
 | | V3 | here |
 |---|---|---|
 | free-text captions, GigaMIDI files | 133,682 (Haiku 119,036, Qwen 14,646) | 251,555 (Gemma 236,909, Qwen 14,646) |
