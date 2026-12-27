@@ -257,7 +257,7 @@ Raw scores: [`docs/head2head/`](docs/head2head/README.md).
 
 ## Pretrained models
 
-The four models are on Hugging Face under CC BY-NC-SA 4.0, one repository each, with the weights
+The three models are on Hugging Face under CC BY-NC-SA 4.0, one repository each, with the weights
 (`model_bf16.pt` for the scripts here; `model.safetensors` + `config.json` without pickle) and a model card. The
 validation numbers are on different sets and cannot be compared across rows:
 
@@ -265,15 +265,13 @@ validation numbers are on different sets and cannot be compared across rows:
 |---|---|---|---|---|
 | [musicar-L-caption](https://huggingface.co/Dimitri-206265/musicar-L-caption) | 477M (+ the CLaMP 3 text encoder, 278M) | 2,048 notes, caption (EN / UK), length | captioned GigaMIDI held-out 1.935 (version 2: 1.914, version 1: 1.898) | [png](docs/figures/architecture.png) |
 | [musicar-L](https://huggingface.co/Dimitri-206265/musicar-L) | 464M | 2,048 notes, 129 instruments | clean GigaMIDI 1.679 | [png](docs/figures/base_450m.png) |
-| [musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) | 108M | 2,048 notes, 129 instruments | GigaMIDI 2.232 (original split, shares files with training) | [png](docs/figures/base_107m_band.png) |
-| [musicar-S-piano](https://huggingface.co/Dimitri-206265/musicar-S-piano) | 107M | 512 notes, solo piano | Aria-MIDI 5.706 | [png](docs/figures/base_107m_piano.png) |
+| [musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) | 108M | 2,048 notes, 129 instruments | clean GigaMIDI 1.830 | musicar-L's, with 14 layers of width 768 |
 
 - **musicar-L-caption:** musicar-L after the caption fine-tune: follows a caption in English or Ukrainian and a
   length in seconds. Version 3 (2026-12-27) is the default; version 2 loads with `revision="v2-clamp3"`, version 1
   (`checkpoints/f1_cap`) with `revision="v1-labse"`.
 - **musicar-L:** multi-instrument with window conditions; the base of musicar-L-caption.
-- **musicar-S:** the piano model grown to 129 instruments and RoPE; the base of the 107M caption pilots.
-- **musicar-S-piano:** solo piano; the earlier model.
+- **musicar-S:** musicar-L's recipe at 108M, on GigaMIDI and Aria-MIDI. Version 1 loads with `revision="v1"`.
 
 ```bash
 hf download Dimitri-206265/musicar-L-caption --local-dir checkpoints/musicar-L-caption
@@ -296,10 +294,9 @@ Measured, one piece at a time, in notes per second:
 |---|---|---|---|---|
 | musicar-L-caption | 4 GB GPU in bf16, or about 6 GB of RAM | about 145 (version 3, `caption_v3` preset) | 96 (version 1) | |
 | musicar-L | 2 GB GPU (1.09 GiB peak) or about 3 GB of RAM | 127 | 156 | 14.3 |
-| musicar-S | 1 GB GPU (0.35 GiB peak) | 432 | 326 | 36–47 |
-| musicar-S-piano | 1 GB GPU (0.33 GiB peak) | 628 | 717 | 45–50 |
+| musicar-S, version 1 | 1 GB GPU (0.35 GiB peak) | 432 | 326 | 36–47 |
 
-The three base models were measured on the laptop before musicar 0.3.6 made single-note attention faster, and were
+The two base models were measured on the laptop before musicar 0.3.6 made single-note attention faster, and were
 not re-measured. Real time needs about 24 notes per second for multi-instrument music and about 8 for solo piano (the
 real continuations of the head-to-head). Nothing has been measured on a Raspberry Pi yet.
 
@@ -353,7 +350,7 @@ MP3 rendering needs `fluidsynth`, `ffmpeg` and a General MIDI soundfont (`fluid-
 
 ### The released models without the repo
 
-In the browser: the [musicar Space](https://huggingface.co/spaces/Dimitri-206265/musicar) (all four models on ZeroGPU, a few free GPU minutes a day) and the
+In the browser: the [musicar Space](https://huggingface.co/spaces/Dimitri-206265/musicar) (all three models on ZeroGPU, a few free GPU minutes a day) and the
 [Colab notebook](https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/main/notebooks/musicar_colab.ipynb) (a free GPU for longer sessions). From Python or the command line:
 
 ```bash
@@ -363,7 +360,7 @@ pip install "musicar[text] @ git+https://github.com/DmytroHilei/Music_generative
 
 ```python
 import musicar
-model = musicar.from_pretrained("musicar-S")   # musicar-L, musicar-S, musicar-S-piano, musicar-L-caption, user/repo
+model = musicar.from_pretrained("musicar-S")   # musicar-L, musicar-S, musicar-L-caption, user/repo
 musicar.generate(model, n_notes=1000, seed=0).write("x.mid")      # a pretty_midi.PrettyMIDI
 musicar.generate(model, prompt="song.mid", instruments=[0, 33, 128], num_samples=4, seed=1)   # a list of 4
 caption = musicar.from_pretrained("musicar-L-caption")

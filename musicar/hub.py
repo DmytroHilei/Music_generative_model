@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 
 OWNER = 'Dimitri-206265'
-MODELS = ('musicar-L', 'musicar-S', 'musicar-S-piano', 'musicar-L-caption')  # short names of the released models
+MODELS = ('musicar-L', 'musicar-S', 'musicar-L-caption')  # short names of the released models
 
 
 # a Hub id: user/repo, ASCII letters, digits, '-', '_', '.'; no '--' or '..'; no part starting or ending in '-' / '.'
@@ -93,7 +93,7 @@ NOT_HERE = dict(checkpoint='is set by musicar.from_pretrained(name_or_path)', mo
 
 def from_pretrained(name_or_path, device='auto', dtype='auto', revision=None):
     """A model ready to generate (Generator: eval mode, dropout 0). name_or_path: a released model (musicar-L,
-    musicar-S, musicar-S-piano, musicar-L-caption), any 'user/repo' Hub id, or a local checkpoint file / run
+    musicar-S, musicar-L-caption), any 'user/repo' Hub id, or a local checkpoint file / run
     directory. device 'auto' = CUDA when available, else the CPU; dtype 'auto' = bf16 on CUDA GPUs with compute
     capability 8.0+ (Ampere and newer), float32 on older GPUs (e.g. Colab's T4), the CPU and MPS; or 'fp32' / 'bf16'
     / 'fp16' / a torch dtype. revision: a Hub branch, tag or commit."""

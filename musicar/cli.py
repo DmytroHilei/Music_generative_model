@@ -6,7 +6,7 @@ released model, the command line over musicar/generation/piece.py (options: --he
     musicar-generate --model musicar-L-caption --config caption_v3 --text "a sad slow piano ballad" --length-seconds 60
 
 --model (= --checkpoint) takes a checkpoint file or run directory, a released model (musicar-L, musicar-S,
-musicar-S-piano, musicar-L-caption) or a Hub id (user/repo). Next to each MIDI an MP3 is rendered when fluidsynth,
+musicar-L-caption) or a Hub id (user/repo). Next to each MIDI an MP3 is rendered when fluidsynth,
 ffmpeg and the --soundfont are installed (skipped with a note when one is missing); --no-mp3 skips it.
 """
 
@@ -57,10 +57,8 @@ def main(argv=None):
 
     local = args.checkpoint not in MODELS and not args.checkpoint.startswith(OWNER + '/')
     if getattr(args, 'checkpoint_from_preset', False) and local and not Path(args.checkpoint).exists():
-        last = Path(args.config[-1]).stem if args.config else ''
-        released = dict(piano='musicar-S-piano').get(last, 'musicar-L-caption')
         raise SystemExit(f"--config {' '.join(args.config)} names the checkpoint {args.checkpoint}, which is not here "
-                         f"(it lives in the training repo): pass a model, e.g. --model {released}")
+                         f"(it lives in the training repo): pass a model, e.g. --model musicar-L-caption")
     try:
         gen = from_pretrained(args.checkpoint, args.device, args.dtype)
     except FileNotFoundError as e:

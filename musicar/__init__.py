@@ -2,7 +2,7 @@
 (musicar/hub.py):
 
     import musicar
-    model = musicar.from_pretrained('musicar-S')    # musicar-L, musicar-S, musicar-S-piano, musicar-L-caption
+    model = musicar.from_pretrained('musicar-S')    # musicar-L, musicar-S, musicar-L-caption
     musicar.generate(model, n_notes=500, seed=0).write('x.mid')
 """
 
