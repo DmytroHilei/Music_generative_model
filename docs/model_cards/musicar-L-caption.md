@@ -367,7 +367,7 @@ notes per second.
 |---|---|
 | `model.safetensors` + `config.json` | Weights and model settings (what `musicar.from_pretrained` loads) |
 | `text_encoder.safetensors` | The CLaMP 3 text encoder with its fine-tuned layers (float32) |
-| `caption_table_head.pt` | The network that reads genre and key from the caption (version 3) |
+| `caption_table_head.safetensors` | The network that reads genre and key from the caption (version 3) |
 | `model_bf16.pt` | The training checkpoint, for the repository's scripts (`generate.py --checkpoint`, `train.py`) |
 | `LICENSE-clamp3.txt` | The MIT license of the CLaMP 3 weights |
 | `diagram.png` | The architecture diagram |

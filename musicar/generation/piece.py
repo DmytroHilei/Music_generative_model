@@ -433,13 +433,13 @@ class Generator:
         print(f"Checkpoint: {self.checkpoint} (iter {self.iter}), "
               f"device {self.device}, {str(self.dtype).replace('torch.', '')}")
         # per-file attribute tables (MusicConfig.n_tab): their values come from --text through the caption -> table
-        # head saved next to the checkpoint (musicar.text.table_head.HEAD_FILE); without one they stay 'unknown'
+        # head saved next to the checkpoint (musicar.text.table_head.for_checkpoint); without one they stay 'unknown'
         self.table_head = None
         if getattr(self.config, 'n_tab', 0):
-            from musicar.text.table_head import HEAD_FILE, for_checkpoint
+            from musicar.text.table_head import HUB_FILE, for_checkpoint
             self.table_head = for_checkpoint(self.checkpoint, self.config.n_tab)
             if self.table_head is None:
-                print(f"Tables: no {HEAD_FILE} next to the checkpoint, so the tables stay 'unknown'")
+                print(f"Tables: no {HUB_FILE} (or .pt) next to the checkpoint, so the tables stay 'unknown'")
 
     def run(self, args, progress=None, on_notes=None):
         """All --num-samples x --best-of candidates as Pieces, best first (generation order without --text and

@@ -2,7 +2,8 @@
 A checkpoint as the Hub repos hold it (musicar/hub.py, read_checkpoint): model.safetensors (bf16, no pickle) and
 config.json (library, model_args, dtype, iter_num, text_encoder), plus text_encoder.safetensors when the checkpoint
 trained the top layers of its text encoder (train.py text_train_layers; read_checkpoint loads that file from next to
-model.safetensors), and model_bf16.pt itself (the repos keep it for the training code).
+model.safetensors), caption_table_head.safetensors when the model has attribute tables (from the caption_table_head.pt next to
+the checkpoint), and model_bf16.pt itself (the repos keep it for the training code).
 
 --bundle-encoder (CLaMP 3 only, MIT): text_encoder.safetensors holds the whole text tower in float32 (the frozen
 layers from the C2 checkpoint, the trained ones from the model), so users don't download the 2.5 GB C2 checkpoint
@@ -22,10 +23,12 @@ import torch
 from safetensors.torch import save_file
 
 from musicar.model.checkpoint import strip_compile_prefix, torch_load
+from musicar.text.table_head import HEAD_FILE, HUB_FILE, export
 
 LIBRARY = 'musicar (github.com/DmytroHilei/Music_generative_model)'
 LABSE = 'sentence-transformers/LaBSE'
 NEEDS = '0.3.5'  # the first release that loads other text encoders and text_encoder.safetensors
+NEEDS_TABLES = '0.4.5'  # the first release that fetches the caption -> table head
 
 
 def cast(state, dtype):
@@ -60,6 +63,12 @@ def main(src, out, bundle_encoder=False, block_size=None):
         (out / 'text_encoder.safetensors').unlink()  # a frozen encoder: no stale file from an earlier export
     if config.get('text_encoder', LABSE) != LABSE or (out / 'text_encoder.safetensors').exists():
         config['requires_musicar'] = NEEDS  # older packages would run the model on LaBSE without a word
+    (out / HUB_FILE).unlink(missing_ok=True)  # no stale head from an earlier export
+    if args.get('n_tab'):
+        head = src.parent / HEAD_FILE
+        assert head.exists(), f'{head}: missing, a model with attribute tables needs it (tools/caption_head/attach.py)'
+        export(head, out / HUB_FILE)
+        config['requires_musicar'] = NEEDS_TABLES
     (out / 'config.json').write_text(json.dumps(config, indent=2) + '\n')
     if src.resolve() != (out / 'model_bf16.pt').resolve():
         shutil.copyfile(src, out / 'model_bf16.pt')

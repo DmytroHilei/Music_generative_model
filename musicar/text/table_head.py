@@ -13,6 +13,7 @@ names (EN and UK), checked against the facts the captioner got (tools/caption_he
 get the same from user prompts: other wording, lower case, abbreviations, typos (noisy()).
 """
 import random
+import json
 import random
 import re
 
@@ -320,7 +321,8 @@ def mode_keys(table_head, text, tab, rows, seed):
 
 # the head of a checkpoint with tables lives next to it, with the model's table layout: generation finds it there,
 # so a caption is all a user gives (tools/caption_head/attach.py writes it)
-HEAD_FILE = 'caption_table_head.pt'
+HEAD_FILE = 'caption_table_head.pt'            # training runs (attach)
+HUB_FILE = 'caption_table_head.safetensors'    # the Hub repos (export): no pickle
 
 
 def attach(head, checkpoint_dir, names, widths, defaults=None):
@@ -332,14 +334,33 @@ def attach(head, checkpoint_dir, names, widths, defaults=None):
     return path
 
 
+def export(src, dst):
+    """The HEAD_FILE `src` as a safetensors file `dst`: the weights, and config, layout and defaults as JSON in its metadata."""
+    from safetensors.torch import save_file
+    ck = read(src)
+    meta = {k: json.dumps(ck[k]) for k in ('config', 'layout', 'defaults') if k in ck}
+    save_file({k: v.contiguous() for k, v in ck['state'].items()}, str(dst), metadata=meta)
+
+
+def read(path):
+    """{config, state, layout[, defaults]} of a HEAD_FILE or HUB_FILE."""
+    if not str(path).endswith('.safetensors'):
+        return torch.load(path, map_location='cpu', weights_only=True)
+    from safetensors import safe_open
+    with safe_open(str(path), framework='pt') as f:
+        return dict({k: json.loads(v) for k, v in f.metadata().items() if k in ('config', 'layout', 'defaults')},
+                    state={k: f.get_tensor(k) for k in f.keys()})
+
+
 def for_checkpoint(checkpoint_file, n_tab):
-    """(head, names, widths) saved next to a checkpoint file, or None when there is none; the layout must add up to
-    the model's n_tab."""
+    """(head, names, widths) saved next to a checkpoint file (HUB_FILE next to a .safetensors one, else HEAD_FILE), or None
+    when there is none; the layout must add up to the model's n_tab."""
     from pathlib import Path
-    path = Path(checkpoint_file).parent / HEAD_FILE
-    if not path.exists():
+    order = (HUB_FILE, HEAD_FILE) if str(checkpoint_file).endswith('.safetensors') else (HEAD_FILE, HUB_FILE)
+    path = next((p for p in (Path(checkpoint_file).parent / f for f in order) if p.exists()), None)
+    if path is None:
         return None
-    ck = torch.load(path, map_location='cpu', weights_only=False)
+    ck = read(path)
     head = CaptionTableHead(**ck['config'])
     head.load_state_dict(ck['state'])
     head.defaults = ck.get('defaults', {})
