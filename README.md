@@ -257,21 +257,27 @@ Raw scores: [`docs/head2head/`](docs/head2head/README.md).
 
 ## Pretrained models
 
-The three models are on Hugging Face under CC BY-NC-SA 4.0, one repository each, with the weights
+The four models are on Hugging Face under CC BY-NC-SA 4.0, one repository each, with the weights
 (`model_bf16.pt` for the scripts here; `model.safetensors` + `config.json` without pickle) and a model card. The
 validation numbers are on different sets and cannot be compared across rows:
 
 | Model | Parameters | Context | Validation (nats / note) | Diagram |
 |---|---|---|---|---|
 | [musicar-L-caption](https://huggingface.co/Dimitri-206265/musicar-L-caption) | 477M (+ the CLaMP 3 text encoder, 278M) | 2,048 notes, caption (EN / UK), length | captioned GigaMIDI held-out 1.935 (version 2: 1.914, version 1: 1.898) | [png](docs/figures/architecture.png) |
+| [musicar-S-caption](https://huggingface.co/Dimitri-206265/musicar-S-caption) | 119M (+ the CLaMP 3 text encoder, 278M) | 2,048 notes, caption (EN / UK), length | captioned GigaMIDI held-out 2.151 | musicar-L-caption's, with 14 layers of width 768 |
 | [musicar-L](https://huggingface.co/Dimitri-206265/musicar-L) | 464M | 2,048 notes, 129 instruments | clean GigaMIDI 1.679 | [png](docs/figures/base_450m.png) |
 | [musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) | 108M | 2,048 notes, 129 instruments | clean GigaMIDI 1.830 | musicar-L's, with 14 layers of width 768 |
 
 - **musicar-L-caption:** musicar-L after the caption fine-tune: follows a caption in English or Ukrainian and a
   length in seconds. Version 3 (2026-12-27) is the default; version 2 loads with `revision="v2-clamp3"`, version 1
   (`checkpoints/f1_cap`) with `revision="v1-labse"`.
+- **musicar-S-caption:** the same fine-tune on the 108M model: a quarter of the size, about 2.5 times as fast. On 198 MidiCaps
+  test captions it plays the named key in 74% (musicar-L-caption: 80%) and 69% of the named instruments (69%).
 - **musicar-L:** multi-instrument with window conditions; the base of musicar-L-caption.
 - **musicar-S:** musicar-L's recipe at 108M, on GigaMIDI and Aria-MIDI. Version 1 loads with `revision="v1"`.
+
+Many held-out GigaMIDI songs have another version of the same song in the training data (95 of 200 sampled ones share more than
+half of their melody with one), so these losses are lower than on new music.
 
 ```bash
 hf download Dimitri-206265/musicar-L-caption --local-dir checkpoints/musicar-L-caption
@@ -293,6 +299,7 @@ Measured, one piece at a time, in notes per second:
 | Model | Minimum | Laptop RTX 5060 | The Space's GPU | Laptop CPU (Ryzen AI 9 HX 370, float32) |
 |---|---|---|---|---|
 | musicar-L-caption | 4 GB GPU in bf16, or about 6 GB of RAM | about 145 (version 3, `caption_v3` preset) | 96 (version 1) | |
+| musicar-S-caption | 3 GB GPU in bf16 | about 370 (`caption_v3` preset) | | |
 | musicar-L | 2 GB GPU (1.09 GiB peak) or about 3 GB of RAM | 127 | 156 | 14.3 |
 | musicar-S, version 1 | 1 GB GPU (0.35 GiB peak) | 432 | 326 | 36–47 |
 
@@ -360,7 +367,7 @@ pip install "musicar[text] @ git+https://github.com/DmytroHilei/Music_generative
 
 ```python
 import musicar
-model = musicar.from_pretrained("musicar-S")   # musicar-L, musicar-S, musicar-L-caption, user/repo
+model = musicar.from_pretrained("musicar-S")   # musicar-L, musicar-S, musicar-L-caption, musicar-S-caption, user/repo
 musicar.generate(model, n_notes=1000, seed=0).write("x.mid")      # a pretty_midi.PrettyMIDI
 musicar.generate(model, prompt="song.mid", instruments=[0, 33, 128], num_samples=4, seed=1)   # a list of 4
 caption = musicar.from_pretrained("musicar-L-caption")

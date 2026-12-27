@@ -7,7 +7,8 @@ The released models are on the Hugging Face Hub, not here:
 |---|---|---|
 | musicar-L | `Dimitri-206265/musicar-L` | `musicar.from_pretrained('musicar-L')` |
 | musicar-L-caption | `Dimitri-206265/musicar-L-caption` (v3; v2 under `v2-clamp3`, v1 under `v1-labse`) | `musicar.from_pretrained('musicar-L-caption')` |
-| musicar-S | `Dimitri-206265/musicar-S` | `musicar.from_pretrained('musicar-S')` |
+| musicar-S-caption | `Dimitri-206265/musicar-S-caption` | `musicar.from_pretrained('musicar-S-caption')` |
+| musicar-S | `Dimitri-206265/musicar-S` (v2; v1 under `v1`) | `musicar.from_pretrained('musicar-S')` |
 
 ## Layout
 

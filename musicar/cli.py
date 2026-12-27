@@ -6,7 +6,7 @@ released model, the command line over musicar/generation/piece.py (options: --he
     musicar-generate --model musicar-L-caption --config caption_v3 --text "a sad slow piano ballad" --length-seconds 60
 
 --model (= --checkpoint) takes a checkpoint file or run directory, a released model (musicar-L, musicar-S,
-musicar-L-caption) or a Hub id (user/repo). Next to each MIDI an MP3 is rendered when fluidsynth,
+musicar-L-caption, musicar-S-caption) or a Hub id (user/repo). Next to each MIDI an MP3 is rendered when fluidsynth,
 ffmpeg and the --soundfont are installed (skipped with a note when one is missing); --no-mp3 skips it.
 """
 
