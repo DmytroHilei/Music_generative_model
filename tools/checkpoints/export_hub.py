@@ -3,7 +3,8 @@ A checkpoint as the Hub repos hold it (musicar/hub.py, read_checkpoint): model.s
 config.json (library, model_args, dtype, iter_num, text_encoder), plus text_encoder.safetensors when the checkpoint
 trained the top layers of its text encoder (train.py text_train_layers; read_checkpoint loads that file from next to
 model.safetensors), caption_table_head.safetensors when the model has attribute tables (from the caption_table_head.pt next to
-the checkpoint), and model_bf16.pt itself (the repos keep it for the training code).
+the checkpoint; with --bundle-encoder also caption_table_encoder.safetensors, the original weights of the trained encoder
+layers, which the head reads), and model_bf16.pt itself (the repos keep it for the training code).
 
 --bundle-encoder (CLaMP 3 only, MIT): text_encoder.safetensors holds the whole text tower in float32 (the frozen
 layers from the C2 checkpoint, the trained ones from the model), so users don't download the 2.5 GB C2 checkpoint
@@ -23,7 +24,7 @@ import torch
 from safetensors.torch import save_file
 
 from musicar.model.checkpoint import strip_compile_prefix, torch_load
-from musicar.text.table_head import HEAD_FILE, HUB_FILE, export
+from musicar.text.table_head import ENCODER_FILE, HEAD_FILE, HUB_FILE, export
 
 LIBRARY = 'musicar (github.com/DmytroHilei/Music_generative_model)'
 LABSE = 'sentence-transformers/LaBSE'
@@ -48,12 +49,14 @@ def main(src, out, bundle_encoder=False, block_size=None):
     if args.get('text_dim'):
         config['text_encoder'] = args.get('text_encoder') or LABSE
     enc = ck.get('text_encoder_state') or {}
+    original = {}  # the trained layers as they were: the caption -> table head reads the original tower
     if bundle_encoder:
         from musicar.text.encoder import CLAMP3, _clamp3_text_state
         assert config.get('text_encoder') == CLAMP3, f"--bundle-encoder is for CLaMP 3, not {config.get('text_encoder')}"
         full = cast(_clamp3_text_state(), torch.float32)
         unknown = sorted(set(enc) - set(full))
         assert not unknown, f'trained encoder tensors not in the C2 text tower: {unknown[:4]}'
+        original = {k: full[k].clone() for k in enc}
         full.update(cast(enc, torch.float32))
         save_file(full, str(out / 'text_encoder.safetensors'))
         config['text_encoder_bundled'] = True
@@ -64,10 +67,13 @@ def main(src, out, bundle_encoder=False, block_size=None):
     if config.get('text_encoder', LABSE) != LABSE or (out / 'text_encoder.safetensors').exists():
         config['requires_musicar'] = NEEDS  # older packages would run the model on LaBSE without a word
     (out / HUB_FILE).unlink(missing_ok=True)  # no stale head from an earlier export
+    (out / ENCODER_FILE).unlink(missing_ok=True)
     if args.get('n_tab'):
         head = src.parent / HEAD_FILE
         assert head.exists(), f'{head}: missing, a model with attribute tables needs it (tools/caption_head/attach.py)'
         export(head, out / HUB_FILE)
+        if original:
+            save_file(original, str(out / ENCODER_FILE))
         config['requires_musicar'] = NEEDS_TABLES
     (out / 'config.json').write_text(json.dumps(config, indent=2) + '\n')
     if src.resolve() != (out / 'model_bf16.pt').resolve():

@@ -323,6 +323,9 @@ def mode_keys(table_head, text, tab, rows, seed):
 # so a caption is all a user gives (tools/caption_head/attach.py writes it)
 HEAD_FILE = 'caption_table_head.pt'            # training runs (attach)
 HUB_FILE = 'caption_table_head.safetensors'    # the Hub repos (export): no pickle
+# the head reads the original (frozen) text encoder, a release bundles its own trained one: the original weights of the
+# layers that were trained, so the original tower is rebuilt from the bundled one, without the 2.5 GB C2 download
+ENCODER_FILE = 'caption_table_encoder.safetensors'
 
 
 def attach(head, checkpoint_dir, names, widths, defaults=None):
@@ -352,9 +355,30 @@ def read(path):
                     state={k: f.get_tensor(k) for k in f.keys()})
 
 
-def for_checkpoint(checkpoint_file, n_tab):
+def original_tower(checkpoint_file, state):
+    """The text tower the head was trained on: the release's bundled one (`state`, the model's text_encoder_state) with the
+    original weights of its trained layers (ENCODER_FILE next to the checkpoint); None when either is missing."""
+    from pathlib import Path
+    from musicar.text.encoder import CLAMP3, bundled_state
+    path = Path(checkpoint_file).parent / ENCODER_FILE
+    if bundled_state(CLAMP3, state) is None or not path.exists():
+        return None
+    from safetensors.torch import load_file
+    original = load_file(str(path))
+    unknown = sorted(set(original) - set(state))
+    assert not unknown, f'{path}: tensors not in the bundled tower: {unknown[:4]}'
+    return {**state, **original}
+
+
+def head_encoder(head):
+    """The frozen text encoder of `head` (loaded once per process): from the release's files, else the original checkpoint."""
+    from musicar.text.encoder import get_encoder
+    return get_encoder(head.encoder_name, state=getattr(head, 'encoder_state', None))
+
+
+def for_checkpoint(checkpoint_file, n_tab, text_encoder_state=None):
     """(head, names, widths) saved next to a checkpoint file (HUB_FILE next to a .safetensors one, else HEAD_FILE), or None
-    when there is none; the layout must add up to the model's n_tab."""
+    when there is none; the layout must add up to the model's n_tab. text_encoder_state: the model's, for original_tower."""
     from pathlib import Path
     order = (HUB_FILE, HEAD_FILE) if str(checkpoint_file).endswith('.safetensors') else (HEAD_FILE, HUB_FILE)
     path = next((p for p in (Path(checkpoint_file).parent / f for f in order) if p.exists()), None)
@@ -364,6 +388,7 @@ def for_checkpoint(checkpoint_file, n_tab):
     head = CaptionTableHead(**ck['config'])
     head.load_state_dict(ck['state'])
     head.defaults = ck.get('defaults', {})
+    head.encoder_state = original_tower(checkpoint_file, text_encoder_state)
     names, widths = [n for n, _ in ck['layout']], [w for _, w in ck['layout']]
     assert sum(widths) == n_tab, f'{path}: layout {ck["layout"]} does not add up to the model\'s {n_tab} numbers'
     return head.eval(), names, widths
