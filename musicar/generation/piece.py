@@ -66,7 +66,7 @@ def build_parser():
     parser.add_argument("--checkpoint", "--model", type=str, default=None,
                         help="checkpoint file, or a run directory (uses model_bf16.pt, else best.pt, ckpt.pt, "
                              "model.safetensors + config.json), or a released model on the Hugging Face Hub: "
-                             "musicar-L, musicar-S, musicar-S-piano, musicar-L-caption or any user/repo id "
+                             "musicar-L, musicar-S, musicar-L-caption, musicar-S-caption or any user/repo id "
                              "(downloaded once, then cached)")
     parser.add_argument("--output", type=str, default="generated.mid",
                         help="output MIDI; with --num-samples > 1 a _<i> suffix is added")

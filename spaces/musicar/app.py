@@ -1,5 +1,5 @@
 """musicar demo Space on ZeroGPU: text to MIDI with musicar-L-caption (English or Ukrainian), and MIDI from the start
-or continuing an uploaded file with musicar-L, musicar-S and musicar-S-piano.
+or continuing an uploaded file with musicar-L and musicar-S.
 
 Models: https://huggingface.co/Dimitri-206265 - code: https://github.com/DmytroHilei/Music_generative_model
 
@@ -48,13 +48,12 @@ COLAB = ("https://colab.research.google.com/github/DmytroHilei/Music_generative_
          "notebooks/musicar_colab.ipynb")
 
 # cap = most notes per request; notes / temperature = the controls' start values; rate = notes per second on the
-# Space's GPU (bf16), about 75% of the speed measured there at 2,048 notes (caption 96 at 1,173 notes, L 156, S 326,
-# S-piano 717), for the GPU time a request asks ZeroGPU for (gpu_seconds)
+# Space's GPU (bf16), about 75% of the speed measured there at 2,048 notes (caption 96 at 1,173 notes, L 156,
+# S version 1 326), for the GPU time a request asks ZeroGPU for (gpu_seconds)
 MODELS = {
     "musicar-L-caption": dict(cap=2048, notes=2048, temperature=1.1, piano=False, text=True, rate=70),
     "musicar-L": dict(cap=2048, notes=1024, temperature=0.9, piano=False, text=False, rate=120),
-    "musicar-S": dict(cap=2048, notes=1024, temperature=0.85, piano=False, text=False, rate=250),
-    "musicar-S-piano": dict(cap=2048, notes=1024, temperature=0.9, piano=True, text=False, rate=500),
+    "musicar-S": dict(cap=2048, notes=1024, temperature=0.9, piano=False, text=False, rate=250),
 }
 NOTES_PER_SECOND = 80  # the caption model's note budget per second of music asked for (the densest example wrote 82)
 START_S, MAX_GPU_S = 8, 60  # a request's GPU start-up (worker, weights, CUDA graph) and the most it asks for
@@ -71,31 +70,6 @@ OUT = os.path.join(tempfile.gettempdir(), "musicar_space")  # one folder per req
 KEEP_S = 6 * 3600
 SEED_MAX = 2**31 - 1
 
-
-def builtin_start(path):
-    """A plain 4-bar band start for musicar-S, which has no start-of-piece token and gets very dense when started from
-    nothing: I-V-vi-IV in C at 110 bpm, piano half-note chords, eighth-note bass roots, kick / snare / hi-hat."""
-    beat = 60 / 110
-    pm = pretty_midi.PrettyMIDI(initial_tempo=110)
-    piano, bass = pretty_midi.Instrument(program=0), pretty_midi.Instrument(program=33)
-    drums = pretty_midi.Instrument(program=0, is_drum=True)
-    for bar, (root, chord) in enumerate([(36, (60, 64, 67)), (43, (59, 62, 67)), (45, (57, 60, 64)),
-                                         (41, (57, 60, 65))]):
-        t = bar * 4 * beat
-        for half in (0, 2):
-            piano.notes += [pretty_midi.Note(72, p, t + half * beat, t + (half + 1.9) * beat) for p in chord]
-        bass.notes += [pretty_midi.Note(84, root, t + k * beat / 2, t + (k + 0.9) * beat / 2) for k in range(8)]
-        for k in range(8):
-            onset = t + k * beat / 2
-            drums.notes.append(pretty_midi.Note(60, 42, onset, onset + 0.1))
-            if k % 2 == 0:
-                drums.notes.append(pretty_midi.Note(96, 36 if k % 4 == 0 else 38, onset, onset + 0.1))
-    pm.instruments += [piano, bass, drums]
-    pm.write(path)
-    return path, sum(len(i.notes) for i in pm.instruments)
-
-
-START, START_NOTES = builtin_start(os.path.join(tempfile.gettempdir(), "musicar_space_start.mid"))
 
 if DEVICE == "cpu":
     torch.set_num_threads(int(os.environ.get("MUSICAR_THREADS", os.cpu_count() or 2)))
@@ -290,9 +264,6 @@ def generate(name, text, length, n_notes, temperature, seed, mode, programs, pro
             raise gr.Error(f"The first {min(prompt_notes, len(onsets))} notes of the file already last {heard:.0f} s "
                            f"of the {length:.0f} s asked for: raise the Length, lower the Prompt notes, or untick "
                            "'Start the result with the prompt'")
-    started = name == "musicar-S" and not prompt  # no start token: continue the built-in start, left out
-    if started:
-        prompt, prompt_notes = START, START_NOTES
     progress(0, desc="Waiting for a GPU")
     t0 = time.time()
     data, error, took = run_model(name, n_notes, text, float(temperature), seed, instruments, prompt or None,
@@ -313,9 +284,7 @@ def generate(name, text, length, n_notes, temperature, seed, mode, programs, pro
     status = (f"**{notes:,} notes, {seconds:.1f} s of music**" + (", the prompt included" if keep else "")
               + f". Generated in {took:.1f} s" + ("" if keep else f" ({notes / max(took, 1e-6):.0f} notes/s)")
               + (f" after {start:.0f} s getting a GPU" if start >= 1 else "") + f"; seed {seed}.  \n"
-              + f"{len(names)} instrument{'s' if len(names) != 1 else ''}: {', '.join(names)}"
-              + ("  \nmusicar-S has no start token, so it continued a built-in 4-bar start (left out of the result)"
-                 if started else ""))
+              + f"{len(names)} instrument{'s' if len(names) != 1 else ''}: {', '.join(names)}")
     return (render(path, seconds) if notes else None), path, piano_roll(midi), status
 
 
@@ -332,11 +301,10 @@ with gr.Blocks(title="musicar", delete_cache=(3600, KEEP_S)) as demo:  # Gradio'
         "# musicar\n"
         "MIDI from the [musicar](https://github.com/DmytroHilei/Music_generative_model) models, written one note at "
         "a time. [musicar-L-caption](https://huggingface.co/Dimitri-206265/musicar-L-caption) writes from a "
-        "description in English or Ukrainian (477M). [musicar-L](https://huggingface.co/Dimitri-206265/musicar-L) (464M), "
-        "[musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) (108M, 128 General MIDI instruments and drums) "
-        "and [musicar-S-piano](https://huggingface.co/Dimitri-206265/musicar-S-piano) (107M, solo piano) start on "
-        "their own or continue an uploaded MIDI file, which usually sounds best. From the start musicar-L mostly "
-        "stays with one instrument, and musicar-S, which has no start token, continues a built-in 4-bar start.  \n"
+        "description in English or Ukrainian (477M). [musicar-L](https://huggingface.co/Dimitri-206265/musicar-L) (464M) and "
+        "[musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) (108M) start on "
+        "their own or continue an uploaded MIDI file, which usually sounds best: from the start they mostly stay with "
+        "one instrument.  \n"
         "Each request borrows a GPU for a few seconds (ZeroGPU). Hugging Face gives every visitor a daily GPU "
         "allowance: about 2 minutes without an account, 5 when logged in. For longer sessions use the "
         f"[Colab notebook]({COLAB}). The models are CC BY-NC-SA 4.0 (non-commercial use).")

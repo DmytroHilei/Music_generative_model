@@ -43,8 +43,8 @@ from musicar.data.loader import DRUM_PROGRAM, _note_tokens, tokenize_midi, token
 from musicar.data.midi_io import note_events, render_mp3, tokens_to_midi  # noqa: E402
 
 SOUNDFONT = '/usr/share/sounds/sf2/FluidR3_GM.sf2'
-MODELS = ('musicar-L', 'musicar-S-piano', 'musicar-L-caption')
-PIANO_ONLY = {'musicar-S-piano'}  # piano models: run on the piano seeds only
+MODELS = ('musicar-L', 'checkpoints/musicar-S-piano', 'musicar-L-caption')
+PIANO_ONLY = {'checkpoints/musicar-S-piano'}  # piano models: run on the piano seeds only
 GEN = dict(max_new_tokens=1000, keep_prompt=True, num_samples=4, seed=1234, temperature=0.85, top_p=0.9)
 FULL_CAP = 1024
 WINDOW = 10.0  # seconds before / after the seam
@@ -253,7 +253,7 @@ def generate(seeds, models, out, pool):
 # spaces/musicar/app.py as deployed on 2026-11-26 (live when Alex tried it): its MODELS table, slider defaults and
 # run_model options. One request = one sample with its own seed, through musicar.generate like the Space
 SPACE = {'musicar-L': dict(temperature=0.9, n_notes=1024, instruments='sample'),
-         'musicar-S-piano': dict(temperature=0.9, n_notes=1024, instruments='piano'),
+         'checkpoints/musicar-S-piano': dict(temperature=0.9, n_notes=1024, instruments='piano'),
          'musicar-L-caption': dict(temperature=0.9, length=30.0, instruments='sample',
                                    text='a calm, slow and quiet piano piece')}  # the Description box's default
 SPACE_PROMPT_NOTES, SPACE_SEEDS = 64, (1234, 1235, 1236, 1237)

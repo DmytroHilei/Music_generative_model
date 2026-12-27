@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 
 OWNER = 'Dimitri-206265'
-MODELS = ('musicar-L', 'musicar-S', 'musicar-S-piano', 'musicar-L-caption')  # short names of the released models
+MODELS = ('musicar-L', 'musicar-S', 'musicar-L-caption', 'musicar-S-caption')  # short names of the released models
 
 
 # a Hub id: user/repo, ASCII letters, digits, '-', '_', '.'; no '--' or '..'; no part starting or ending in '-' / '.'
@@ -93,8 +93,7 @@ NOT_HERE = dict(checkpoint='is set by musicar.from_pretrained(name_or_path)', mo
 
 def from_pretrained(name_or_path, device='auto', dtype='auto', revision=None):
     """A model ready to generate (Generator: eval mode, dropout 0). name_or_path: a released model (musicar-L,
-    musicar-S, musicar-S-piano, musicar-L-caption), any 'user/repo' Hub id, or a local checkpoint file / run
-    directory. device 'auto' = CUDA when available, else the CPU; dtype 'auto' = bf16 on CUDA GPUs with compute
+    musicar-S, musicar-L-caption, musicar-S-caption), any 'user/repo' Hub id, or a local checkpoint file / run directory. device 'auto' = CUDA when available, else the CPU; dtype 'auto' = bf16 on CUDA GPUs with compute
     capability 8.0+ (Ampere and newer), float32 on older GPUs (e.g. Colab's T4), the CPU and MPS; or 'fp32' / 'bf16'
     / 'fp16' / a torch dtype. revision: a Hub branch, tag or commit."""
     from musicar.generation.piece import Generator
@@ -130,7 +129,7 @@ def generate(model, n_notes=None, prompt=None, prompt_notes=None, instruments='s
     None = from the start; prompt_notes None = 64 (128 with retrieve). instruments (multi-instrument models): 'sample' =
     the model picks them, 'piano' / None = all piano, a list of GM programs (128 = drums) = only those, 'prompt' = the
     prompt's own; piano models play piano with 'sample'. text: a caption (English or Ukrainian) for models with text
-    input (musicar-L-caption; needs pip install 'musicar[text]'). seed: None = a random seed (printed with the run;
+    input (the caption models; needs pip install 'musicar[text]'). seed: None = a random seed (printed with the run;
     pass it to get the same piece again). preset: name(s) of generation presets (musicar/generation/presets, e.g. 'f1'
     for musicar-L-caption). progress: called as progress(done, total, detail) after every generated note (notes
     over all rows and candidates). options: any other generate.py option, dashes or underscores (e.g.

@@ -48,6 +48,7 @@ def test_names():
     # name fails before any download
     assert hub.repo_id('musicar-S') == 'Dimitri-206265/musicar-S'
     assert hub.repo_id('musicar-L-caption') == 'Dimitri-206265/musicar-L-caption'
+    assert hub.repo_id('musicar-S-caption') == 'Dimitri-206265/musicar-S-caption'
     assert hub.repo_id('someone/my-model.v2') == 'someone/my-model.v2'
     assert hub.repo_id('musicar-XL') is None and hub.repo_id('/a/b/c') is None
     with tempfile.TemporaryDirectory() as d:
