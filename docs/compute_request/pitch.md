@@ -19,7 +19,8 @@ Dmytro Hilei, bachelor student · [code](https://github.com/DmytroHilei/Music_ge
 | Claim | Number | Against |
 |---|---|---|
 | Continues real multi-instrument music more faithfully (CLaMP 3 retrieval of the true continuation, 96 prompts, 1,000 new notes) | MRR **0.811** | AMT large (780M) 0.640, SkyTNT medium (234M) 0.666; ahead of both in all 10,000 paired draws |
-| Follows short captions, in two languages (caption following F) | English **1.07**, Ukrainian **0.95** | MIDI-LLM (1.7B) 0.60 / 0.09, Text2midi 0.54 / 0.06 |
+| Follows short captions, in two languages (caption following F) | English **1.23**, Ukrainian **1.30** | MIDI-LLM (1.7B) 0.60 / 0.09, Text2midi 0.54 / 0.06 |
+| Plays the key and tempo a long caption names (198 held-out MidiCaps captions) | exact key **0.803**, tempo bin **0.621** | MIDI-LLM 0.313 / 0.389, Text2midi 0.308 / 0.323; ahead in all 2,000 paired draws |
 | Training outcome was forecast before the run | predicted 5.47–5.72, measured **5.706** (107M model) | |
 | Runs on small hardware | 127 notes/s on an 8 GB laptop GPU, 1.1 GiB of memory, about 5× real time | |
 
@@ -30,10 +31,10 @@ CLaMP 3.
 
 ## What it cannot do yet
 
-On 495 long MidiCaps test captions musicar-L-caption is last of three systems: exact key 0.042 (the shuffled floor is
-0.051) against 0.317 for MIDI-LLM. Its frozen LaBSE encoder and 13M adapter read short captions and miss key and tempo
-in long ones. The larger runs unfreeze the top encoder layers and train the caption stage on more varied
-captions; this table is the target they have to move.
+On long MidiCaps captions about 3 in 10 of the instruments a caption names do not appear (recall 0.686; real files 0.833, MIDI-LLM
+0.657), and pieces are sparser than real ones (14.5 against 17.8 notes per second). In a blind listening test with one listener
+version 3 was not liked better than version 2: it follows captions better, but the music itself did not get clearly better.
+That is what a larger pretrained base has to move.
 
 ## Scaling
 

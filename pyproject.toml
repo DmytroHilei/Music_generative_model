@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# LaBSE captions: musicar-L-caption, --text, --retrieve, section captions
+# text encoders (CLaMP 3, LaBSE): musicar-L-caption, --text, --retrieve, section captions
 text = ["transformers>=4.56"]
 # for a clone of the repo: train.py, data preparation, eval scripts (pip install -e ".[train]"; requirements.txt =
 # everything)

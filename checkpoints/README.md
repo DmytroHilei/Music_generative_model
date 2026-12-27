@@ -6,7 +6,7 @@ The released models are on the Hugging Face Hub, not here:
 | Model | Hub repo | Load |
 |---|---|---|
 | musicar-L | `Dimitri-206265/musicar-L` | `musicar.from_pretrained('musicar-L')` |
-| musicar-L-caption | `Dimitri-206265/musicar-L-caption` (v2; v1 under the tag `v1-labse`) | `musicar.from_pretrained('musicar-L-caption')` |
+| musicar-L-caption | `Dimitri-206265/musicar-L-caption` (v3; v2 under `v2-clamp3`, v1 under `v1-labse`) | `musicar.from_pretrained('musicar-L-caption')` |
 | musicar-S | `Dimitri-206265/musicar-S` | `musicar.from_pretrained('musicar-S')` |
 | musicar-S-piano | `Dimitri-206265/musicar-S-piano` | `musicar.from_pretrained('musicar-S-piano')` |
 
@@ -23,7 +23,7 @@ One folder per run, named after the run (`out_dir` of `train.py`). A run folder 
 | `run.env` | Machine settings of a cloud run (`cloud/setup/preflight.py`) |
 
 Large runs are moved to other disks and linked here by symlink, so a folder can point to a disk that is not mounted.
-`caption_v2` links into the Hugging Face cache (the released weights).
+`caption_v2` links into the Hugging Face cache (version 2's released weights); `v3` is version 3 (`r0_pfinhl`, with `caption_table_head.pt` next to it).
 
 ## What is kept
 

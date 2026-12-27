@@ -217,3 +217,13 @@ notes with half the windows at piece starts (f1_cap). Text follow F from text_ev
   AMT 0.247, musicar-L-caption 0.213, Music-Llama 0.200, the prompt alone 0.258 over 1,000 notes; musicar-L ahead of AMT
   and SkyTNT medium in all 10,000 draws at 1,000 and 200 notes. Piano: Aria 0.216, musicar-L 0.211
   (Aria ahead over 200 notes, 0.208 vs 0.181), so D's piano order does not carry over.
+- **musicar-L-caption version 3** (2026-12-26): from musicar-L, 11,600 caption steps with free-text captions for 265,555 files and
+  tables of genre, key, tempo and instruments, then 300 steps at 8,192 notes (`cloud/campaigns/v3_nohaiku`). First 200 MidiCaps test
+  captions, version 3 / version 2 / MIDI-LLM / real: exact key 0.803 / 0.596 / 0.313 / 0.611, tempo bin 0.621 / 0.409 / 0.389 / 0.601,
+  instrument recall 0.686 / 0.643 / 0.657 / 0.833. Short captions: F 1.23 / 1.30 (version 2: 1.25 / 1.34). Held-out CE 1.935 (1.914).
+  A shorter build (7,200 steps) scored slightly lower on the captions and slightly better on loss past 4,096 notes. Blind
+  listening (one listener, 25 captions, best of 4), version 3 / shorter build / version 2: liked best 8 / 9 / 8, fits the caption best
+  11 / 7 / 7. Raw tables: [`docs/head2head/`](head2head/README.md).
+- **A table slot nobody filled:** version 3's key table has one slot per exact key, so "a piece in a minor key" left it empty and minor
+  came out in 52% of the pieces. Giving each piece a random key in the asked mode brought it to 92% (major: 44% -> 3% minor;
+  measured on the shorter build).
