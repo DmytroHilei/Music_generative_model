@@ -43,7 +43,7 @@ result.
 Hugging Face gives every visitor a daily ZeroGPU allowance (2 minutes without an account, 5 with a free one, 40 with
 PRO). A request reserves its expected GPU time up front (start-up plus its notes at about 75% of the speeds above,
 with a margin: at most 45 s) and is charged the time it uses. For longer sessions use the
-[Colab notebook](https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/transformer-v2/notebooks/musicar_colab.ipynb).
+[Colab notebook](https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/main/notebooks/musicar_colab.ipynb).
 
 ## Run it locally
 

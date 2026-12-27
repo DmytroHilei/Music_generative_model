@@ -44,7 +44,7 @@ except Exception:
 CUDA_GRAPH = os.environ.get("MUSICAR_CUDA_GRAPH", "1") != "0"  # decode by replaying a captured CUDA graph
 SOUNDFONT = os.environ.get("SOUNDFONT", "/usr/share/sounds/sf2/FluidR3_GM.sf2")  # packages.txt: fluid-soundfont-gm
 RATE = 32000  # audio sample rate
-COLAB = ("https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/transformer-v2/"
+COLAB = ("https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/main/"
          "notebooks/musicar_colab.ipynb")
 
 # cap = most notes per request; notes / temperature = the controls' start values; rate = notes per second on the

@@ -66,12 +66,8 @@ One page for a compute request: [`docs/compute_request/pitch.md`](docs/compute_r
       (0.280) and Music-Llama (0.561) on D as well;
     - on solo piano musicar-L's note rate is closer to the real one than Aria's (D 0.035 vs 0.074), while CLaMP 3 has
       the two level over 1,000 notes and Aria ahead over the first 200;
-    - from short captions, musicar-L-caption version 3 follows better than MIDI-LLM and Text2midi (F 1.23 vs 0.60 /
-      0.54 in English, 1.30 vs 0.09 / 0.06 in Ukrainian; level with version 2's 1.25 / 1.34);
-    - on long MidiCaps test captions version 3 leads both on exact key (0.803 vs 0.313 / 0.308; version 2 0.596) and tempo
-      bin (0.621 vs 0.389 / 0.323; real files 0.601), and is level with MIDI-LLM on named instruments (recall 0.686 vs 0.657);
-    - in a blind listening test (one listener, 25 captions) version 3 was not liked better than version 2: its gain is in
-      following the caption.
+    - from long MidiCaps test captions, musicar-L-caption version 3 plays the asked key in 80% of the pieces (MIDI-LLM and
+      Text2midi 31%, version 2 60%) and the asked tempo in 62% (39% and 32%, version 2 41%).
 - **Rejected after testing:** mixture of experts, a bigger pitch head, future-prediction heads, velocity augmentation
   (kept in [`musicar/model/rejected.py`](musicar/model/rejected.py) with their results).
 
@@ -245,98 +241,17 @@ CLaMP 3 does not keep this order (the same score as for the continuations above,
 Over 1,000 notes musicar-L and Aria are level on contrast (musicar-L ahead in 33% of the draws, on closeness in 99%);
 over the first 200 Aria leads (99% on contrast).
 
-**Text to MIDI, short captions**: 28 prompts (15 English and 12 Ukrainian captions and the empty prompt), 16 pieces
-each, 60 s asked of musicar. F = caption following over 9 English and 8 Ukrainian contrasts (each contrast's measured
-difference divided by a fixed "clearly audible" step; higher = follows). Caption match = the share of checkable
-requests a piece meets, judged with our caption builder's thresholds, so it favours our models. Runaway = share of
-10-s windows above 40 notes per second; copies = share of notes inside an exact repeat of 16 or more chords (real songs: 0.120). Both presets were tuned or checked on these captions, so our
-rows are optimistic:
+**Text to MIDI.** 198 long captions from the [MidiCaps](https://arxiv.org/abs/2406.02255) test set, not used in training or tuning; one piece
+per caption, first 40 s, key and tempo estimated from the notes ([`eval/compare/h2h_midicaps.py`](eval/compare/h2h_midicaps.py)):
 
-| System | Parameters | F, English | F, Ukrainian | Caption match | Notes / s | Runaway | Copies |
-|---|---|---|---|---|---|---|---|
-| **musicar-L-caption v3**, `caption_v3` preset | 477M + 278M encoder | 1.23 | 1.30 | **0.943** | 9.5 | **0.005** | 0.147 |
-| **musicar-L-caption v2**, `caption_v2` preset (0.3.10) | 477M + 278M encoder | **1.25** | **1.34** | 0.912 | 11.9 | 0.018 | 0.011 |
-| **musicar-L-caption v1**, `f1` preset | 477M + 471M encoder | 1.07 | 0.95 | 0.857 | 8.8 | 0.021 | 0.031 |
-| [MIDI-LLM](https://huggingface.co/slseanwu/MIDI-LLM_Llama-3.2-1B) | 1.72B | 0.60 | 0.09 | 0.553 | 24.6 | 0.141 | 0.021 |
-| [Text2midi](https://huggingface.co/amaai-lab/text2midi) | 250M (incl. its frozen FLAN-T5 encoder) | 0.54 | 0.06 | 0.554 | 23.3 | 0.090 | 0.016 |
-
-Both other models learned text to MIDI from MidiCaps' English captions and hardly react to Ukrainian ones; they have
-no length input and stop at their authors' token budgets (35 s and 25 s on average). `caption_v2` and `caption_v3` keep pieces to
-about 2.5 instruments where `f1` spreads over about 10. Version 3 repeats itself about as much as real songs do; version 2's
-stricter repetition penalty keeps copies near zero.
-Starting version 1 from a real 128-note GigaMIDI opening picked by the caption (`--retrieve gigamidi_replay_train`)
-scored F 1.08 / 1.15; this was not measured on versions 2 and 3.
-
-**Text to MIDI, MidiCaps test captions.** The prompts above are short and suit our models; these are long English
-captions of [MidiCaps](https://arxiv.org/abs/2406.02255), the data both other models learned text to MIDI from. 500
-rows were drawn from the 1,374 test rows outside GigaMIDI's train split, the replay store and any train file with the
-same notes ([`eval/compare/h2h_midicaps.py`](eval/compare/h2h_midicaps.py)); one file per caption, scored on its
-first 40 s. TB (tempo bin) and CK / CKD (exact key / key or its relative) follow
-[Text2midi's paper](https://arxiv.org/abs/2412.16526), with tempo and key estimated from the notes because our files
-carry no tempo event. That puts even the real files near 0.6, so compare these numbers with each other, not with the
-papers'. The first 200 rows, all three versions with their presets:
-
-| Score | v3 | v2 (0.3.10) | v1 | MIDI-LLM | Text2midi | real files | random captions |
-|---|---|---|---|---|---|---|---|
-| TB | **0.621** | 0.409 | 0.247 | 0.389 | 0.323 | 0.601 | 0.232 |
-| CK | **0.803** | 0.596 | 0.035 | 0.313 | 0.308 | 0.611 | 0.040 |
-| CKD | **0.854** | 0.682 | 0.076 | 0.409 | 0.348 | 0.652 | 0.076 |
-| Instrument recall | **0.686** | 0.643 | 0.406 | 0.657 | 0.434 | 0.833 | 0.181 |
-| Instrument Jaccard | 0.530 | 0.507 | 0.235 | **0.542** | 0.227 | 0.694 | 0.096 |
-| Caption match (our thresholds) | **0.829** | 0.756 | 0.549 | 0.607 | 0.554 | 0.713 | 0.398 |
-| Notes per second | 14.5 | 18.9 | 14.3 | 25.5 | 23.0 | 17.8 | |
-| Runaway (10-s windows) | **0.003** | 0.024 | 0.042 | 0.139 | 0.077 | 0.076 | |
-
-Version 3 is ahead of version 2, MIDI-LLM and Text2midi on tempo, key and caption match in every bootstrap draw. On instruments it
-cannot be separated from MIDI-LLM (ahead on recall in 84% of the draws, on Jaccard in 31%). Scores above the real files' mean
-the music is more clear-cut than real songs, not better; its pieces are also sparser than the real ones.
-
-Version 1 was at the floor on key because training windows were transposed by up to ±5 semitones while the caption
-kept the file's key, so the named key was right in about 1 window in 11. Version 2 moves the key name with the notes,
-uses the CLaMP 3 text encoder with trained top layers and ran 3,600 caption steps; the three were not separated (the
-key fix alone, on the frozen LaBSE at 1,200 steps, gave 0.091).
-
-**Version 1 on all the drawn rows**, with [CLaMP 3](https://arxiv.org/abs/2502.10362) scores; versions 2 and 3 have
-not been run on these. 5 of the 500 later turned out to share notes with the replay store, so 495 are scored. real = the true
-files against their own targets (ceiling); shuffled = against another prompt's (floor). MRR = how well a caption
-finds its own piece among 100 others; Fréchet = distance of the files to real ones in CLaMP 3's space
-([`eval/compare/h2h_clamp3.py`](eval/compare/h2h_clamp3.py)):
-
-| Score | musicar-L-caption v1 | MIDI-LLM | Text2midi | real | shuffled |
+| | **v3** | v2 | MIDI-LLM | Text2midi | real files |
 |---|---|---|---|---|---|
-| TB: tempo in the asked bin | 0.244 | **0.400** | 0.345 | 0.608 | 0.248 |
-| TBT: or a neighbouring bin | 0.620 | **0.640** | **0.640** | 0.739 | 0.600 |
-| CK: exact key | 0.042 | **0.317** | 0.309 | 0.586 | 0.051 |
-| CKD: or the relative major / minor | 0.075 | **0.420** | 0.378 | 0.636 | 0.099 |
-| Instrument recall | 0.425 | **0.664** | 0.426 | 0.809 | 0.167 |
-| Family recall | 0.728 | **0.812** | 0.685 | 0.856 | 0.392 |
-| Instrument Jaccard | 0.250 | **0.554** | 0.221 | 0.671 | 0.093 |
-| Caption match (our thresholds) | 0.526 | **0.609** | 0.557 | 0.711 | 0.388 |
-| CLaMP 3 MRR | 0.122 | **0.276** | 0.156 | 0.469 | 0.052 |
-| CLaMP 3 Fréchet (lower = closer) | 193 | **112** | 154 | 33 | |
-| Runaway (10-s windows) | **0.036** | 0.148 | 0.072 | 0.059 | |
+| Exact key | **80%** | 60% | 31% | 31% | 61% |
+| Tempo | **62%** | 41% | 39% | 32% | 60% |
+| Named instruments | **69%** | 64% | 66% | 43% | 83% |
+| Caption match | **83%** | 76% | 61% | 55% | 71% |
 
-Version 1 is last on tempo, key, caption match and CLaMP 3, and at the floor on tempo bins and key; on instruments it
-is level with Text2midi and behind MIDI-LLM. Text2midi's 3 unusable files score 0. On the short English prompts above
-CLaMP 3 gives the opposite order (MRR 0.321 vs 0.239 MIDI-LLM, 0.257 Text2midi).
-
-Four other decoding settings were tried with version 1 on 100 more eligible test captions, the next ones after the
-500, with the `f1` preset on the same 100 as the paired control (MRR here among 99 other captions):
-
-| musicar-L-caption v1, 100 spare captions | TB | CK | CKD | Instrument recall | Caption match | CLaMP 3 MRR | Runaway |
-|---|---|---|---|---|---|---|---|
-| f1 preset | 0.24 | 0.06 | 0.10 | 0.46 | 0.548 | 0.118 | 0.050 |
-| top-p 0.9 | 0.20 | 0.06 | 0.09 | 0.42 | 0.512 | 0.141 | 0.163 |
-| keep-style and lock-instruments off | 0.25 | 0.04 | 0.09 | 0.47 | 0.545 | 0.090 | 0.035 |
-| guidance 4.0 (preset 2.5) | 0.18 | 0.05 | 0.09 | 0.49 | 0.543 | 0.123 | 0.057 |
-| `--retrieve gigamidi_replay_train` | **0.26** | **0.20** | **0.27** | 0.47 | **0.607** | **0.150** | **0.030** |
-| real | 0.55 | 0.63 | 0.66 | 0.87 | 0.742 | 0.454 | 0.037 |
-| shuffled | 0.23 | 0.06 | 0.17 | 0.20 | 0.388 | 0.042 | |
-
-The three decoding settings leave tempo and key at the shuffled floor: decoding could not fix them, and for key the
-cause was in training (above). `--retrieve` raises the exact key from 0.06 to 0.20 and caption match from 0.548 to
-0.607 (each above the preset in 99.9% of the draws) and leaves tempo where it was: the key comes with the real
-opening the caption picks, which the model continues.
+Short captions, Ukrainian, earlier versions and the sampling ablations: [`docs/musicar-L-caption.md`](docs/musicar-L-caption.md).
 
 Raw scores: [`docs/head2head/`](docs/head2head/README.md).
 
@@ -439,7 +354,7 @@ MP3 rendering needs `fluidsynth`, `ffmpeg` and a General MIDI soundfont (`fluid-
 ### The released models without the repo
 
 In the browser: the [musicar Space](https://huggingface.co/spaces/Dimitri-206265/musicar) (all four models on ZeroGPU, a few free GPU minutes a day) and the
-[Colab notebook](https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/transformer-v2/notebooks/musicar_colab.ipynb) (a free GPU for longer sessions). From Python or the command line:
+[Colab notebook](https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/main/notebooks/musicar_colab.ipynb) (a free GPU for longer sessions). From Python or the command line:
 
 ```bash
 pip install "git+https://github.com/DmytroHilei/Music_generative_model"                 # inference only
@@ -491,26 +406,13 @@ so the long sampling settings don't have to be typed each time. Presets stack (`
 wins) and any flag given on the command line overrides them, e.g. `--config s50 --cfg-scale 2 --best-of 8`.
 `config/generate` is a link to `musicar/generation/presets/`, so the installed package has them too (`preset="caption_v3"`).
 
-| | `caption_v3` | `caption_v2` | `f1` | `caption` | `s50` |
-|---|---|---|---|---|---|
-| **For** | songs from a caption with musicar-L-caption v3 | songs from a caption with musicar-L-caption v2 | songs from a caption with musicar-L-caption v1 | songs from a caption, borrowed opening | songs from a caption (older pilot) |
-| **Checkpoint** | `checkpoints/v3` (the Hub release) | `checkpoints/caption_v2` (the Hub's `v2-clamp3`) | `checkpoints/f1_cap` (the Hub's `v1-labse`) | `checkpoints/multi_control` (not released) | `checkpoints/forget_s50_v2` (not released) |
-| **Model** | musicar-L-caption v3 (CLaMP 3 text encoder, attribute tables) | musicar-L-caption v2 (CLaMP 3 text encoder) | musicar-L-caption v1 (LaBSE text encoder), 477M | 450M multi-instrument with instrument-set conditioning, 464M | 107M caption pilot (section arm s50), 119M |
-| **Starts from** | the start token | the start token (the app: optionally a real opening) | the start token | a real 128-note GigaMIDI opening picked by the caption | the start token |
-| **Caption** | as `caption_v2`; also fills the genre, key, tempo and instrument tables | read by the model, guidance 4 on the first 32 notes, then none | read by the model, guidance 2.5 | picks the opening and ranks the candidates; the model has no text input | read by the model, guidance 3 |
-| **Temperature** | 1.1, top-p 0.96 | 1.1, top-p 0.9 | 1.1 | 0.85 (default) | 0.9 |
-| **Candidates** | 1 | 1 | 1 | best 1 of 4 by caption match | best 1 of 4 by caption match |
-| **Repetition** | DRY 1 on pitch-class chords, 16 repeated chords allowed | DRY 3 on pitch-class chords, 8 repeated chords allowed | DRY 3 on pitch-class chords | DRY 3 on pitch-class chords | DRY 3 on pitch-class chords |
-| **Length** | as `f1`, with a stronger push to end near the length (`eos_ramp` 1) | as `f1` | `--length-seconds` (model input), no end before 85% of it, at most 2,048 notes | 1,500 notes | 1,500 notes |
-| **Other** | as `caption_v2`, with instrument push 5 and tempo lock 4; no style hold | as `f1`; runaway guard at 40 notes/s; instrument push +10 on the families the caption names (first 128 notes, until 4 notes each); tempo lock 10 on the caption's tempo (16th grid, first 64 notes, beat 2); first note within 1 s, no gap over 4 s (0.3.10) | stops a row at 1.2× the length | instruments sampled | instruments sampled |
-| **Chosen by** | V3 decoding search 2026-12-24 on 300 MidiCaps dev captions, on an earlier v3 build: distance to real songs 0.309 -> 0.240, ends within 15% of the length 0.42 -> 0.83 | gen_search v2 2026-12-11 + listening: b04, J 1.054 (cfg 4 throughout 1.000, opposite-caption null 0.987, `f1`'s guidance 0.958); DRY allowed 8 (0.3.8): verbatim copies 0.24 -> 0.01; guard + push + tempo lock (0.3.9, 300 MidiCaps dev captions): tempo bin 0.30 -> 0.45, instrument recall 0.55 -> 0.65, runaway 0.12 -> 0.02; gap caps (0.3.10, 100 dev captions): opening silence > 3 s 53% -> 0%, gaps > 4 s inside 14% -> 0% | gen_search 2026-10-28: b19, J 0.786 (b20 0.709, b14 0.560; F1 without the caption phase 0.295, gated out) | listening, 2026-10-24 | cfg 1 / 2 / 3 comparison, 2026-10-24 |
+| Preset | For |
+|---|---|
+| `caption_v3` | musicar-L-caption version 3 |
+| `caption_v2`, `f1` | versions 2 and 1 |
+| `caption`, `s50` | older pilots, not released |
 
-DRY = the repetition penalty of `musicar/generation/repetition.py` (multiplier 3; a passage may repeat 16 chords
-verbatim, then the penalty grows 1.15× per further chord). J = F − 0.25 Q, the decoding-settings search score of
-`tools/sweeps/gen_search.py`: F = caption following, Q = distance to real songs plus runaway and copy penalties
-(results in `results/gen_search/f1/`). Starting `f1` from a retrieved opening (`--retrieve gigamidi_replay_train`) scored J 0.992
-vs 0.805 from the start token in the same check on version 1; the app has it as the "Real opening" switch (not
-measured on versions 2 and 3).
+What each one sets: [`docs/musicar-L-caption.md`](docs/musicar-L-caption.md#all-generation-presets).
 
 ```bash
 .venv/bin/python generate.py --config f1 --text "A melancholic pop rock song with drums, guitar and bass" \
