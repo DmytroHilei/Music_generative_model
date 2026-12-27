@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Codec ceiling (sound ladder, level 3 gate; context/archive/future_directions_2026-10-30.md section 3): real song excerpts
 and their Demucs stems go through a neural audio codec and back (encode -> tokens -> decode). A renderer that predicts

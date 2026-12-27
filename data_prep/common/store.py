@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Token stores of token format v0 (the layout musicar/data/loader.py reads): tokens.u16 (n_notes, 4), programs.u8
 (n_notes,; multi-instrument stores only), offsets.npy (n_files + 1), meta.json, optionally a per-file table

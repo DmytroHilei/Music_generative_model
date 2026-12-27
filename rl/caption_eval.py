@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Caption-following check of a policy: one piece per held-out caption (eval.jsonl rows with a caption) in two settings,
 scored by generation's caption checks (piece.rank: caption match, runaway share, copies, notes / s):

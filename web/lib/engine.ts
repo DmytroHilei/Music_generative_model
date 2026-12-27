@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 // Every call to the generation engine goes through this file (the /v1 contract, context/inference/app.md "Engine API").
 // The engine is the laptop (python -m musicar.serve), later the Pi; 'mock' replays docs/listen pieces (mock.ts).
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Pilot B (2026-12-21, plan B2 / B3 / B4): token format v0 vs v1 on the same files. 10x384 (19.8M), 160M notes per
 # run, the A5 recipe (config/pretrain/scale_ladder.py, random windows, short files packed). Stores from
 # tools/v1/pair_stores.py in PAIRS: <name>_v0 / <name>_v1, the same files in the same order, split by md5, so every

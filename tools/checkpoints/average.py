@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Uniform average of checkpoints of one run (model merging in pretraining, arXiv 2505.12082): theta = mean of the
 inputs' float tensors, in float32, saved in bf16. Non-float tensors, model_args and config come from the last input.

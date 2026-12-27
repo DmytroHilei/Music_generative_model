@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Grader check, step 2 (GPU, the grader venv, not .venv-cuda): every clip of a run scored by MuQ-Eval A1 and
 Audiobox Aesthetics, per soundfont.

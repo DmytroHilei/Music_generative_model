@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Optimizer, LR schedule, freezing and config checks (CPU): python tests/training/test_optim.py  (or pytest tests/)."""
 
 import math

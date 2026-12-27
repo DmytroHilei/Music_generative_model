@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # On the GPU machine: V3's caption phase again (r0_caption.sh arms pfin, pfinh) on captions without Haiku text. Same options as V3 on 2026-12-23,
 # then the longer ending (pfinl, pfinhl) from pfin's state at 5,040 it.
 #   bash cloud/campaigns/v3_nohaiku/run.sh start | fg | status

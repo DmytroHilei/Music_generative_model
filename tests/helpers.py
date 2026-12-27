@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Shared pieces of the CPU tests: tiny models, random batches, synthetic token stores."""
 
 import json

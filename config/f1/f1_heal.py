@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Healing pass after the version 2 caption phase (2026-12-10), loaded after f1.py, f1_cap.py and f1_enc.py: the
 # 3,600 it at block 512 (enc_clamp3_t2_key) raised the held-out CE at block 2048 from 1.882 (F1 long run) to 1.914
 # (v1 after 600 it: 1.898; the 1,200-it arms 1.901-1.904, with or without transposition), and pieces asked for 60 s

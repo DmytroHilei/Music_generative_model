@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Pilot B arm g_v1len: a v1 store whose duration column (tokens.u16 column 2) comes from the paired v0 store, i.e.
 the note length rounded to the 20 ms grid instead of v1's rounded end - rounded onset (musicar-tok v1.rs, absolute
 time). Onsets (delta_time), pitch, velocity and every other v1 column stay v1's. The two stores must hold the same

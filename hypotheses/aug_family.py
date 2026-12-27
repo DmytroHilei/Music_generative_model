@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Instrument swap within its GM family. Per window, every pitched program is mapped through a random permutation of
 its family of 8 (pianos, chromatic percussion, organs, guitars, basses, strings, ensembles, brass, reeds, pipes, synth
 leads, synth pads, synth effects, ethnic, percussive, sound effects): input and target program streams and the

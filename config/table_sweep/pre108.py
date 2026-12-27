@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Table sweep (cloud/campaigns/table_sweep, 2026-12-25): which whole-piece tables go into Polyhymnia's pretraining. The 108M of
 # cap108.py (14x768, 32,768 notes per step) on v1 stores with the five per-note grid inputs, as Polyhymnia: GigaMIDI (the
 # final list's keep files, every captioned one among them) + Galaxy piano. Arms differ only in --table_names (run.sh).

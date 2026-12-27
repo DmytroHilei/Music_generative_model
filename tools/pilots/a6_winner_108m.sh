@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Pilot A6 (planned 2026-12-20): do the A2 / A4 / A5 winners hold at 108M? Two runs of 14x768 (107M), 320M notes each
 # (3 notes / parameter, ~3.5 h per run on the laptop GPU without FP8), on the A5 mixture (GigaMIDI replay store +
 # Aria piano), random windows (half at piece starts, short files padded: captions and tables need one file per window).

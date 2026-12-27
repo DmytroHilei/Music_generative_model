@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Text control pilot P1 (context/archive/text_control.md "Runs"): does the 107M follow captions, and does the trunk need
 # training? Base pilot_mi_grown (107M, 129 instruments, RoPE; grown to BOS/EOS here). Captions from the provisional
 # sampler (musicar/text/captions.py: MidiCaps, XMIDI, features, gated pseudo-labels; English only), LaBSE frozen.

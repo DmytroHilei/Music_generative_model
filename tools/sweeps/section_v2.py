@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Section captions v2 (config/pilots/section_v2.py: change-aware section captions, the new label tables, Aria): a quick
 check of three arms on the same data and LR schedule, then the winner trained on to the end (context/text/

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Section-caption forgetting (context/archive/roadmap.md P0; v2_A0 holds the first section's style and ignores later
 # section captions): short arms continuing v2_A0 (change-aware captions, new labels, Aria, A0) on the same data, each
 # testing one fix, plus all of them together. An overlay on text_pilot.py + section_pilot.py + section_long.py +

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Grader check, step 1c (GPU): can a grader pick the better of two musicar-L-caption pieces for the same caption?
 For every C_caption clip (caption_v2 preset = the Space defaults) the same caption and seed with worse settings:

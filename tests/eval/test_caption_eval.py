@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """caption_eval.py: the scores of one file against its caption."""
 import sys
 from pathlib import Path

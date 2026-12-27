@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 'use client';
 
 // The home page's sample cards (docs/listen) and the faint piano-roll bars behind the headline.

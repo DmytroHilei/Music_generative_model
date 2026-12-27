@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Caption pilot, step 2: send the facts to a captioner in batches and store six captions per file (EN / UK x short /
 medium / long). Both captioners get the same system prompt (prompt.md), the same batches and the same JSON schema.

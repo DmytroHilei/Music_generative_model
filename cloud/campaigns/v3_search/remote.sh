@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Sourced by ship.sh and pull.sh. Takes the ssh arguments as vast.ai prints them (-p PORT root@HOST -L ...):
 # sets HOST, SSH (command as an array) and RSH (the same for rsync -e). The port forward is dropped, only a login needs it.
 HOST= PORT=22

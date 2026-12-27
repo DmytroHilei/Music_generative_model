@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Token stores for the census's smaller sources (4-9), in the same layout as the repo's stores, plus a csv per source that
 the census tools read as a generic source (file_id, split, status kept|failed, n_notes, md5, extras...).

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Switch a caption model to another text encoder without losing its caption reading (2026-12-09, the encoder
 comparison of the F1 caption phase): fresh text adapters for the new encoder's states (text_prefix, and
 section_prefix with section captions) are trained to give the vectors the old adapters give on the old encoder's

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 import type { NextConfig } from 'next';
 
 // `next dev` forwards /v1 to the laptop engine (python -m musicar.serve), so the page and the engine share an origin

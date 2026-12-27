@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Multi-instrument pilot (to-do 13, 2026-10-01): does growing big_107M pay vs scratch at equal steps?
 # Same 107M shape (14L x 768) with RoPE at 2048 context and the instrument attribute, GigaMIDI 0.7 + Aria piano 0.3.
 # 3,000 it x 65,536 notes = 197M notes, ~38.8k notes/s (bench.py) -> ~1.5 h with evals.

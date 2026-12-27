@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Reading exported token stores straight out of a .tar.zst (the census export: <source>/<source>_<part>/<file>), without
 unpacking it to disk.

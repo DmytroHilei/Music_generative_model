@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # The dashboard + to-do page (tools/status.py --web) always on: a systemd user service on 127.0.0.1:$PORT with a fixed
 # token (~/.config/musicar/dashboard_token, made on the first start), published in the tailnet over HTTPS by
 # tailscale serve: https://<machine>.<tailnet>.ts.net/todo?t=<token>, the same link on every network.

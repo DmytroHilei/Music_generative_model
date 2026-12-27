@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Does a caption model play as loud, busy, high, thick and expressive as its caption asks? For models with and without the note
 tables (musicar/text/note_tables.py): 174 captions (English and Ukrainian, three ensembles) ask for
   levels   very low .. very high of one table ('a very soft piece for solo piano'); expression: mechanical / expressive

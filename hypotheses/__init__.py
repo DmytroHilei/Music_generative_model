@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Hypotheses: experimental training changes kept out of the main code until one earns its place.
 
 train.py --hypothesis=<name>[:key=value:key=value] imports hypotheses/<name>.py and calls its Hypothesis at the fixed

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Neighbour votes, blending and the prior-corrected label of data_prep/labels/pseudo/piano_probe.py."""
 
 import sys

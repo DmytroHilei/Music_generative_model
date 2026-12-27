@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 // Stroke icons drawn for musicar (16 px grid unless noted); decorative, so hidden from screen readers.
 
 type P = { size?: number };

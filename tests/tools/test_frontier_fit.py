@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """tools/sweeps/frontier_fit.py on planted data: the surface and a repetition form are recovered, the effective-data
 function matches plan_gates.dprime, the optimiser, and one run() on synthetic runs.json files.
 Run: python tests/tools/test_frontier_fit.py (or pytest tests/)."""

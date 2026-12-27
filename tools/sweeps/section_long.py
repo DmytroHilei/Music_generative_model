@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 The long section arm (config/pilots/section_long.py: A256, change oversampling, 8,000 it) in chunks, with the
 teacher-forced probe around section changes after each chunk and an early stop. context/text/text_control.md

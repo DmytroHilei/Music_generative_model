@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Keeps a part of the Max usage free for other work while a Haiku run (run_all.sh) is going: reads the usage once a
 # minute (usage.py, one tiny Haiku request per reading) and holds the run with its pause file while a level is
 # reached. The run sends no new requests during a hold (the ones in flight finish) and goes on by itself when the

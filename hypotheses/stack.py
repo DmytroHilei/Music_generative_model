@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Several hypotheses in one arm: parts=name/key=value/key=value;name/key=value. The dataset and batch hooks run in
 the order given (each on the previous one's output), every part's model and optimizer hooks are called, and at most
 one part may replace the training forward. train.py splits the --hypothesis spec on ':', so the parts use '/' between

@@ -80,7 +80,8 @@ uv pip install --python .venv/bin/python --no-deps -e .
 
 What is in each folder: [`docs/usage.md`](docs/usage.md#layout).
 
-## Data and licenses
+## Licenses
 
-The models are under CC BY-NC-SA 4.0. The training corpora keep their own licenses (MAESTRO, GiantMIDI and Aria-MIDI are
-non-commercial).
+The code is under the [MIT license](LICENSE), with [parts from other projects](THIRD_PARTY_LICENSES.md). The models are under
+CC BY-NC-SA 4.0. The music samples and the training data are not covered by either: they keep their own terms (MAESTRO, GiantMIDI
+and Aria-MIDI are non-commercial).

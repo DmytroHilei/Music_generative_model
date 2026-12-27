@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Gated DeltaNet linear attention (Yang et al., ICLR 2025, arXiv 2412.06464), as used in the 3 linear : 1 full
 hybrid of Qwen3-Next. Each head keeps a (head_size x head_size) state instead of a KV cache:
 

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Validation loss checks (CPU, tiny model): python tests/eval/test_val_loss.py  (or pytest tests/)."""
 
 import contextlib

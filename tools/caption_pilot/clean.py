@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Rule pass over the free-text captions, no LLM: fixes what is unambiguous, drops a wrong sentence of a long caption, and
 writes a template from the facts (fact_templates.py) where neither works. The originals stay as they are.
 

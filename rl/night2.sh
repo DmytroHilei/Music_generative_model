@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Night 2, after rl/sweep.sh (sweep 1), until DEADLINE (epoch seconds; steps get `timeout` to it, none starts later):
 #   1. winner of sweep 1 by rl/pick_winner.py (rule fixed before the results); none -> two conservative arms
 #      (beta 300 lr 3e-6, beta 1000 lr 1e-5: held back by beta, not by an lr whose update bf16 saving rounds away)

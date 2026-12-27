@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Sampling checks (CPU, tiny untrained models): python tests/generation/test_sampling.py  (or pytest tests/)."""
 
 import sys

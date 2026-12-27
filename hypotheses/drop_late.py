@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Late dropout: no dropout for the first `start` iterations, dropout p from then on (Liu et al. 2023, "Dropout reduces
 underfitting": late dropout against overfitting; Xue et al. 2023: dropout against repeated data). Every nn.Dropout of
 the model (embedding, attention output, MLP) and the attention's own dropout_p switch from 0 to p once, at the first

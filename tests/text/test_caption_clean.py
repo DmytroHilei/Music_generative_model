@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Rule pass over the free captions (tools/caption_pilot/clean.py, clean_rules.py, fact_templates.py). No LanguageTool
 server needed: its matches are given."""
 import random

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
+# Parts from Muon and modded-nanogpt (MIT, Copyright (c) 2024 Keller Jordan), see THIRD_PARTY_LICENSES.md
 """
 Muon optimizer (Keller Jordan, 2024) with the Moonlight update scaling ("Muon is Scalable for LLM Training", 2025),
 plus a tiny wrapper that steps Muon (hidden matrices) and AdamW (everything else) as one optimizer.

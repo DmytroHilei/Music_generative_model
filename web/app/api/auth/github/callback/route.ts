@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 // Sign in with GitHub, step 2: GitHub sends the visitor back here. Who are they, did the owner approve their access
 // request, and if so a new engine token for this browser, handed to the page in a short-lived cookie (not the URL).
 // The page reads ?signin=ok|pending|none|revoked|error (&as=login, &reason=...) and shows what happened.

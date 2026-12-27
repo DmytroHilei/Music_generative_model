@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 The project to-do list as a page of the web dashboard (tools/status.py --web): /todo?t=<token>, laid out like
 Reminders / Microsoft To Do: a sidebar with smart lists (in progress, all open, completed, rejected), the tracks and

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """aug_sweep's commands, run names, records, tables and gate (CPU, no training): python tests/tools/test_aug_sweep.py
 (or pytest tests/)."""
 

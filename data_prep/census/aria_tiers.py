@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Aria-MIDI tier membership: which files of the full tier are also in the pruned / deduped / unique tiers.
 

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # ~1 minute sanity run: python train.py config/pretrain/pretrain.py config/smoke.py
 # The checkpoint goes to a fresh checkpoints/smoke_* folder that is deleted when train.py exits;
 # KEEP_SMOKE=1 keeps it (e.g. to generate from it).

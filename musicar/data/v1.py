@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Token format v1 (musicar_tok; vocabulary locked 2026-12-16 as rust/vocab_v1.json in ../musicar-train): the per-note
 columns a v1 store keeps next to tokens.u16 (one <column>.u16 file each) and their ids as model inputs (plan B1,
 versions.md 0.5.7). tokens.u16 keeps the v0 layout (pitch, velocity, duration, delta_time), with absolute onsets

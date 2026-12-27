@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Splits the captioned files of the final list into training and evaluation (Polyhymnia).
 

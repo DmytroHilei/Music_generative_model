@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 How much a piece repeats itself, chord by chord (musicar/generation/repetition.py): a chord = the pitched notes of
 one onset (drums left out), as a set, with the time since the previous chord. For every chord, the longest earlier

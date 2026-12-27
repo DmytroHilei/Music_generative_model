@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """NoteWindowDataset checks on synthetic token stores: python tests/data/test_dataset.py  (or pytest tests/)."""
 
 import random

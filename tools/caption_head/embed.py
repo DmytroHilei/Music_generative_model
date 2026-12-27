@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Caption vectors of <dir>/texts.jsonl (tools/caption_head/build_data.py) with the frozen text encoder the music
 model uses (TextEncoder.encode: unit vectors, CLaMP 3 = mean over tokens) -> <dir>/emb.npy (float16, row order of
 texts.jsonl). Sorted by length for batching; written in parts of --part texts (<dir>/emb_parts/), so a rerun

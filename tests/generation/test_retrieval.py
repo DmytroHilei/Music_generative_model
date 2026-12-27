@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """musicar/generation/retrieval.py checks (CPU, a word-hashing stand-in for LaBSE):
 python tests/generation/test_retrieval.py  (or tests/run.py)."""
 

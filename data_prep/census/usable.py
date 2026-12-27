@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Usable notes at context 2048, as the training loader counts them, per source and scenario, from the global index.
 

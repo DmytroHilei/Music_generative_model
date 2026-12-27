@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Checkpoint sync between the rented GPU and the Hugging Face Hub (two private model repos used alternately).
 

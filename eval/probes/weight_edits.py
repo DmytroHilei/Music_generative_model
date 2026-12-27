@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Training-free weight edits, scored by teacher-forced CE (sum of the note heads + program) on held-out windows:
 fit / pick on the even windows ('fit'), report on the odd ones ('test'), same windows for every edit (paired).

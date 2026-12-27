@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Model checks (CPU, tiny models): python tests/model/test_gpt.py  (or pytest tests/)."""
 
 import sys

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Near-duplicate (MinHash) pass for the Galaxy files the census doesn't have, against the census and within Galaxy.
 

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """The CI reports of tests/ci.py (logs/ci/: index.html, <run>/report.html, report.txt, test logs) on the dashboard
 (tools/status.py --web) at /ci/. Read-only; files outside logs/ci are refused (the 'latest' symlink points inside)."""
 

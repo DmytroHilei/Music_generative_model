@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
+# Parts from nanoGPT (MIT, Copyright (c) 2022 Andrej Karpathy), see THIRD_PARTY_LICENSES.md
 """
 Poor man's configurator (from nanoGPT). Usage:
     python train.py config/pretrain/pretrain.py --batch_size=8 --wandb_log=False

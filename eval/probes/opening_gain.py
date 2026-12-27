@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Where the caption acts: the teacher-forced text gain per note position after BOS (the CE with another file's caption
 minus the CE with the own caption, and vs no caption), over the first --notes notes of held-out labeled openings, in

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Linear probe: do a model's hidden states know genre / emotion / key mode? Text-control plan 15h, phase 1.4 (the gate
 for cluster labels).

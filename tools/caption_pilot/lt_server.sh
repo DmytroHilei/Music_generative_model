@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Local LanguageTool server for clean.py (Ukrainian grammar + spelling; no LLM, nothing leaves the machine).
 #   tools/caption_pilot/lt_server.sh start | stop | status
 # Runs as the user unit caption-lt, capped at 2.2 GB RAM and low CPU priority. Needs Java 17+ and the unpacked

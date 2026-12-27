@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Caption prediction from the opening (an InfoNCE / mutual-information term). A training-only head (n_embd ->
 text_dim) on the mean final state of the first `notes` notes after a BOS of each captioned window must pick that
 window's caption (its mean LaBSE token state) out of the batch's captions, both ways, at temperature tau. The opening

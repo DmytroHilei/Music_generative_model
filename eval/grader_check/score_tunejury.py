@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Grader check, step 2b (GPU, grader venv): TuneJury scores for every clip of a run, per soundfont.
 

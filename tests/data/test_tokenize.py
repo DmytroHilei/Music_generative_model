@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Tokenization and MIDI writing checks: python tests/data/test_tokenize.py  (or pytest tests/)."""
 
 import io

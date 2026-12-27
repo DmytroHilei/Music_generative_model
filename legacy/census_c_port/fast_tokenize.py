@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 LEGACY, not used: replaced by the Rust tokenizer (musicar.data.loader.rust_tokenizer, musicar_tok), which is
 bit-identical to this C port and to the pretty_midi code. Kept as a third reference.

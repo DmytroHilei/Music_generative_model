@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # On the GPU machine: the table sweep (README.md), then the two-ending no-Haiku V3 retrain in the same queue.
 #   bash cloud/campaigns/table_sweep/run.sh data       # data/sweep from the Hub (tools/table_sweep/hub_data.py), verified
 #   bash cloud/campaigns/table_sweep/run.sh smoke      # speed, stop / resume, one caption phase step, a few generations (~15 min)

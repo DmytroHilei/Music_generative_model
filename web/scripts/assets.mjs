@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 // Puts the two runtime files the sound needs into public/ (both gitignored), before `next dev` and `next build`:
 // - spessasynth's AudioWorklet processor, copied from node_modules (it must be served as its own file)
 // - the MuseScore_General GM soundfont v0.2 as SF3 (S. Christian Collins, MIT; FluidR3Mono with the weakest

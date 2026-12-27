@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Ukrainian of English-only captions (run_english.sh) with the tuned translator: the English is cleaned first, the Ukrainian is
 compared with it, clean.py then checks the Ukrainian.
 

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 One-off move of a checkout's data/ from the flat layout (before 2026-12-21) to the sorted one of data/README.md.
 Dry run by default; --apply moves. Renames inside one filesystem only, nothing is copied or deleted except the

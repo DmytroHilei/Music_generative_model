@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Auto-resume wrapper around train.py: after a crash (non-zero exit) it restarts from out_dir/ckpt.pt.
 #   cloud/run/run_resumable.sh <log file> <max restarts> <train.py args...>   (args must include --out_dir=...)
 # A deliberate stop (cloud/run/stop.sh) creates out_dir/STOP first, so the wrapper exits instead of restarting.

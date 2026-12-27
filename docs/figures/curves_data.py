@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Data for the charts of findings.tex: parses the run logs and results into small .dat tables in curves/.
 
     python docs/figures/curves_data.py

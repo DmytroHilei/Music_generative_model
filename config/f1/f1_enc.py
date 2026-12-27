@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Encoder comparison of the F1 caption phase (2026-12-09), loaded after f1.py and f1_cap.py: the same phase (block
 # 512, half the windows at piece starts, own WSD decay, 128 windows per step) without transposition, 1,200 it.
 # Why no transposition: the loader transposes every window by up to +-5 semitones (aug_transpose '-5,5') while the

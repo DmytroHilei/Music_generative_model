@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Put a trained caption -> table head next to a checkpoint that has tables (MusicConfig.n_tab), with that model's
 table layout, so generation fills the tables from --text by itself (musicar.generation.piece.Generator).
 

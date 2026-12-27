@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """caption_split.py: which captioned files become evaluation files."""
 import random
 import sys

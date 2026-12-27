@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Multi-instrument samples for listening, each scored against its own song's real continuation: a multi-instrument
 checkpoint continues real band songs, either GigaMIDI songs of style_eval's five styles (every style with its own

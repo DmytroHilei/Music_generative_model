@@ -62,7 +62,7 @@ not 2.5B because the open MIDI corpora hold about 8–9B unique notes.
 
 ## What comes back
 
-- Weights, code and training logs of every run under the current licence (CC BY-NC-SA 4.0), on Hugging Face.
+- Weights and training logs of every run under CC BY-NC-SA 4.0 on Hugging Face, the code under MIT on GitHub.
 - The forecast against the measured loss, published whether it holds or not.
 - The head-to-head tables rerun with the new models, and a blind listening test
   ([the test page](https://musicar-ivory.vercel.app/compare/index.html?test)).

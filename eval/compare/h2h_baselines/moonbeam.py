@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Moonbeam 839M (guozixunnicolas/moonbeam-midi-foundation-model) on the head-to-head continuation prompts. Runs in
 checkpoints/baselines/env_moonbeam with the authors' transformers fork (src/llama_recipes/transformers_minimal) put

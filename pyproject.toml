@@ -1,5 +1,6 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]  # the license fields below
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +8,9 @@ name = "musicar"
 dynamic = ["version"]
 description = "Autoregressive symbolic-music transformer: piano / multi-instrument pretraining, Ukrainian fine-tunes"
 requires-python = ">=3.10"
+license = "MIT"  # the code; the models are CC BY-NC-SA 4.0
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md"]
+authors = [{ name = "Dmytro Hilei" }]
 # inference only: load a released model (Hugging Face Hub) or a checkpoint and generate MIDI
 dependencies = [
     "torch>=2.7",

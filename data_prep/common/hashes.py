@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Note hashes of one file of a token store, used for deduplication everywhere in data_prep (dataset preparation, the
 census, label tables).

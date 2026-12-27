@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Decoding-settings search for caption models with attribute tables (V3 = r0_pfinh; plan and rules:
 context/text/decoding_search_v3.md). Every setting = the caption_v2 preset with some FACTORS changed.
 

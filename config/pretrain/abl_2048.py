@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # ML checks before the long run (2026-10-03), ~20 min each, run by logs/run_ml_checks.sh.
 # Base: ladder-L shape (12L x 512, ~42M) from scratch on the multi-instrument mix at 2048 with RoPE, Muon 1e-3 WSD.
 # 1,500 it x 65,536 = 98M notes. Arms: block variants (norm / mlp / qk_norm), a higher LR, and an iso-FLOP triple

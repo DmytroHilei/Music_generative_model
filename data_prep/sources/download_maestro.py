@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Download and extract the MAESTRO piano MIDI dataset (Hawthorne et al. 2019) into data/<version>/
 (year folders + maestro-<version>.csv/.json; the CSV's midi_filename is relative to that folder).

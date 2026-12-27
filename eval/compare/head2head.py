@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Head-to-head against other open MIDI models (roadmap 8b, context/research/music_models.md): every system writes MIDI
 files for one frozen prompt set, and every file is scored the same way after being read back from the MIDI

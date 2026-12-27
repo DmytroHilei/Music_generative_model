@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Genre probabilities (the 18 classes of genre_tune.py) for the training files of the v1 lists: input to the soft genre
 table and to the repeat weights.

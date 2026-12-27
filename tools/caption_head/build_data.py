@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Training texts for the caption -> table head (musicar/text/table_head.py), with their key / genre targets.
 
 Sources:

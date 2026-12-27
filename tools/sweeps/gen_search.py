@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Overnight search of the decoding settings of a caption model (context/text/decoding_search.md): which
 settings make the model follow its caption best (text_eval's F) while the music stays good (Q), judged by

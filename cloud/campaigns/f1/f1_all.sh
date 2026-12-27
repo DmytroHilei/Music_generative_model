@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # F1 on the instance in one go after the clone and `cloud/run/f1_ship.sh code` (cloud/README.md "F1"): setup with the
 # F1 stores only -> wait for the weights (`cloud/run/f1_ship.sh weights` on the laptop) -> preflight -> f1_checks.sh
 # -> launch. Stops at the first failure. Progress: logs/f1_all.log; each step keeps its own log as well.

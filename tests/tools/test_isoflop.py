@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """tools/sweeps/isoflop.py and isoflop_fit.py without training: the grid's iterations and resume points (master plan
 3(C)), commands (chaining flags, overrides), queue lines, gates on a fake runs.json, the synthetic fit.
 Run: python tests/tools/test_isoflop.py (or pytest tests/)."""

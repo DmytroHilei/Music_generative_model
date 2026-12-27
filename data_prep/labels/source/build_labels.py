@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Label side table for text conditioning: which files of a token store have MidiCaps captions / XMIDI labels / GigaMIDI
 v2 metadata.

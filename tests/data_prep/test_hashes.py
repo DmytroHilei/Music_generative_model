@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Sanity checks of the census hashes: python tests/data_prep/test_hashes.py (PYTHONPATH=.:data_prep/datasets)."""
 import sys
 from pathlib import Path

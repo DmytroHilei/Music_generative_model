@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Grader check, step 1b (GPU): musicar's own tiers as 30 s clips, rendered with every soundfont.
 

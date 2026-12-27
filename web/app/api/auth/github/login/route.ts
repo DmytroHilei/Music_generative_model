@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 // Sign in with GitHub, step 1: off to GitHub's consent page with a one-time state (checked by the callback).
 
 import { NextRequest, NextResponse } from 'next/server';

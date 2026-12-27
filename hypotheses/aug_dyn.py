@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Whole-window dynamics shift. Every note of a window (input and target velocity) moves by the same random number of
 velocity bins, drawn per window in [-shift, shift] and limited so no note leaves 0..bins-1 (no clamping, as with the
 loader's transposition); BOS / EOS and masked targets stay. A repeated window is then heard at another overall

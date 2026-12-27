@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Check data_prep/census/fast_tokenize.py against the original tokenizers on real MIDI files from zip archives.
 

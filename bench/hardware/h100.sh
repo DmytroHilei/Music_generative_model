@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # H100 benchmark for the compute request (docs/eurohpc/musicar_eurohpc_dev_outline.tex, appendix B items 1-3):
 # notes/s, FP8 vs BF16 and peak memory under a 64 GB cap (MareNostrum 5 ACC's H100s) for musicar-L and the proposed
 # 1B / 1.8B shapes, plus one profile of the 1.8B step. Synthetic batches: no data, tokens or secrets needed.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Instance watchdog, separate from the campaign scripts: uploads the results folders, then stops (not destroys: the disk
 # stays) the vast.ai instance when a campaign left it billing for nothing. Triggers, checked every TICK seconds (60):
 #   the GPU below 5 % for IDLE_MIN checks in a row (60), no campaign script (PATTERN) alive for GONE_MIN checks (15),

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 'use client';
 
 // One generated piece: the roll filling in as notes arrive, the player, its settings and what to do next.

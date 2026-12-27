@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Context longer than training (context/inference/optimizations.md, linear attention; tools/sweeps/linear_convert.py): the
 same held-out files of >= max(--blocks) notes, teacher-forced with the model's own file and section captions, once at

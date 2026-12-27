@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Fix the Ukrainian MidiCaps translations (data_prep/captions/caption_bank.py, Qwen3 8B) with rules, drop the ones that stay
 broken (context/archive/text_control.md, caption review 2026-10-18).

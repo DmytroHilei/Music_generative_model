@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Token format v1 stores straight from MIDI archives (Rust only, musicar_tok), for the retrain's dataset.
 

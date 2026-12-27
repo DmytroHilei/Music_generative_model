@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Held-out piano set for the laptop pilots that sample random windows (captions, tables, mixtures).
 
 Runs with --train_file_frac=0.98 train on the files loader.file_subset('aria_train', n, 0.98) keeps; the other 2% of

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """musicar/hub.py and musicar/cli.py (CPU, tiny random models, no network): Hub names, device / dtype choice,
 from_pretrained + generate on models saved as the Hub repos hold them (model.safetensors + config.json), the
 musicar-generate command line. Run: python tests/generation/test_hub.py (or pytest tests/)."""

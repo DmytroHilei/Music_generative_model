@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 MuQ-Eval gate rate on drift-eval continuations: 30 s from the first continuation note, rendered with FluidR3, scored by
 MuQ-Eval A1 (MI). Failure = MI below the 10th percentile of the real continuations of the same openings.

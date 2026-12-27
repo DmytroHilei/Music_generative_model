@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Table of a DPO sweep directory: per arm the last held-out pair eval of train_dpo.py (log.jsonl) and the drift eval
 (eval.json, rl/eval_dpo.py); 'ref' = the reference model. Writes <dir>/summary.md.
 

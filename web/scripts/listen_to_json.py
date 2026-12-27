@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 docs/listen MIDI -> web/public/listen/<name>.json in the engine's note wire format, plus index.json for the page.
 

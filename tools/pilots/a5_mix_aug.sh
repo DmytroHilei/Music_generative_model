@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Pilot A5 (2026-12-20), 10x384 (19.8M), 160M notes per run, recipe of config/pretrain/scale_ladder.py.
 # Part 1, piano share of the mixture: GigaMIDI replay store (multi-instrument, 168M notes) + Aria piano store, random
 # windows; scored on the GigaMIDI held-out set (main) and on the held-out piano files ("piano" in the log line).

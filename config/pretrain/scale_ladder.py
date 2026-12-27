@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Scaling ladder on the stores on the laptop (2026-11-17): long_450m's recipe (block, conditions, packing, Muon WSD),
 # model size x notes seen. Train = GigaMIDI replay only (134,538 files / 167.9M notes, never seen by long_450m), every
 # arm under one pass; val = the GigaMIDI held-out store (same split, 14,296 windows). Sizes and budgets come from

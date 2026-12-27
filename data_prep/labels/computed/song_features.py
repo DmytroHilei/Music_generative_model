@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Per-song features of every file in a token store, for the caption builder (text-control plan 15h, step 1.3).
 

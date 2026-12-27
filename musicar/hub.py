@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 The released models without the repo: load one from the Hugging Face Hub (or a local checkpoint), generate MIDI.
 

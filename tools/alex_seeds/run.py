@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Continuations of Alex's reference seeds (asigalov61/Giant-Music-Transformer, folder Seeds: 6 solo piano + 6
 multi-instrument MIDIs) for listening and seam numbers. Task and background: tools/alex_seeds/TASK.md.

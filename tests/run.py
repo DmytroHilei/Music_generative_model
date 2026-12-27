@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Run every CPU test without pytest: python tests/run.py [name filter]  (pytest tests/ works too)."""
 
 import importlib.util

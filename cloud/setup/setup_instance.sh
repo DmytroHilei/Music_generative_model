@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # One-time setup of a fresh GPU machine (vast.ai instance, or the laptop rehearsal). Idempotent: re-run after any
 # interruption and it continues where it stopped.
 #   git clone https://github.com/DmytroHilei/Music_generative_model.git music && cd music && git checkout <commit>

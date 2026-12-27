@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Section-caption forgetting (config/pilots/section_forget.py): arms continuing v2_A0 for 1,500 iterations, each run by
 tools/sweeps/section_long.py (one chunk, then the probe around section changes: change-start gain vs shuffled / none /

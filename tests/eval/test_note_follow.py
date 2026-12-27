@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """eval/compare/note_follow.py: python tests/eval/test_note_follow.py (or pytest tests/)."""
 
 import sys

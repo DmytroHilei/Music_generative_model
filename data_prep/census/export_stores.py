@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Kept-only token stores for the laptop pull: for each source, the files kept at a dedup level (default loose, the
 headline level) in a global index, copied into a filtered store per split, then packed as export/stores_<src>.tar.zst.

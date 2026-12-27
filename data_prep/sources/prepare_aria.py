@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Tokenize Aria-MIDI straight from the .tar.gz into token stores, without extracting 371k files to disk.
 

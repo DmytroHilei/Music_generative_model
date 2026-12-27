@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Section captions, short arms (context/text/text_control.md "Section captions"): an overlay on text_pilot.py that
 # continues text_t2_v3_long (T2 prefix, new EN + UK captions) on the same data with a caption per section_len notes
 # from that section's own notes. Every arm sees the same notes: 480 it x 65,536 = 31M notes (~0.35 passes over

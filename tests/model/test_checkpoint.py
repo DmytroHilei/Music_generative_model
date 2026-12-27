@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Checkpoint checks (CPU, tiny models): python tests/model/test_checkpoint.py  (or pytest tests/)."""
 
 import sys

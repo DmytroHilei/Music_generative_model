@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Table sweep caption phase (cloud/campaigns/table_sweep): every arm's pre_cooldown.pt -> the caption phase of the 108M m-arms
 # (cloud/run/r0_caption.sh mb: 3,600 it at block 512, half the windows at piece starts, its own WSD decay) on the sweep's v1
 # stores, with the no-Haiku captions and the same table layout for T0-T3 (genre,key,tempo,named; T4 adds the note tables).

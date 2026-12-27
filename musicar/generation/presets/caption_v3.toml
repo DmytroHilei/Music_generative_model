@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # musicar-L-caption version 3 (caption model with attribute tables): generate.py --config caption_v3 --text "..." --length-seconds 60
 # Self-contained: caption_v2's options (guidance 4 on the first 32 notes, runaway guard, gap caps, no end before 85% of the length)
 # with the changes of the V3 decoding search's winner f1 (plan and rule: context/text/decoding_search_v3.md): top-p 0.9 -> 0.96, DRY

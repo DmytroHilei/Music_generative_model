@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Song-structure metrics for whole generated pieces, next to the same metrics on real songs (the reference).
 

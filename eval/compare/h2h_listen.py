@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Listening set from the head-to-head files, and the tally of the blind test's answers.
 

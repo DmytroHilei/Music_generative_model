@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """musicar/generation/caption_match.py checks (CPU): python tests/generation/test_caption_match.py
 (or tests/run.py)."""
 

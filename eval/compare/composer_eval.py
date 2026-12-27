@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Does a text-conditioned model follow composer / artist prompts? (composer captions of musicar/text/artists.py)
 

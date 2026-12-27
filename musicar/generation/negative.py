@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Opposite captions for guidance: the caption with the attributes it states flipped (minor <-> major, fast <-> slow,
 loud <-> quiet, high <-> low, happy <-> sad, 'without drums' -> 'with drums', and the Ukrainian forms), used as the
 negative branch of classifier-free guidance (sampling.generate text_neg) instead of no caption. Guidance then pushes

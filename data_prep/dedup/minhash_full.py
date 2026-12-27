@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Census level 5, full pass: near-duplicates over EVERY file of the exported loose-level stores (not a sample).
 

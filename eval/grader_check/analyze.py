@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Grader check, step 3 (CPU): does each grader order the tiers, catch corruptions, agree across soundfonts, and
 avoid easy-to-game note statistics?

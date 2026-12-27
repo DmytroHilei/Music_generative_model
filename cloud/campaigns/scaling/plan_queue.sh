@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Queue runner of the scaling plan (context/archive/scaling_plan_inputs_2026-11-20/01_MASTER_PLAN_assembled.md §4.8,
 # K3a). logs/p0.sh execs it once P0 is done; on its own:
 #   cd /root/music && setsid nohup bash cloud/campaigns/scaling/plan_queue.sh >> logs/plan_queue.out 2>&1 < /dev/null &

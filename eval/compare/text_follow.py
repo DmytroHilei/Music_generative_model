@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Does a text-conditioned model keep following its prompt past the opening? (context/text/text_control.md, "Where
 the caption acts"; text_eval.py only measures 512 notes from BOS, where the caption's effect sits.)

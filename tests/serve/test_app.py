@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """The engine's HTTP API (musicar/serve, CPU, tiny model): python tests/serve/test_app.py  (or pytest tests/)."""
 
 import io

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """census_captions.py: whose captions end up in the training files."""
 import json
 import subprocess

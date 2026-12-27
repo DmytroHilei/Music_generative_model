@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Core library: model, optimizer, data loading and tokenization, MIDI I/O, job status. The released models
 (musicar/hub.py):
 

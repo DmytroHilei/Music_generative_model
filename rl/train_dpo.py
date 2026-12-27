@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 DPO on preference pairs (rl/real_cont_pairs.py, rl/caption_pairs.py), per-note normalized, with an NLL term on the
 chosen side (RPO, Pang et al. 2024):

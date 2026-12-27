@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT */
 /*
  * C core of data_prep/common/fast_tokenize.py: a port of
  *   mido 1.3.3 MidiFile parsing  +  pretty_midi 0.2.11 PrettyMIDI.__init__ (tempo map, metadata checks, note pairing)

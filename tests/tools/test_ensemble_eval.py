@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """ensemble_eval: K=1 equals estimate_val_loss, the mixture bounds, the summary keys plan_gates reads (CPU, tiny model):
 python tests/tools/test_ensemble_eval.py  (or pytest tests/)."""
 

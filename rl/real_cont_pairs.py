@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Real-continuation preference pairs for DPO (SPIN-style, Chen et al. 2024): the same opening of a real piece, chosen =
 the piece's real next notes, rejected = the model's own continuation.

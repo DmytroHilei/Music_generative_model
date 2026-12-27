@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Caption-check preference pairs: per caption the model writes --samples pieces from scratch (plain sampling at
 --temperature, no hard instrument mask, so they are its own samples); each is scored by generation's caption checks

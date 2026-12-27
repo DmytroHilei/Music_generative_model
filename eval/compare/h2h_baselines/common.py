@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Shared parts of the head-to-head adapters for other labs' models (eval/compare/head2head.py: each system writes
 results/head2head/<task>/<system>/<prompt id>_<k>.mid, then `head2head.py score` reads every folder the same way).

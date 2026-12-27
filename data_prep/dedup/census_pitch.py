@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Timing-blind (pitch-sequence) near-duplicates over the WHOLE census plus the Galaxy files, A10 of the retrain plan.
 The census tokens are off disk, so `sign` streams each census export tar from the Hub (nothing is saved) and signs

@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Start (or resume) the long run in the background, detached from the SSH session:
 #   - cloud/run/run_resumable.sh around train.py (restarts from checkpoints/<run>/ckpt.pt after a crash)
 #   - cloud/sync/ckpt.py loop (pushes a newer checkpoint to the Hub every 60 min, final push at the end, then

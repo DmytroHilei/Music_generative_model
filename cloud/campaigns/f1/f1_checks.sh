@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # F1 checks on the instance, after cloud/setup/preflight.py (run.env) and before cloud/run/launch.sh (~12 min, 5090).
 # preflight benchmarks the base model with Muon; F1 adds LaBSE on the GPU, the adapters and 8-bit AdamW, so:
 #   1. the init weights are there (checkpoints/f1_plain512_long, from the laptop: cloud/run/f1_ship.sh)

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Generative evaluation: sample from fixed prompts and measure what the val loss can't see (instrument drift, one
 instrument taking over, runaway density, ...). Used by train.py at every evaluation (sample_eval_rows > 0) and as a

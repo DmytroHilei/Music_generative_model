@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Rented GPU -> laptop: results, MIDI files and log, every 5 minutes until the search is done. Ctrl-C and a rerun are fine.
 #   cloud/campaigns/v3_search/pull.sh -p PORT root@HOST          (ONCE=1: one pull)
 set -euo pipefail

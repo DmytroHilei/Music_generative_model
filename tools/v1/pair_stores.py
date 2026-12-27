@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Paired stores for the token-format comparison (plan B2 / B4): the same MIDI files tokenized in format v0
 (musicar-L's: gaps rounded to the 20 ms grid one by one, so the error sums up along a piece; tempo only from track 0)
 and in format v1 (absolute onsets rounded, every column of the locked vocabulary, dry durations + duration_pedal),

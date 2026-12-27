@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 One generation request -> finished pieces: everything generate.py does between its options and the files it writes
 (prompt rows, caption input, retrieval, instrument masks, guidance, best-of ranking, EOS cut, length-stop fade-out),

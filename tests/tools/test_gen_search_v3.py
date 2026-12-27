@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """V3 decoding search: python tests/tools/test_gen_search_v3.py (or pytest tests/)."""
 
 import sys

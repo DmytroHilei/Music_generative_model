@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Caption text written by the local Qwen3 (Ollama), once, offline (text-control plan 15h, step 1.6, Qwen part).
 

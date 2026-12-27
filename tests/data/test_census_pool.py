@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """data_prep/stores/census_pool.py on a synthetic census tar: held-out twins (transposed copies) dropped, bytes of the
 kept files intact, count == build, verify passes. Run: python tests/data/test_census_pool.py (or pytest tests/)."""
 

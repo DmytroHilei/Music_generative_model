@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 // The page's two languages. The English text is the key; UK holds its Ukrainian. The choice lives in a cookie, so the
 // server renders the right language on the first paint (app/layout.tsx); with no cookie, a browser asking for
 // Ukrainian gets it.

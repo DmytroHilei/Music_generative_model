@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Healing pass of musicar-L-caption v2 (config/f1/f1_heal.py: 300 it at block 2048 from enc_clamp3_t2_key), then the
 # card evals: held-out CE at block 2048, text gain per position, text_eval cfg 1 / 2 and length control (the decision
 # point), then the MidiCaps test captions (first 200) and the 28-caption text head-to-head (16 pieces each).

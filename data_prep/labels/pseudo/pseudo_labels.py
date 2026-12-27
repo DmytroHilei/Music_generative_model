@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Pseudo-labels for every file of a token store (text-control plan 15h, step 1.5): genre / emotion / mood / mode
 predicted from the model's own hidden states by the classifiers eval/probes/label_coverage.py --save wrote.

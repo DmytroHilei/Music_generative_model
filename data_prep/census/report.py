@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Write census/report.md from the census json outputs (counts*.json, usable*.json), so every number in the report is
 read from a measured file. Free text (findings, reconciliation) lives in census/report_notes.md and is appended.

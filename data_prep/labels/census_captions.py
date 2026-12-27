@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Merge the free-text captions of the caption sets (tools/caption_pilot: results/caption_census*, Haiku / Qwen / Gemma) into
 <out>/<store>.free.jsonl, the files musicar.text.captions.StoreCaptions reads with free_share > 0 (train.py
 --caption_free). One row per file: {"file": index in the store, "en": {short, medium, long}, "uk": {...}, "by":

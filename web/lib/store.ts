@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 // Chats live in this browser's IndexedDB (accounts and server-side chats come later, app_2026-10-27.md §7 step 6).
 
 import type { Note } from './notes';

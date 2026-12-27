@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Quick look at the long run: processes, progress, speed, finish time, last evals, GPU, sync, disk.
 #   cloud/status/status.sh [run name]            # once
 #   cloud/status/status.sh [run name] -w [secs]  # live: refreshes every secs (default 10) until Ctrl-C

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Model tokens -> MIDI file, and MIDI -> MP3 rendering (fluidsynth + ffmpeg)."""
 
 import shutil

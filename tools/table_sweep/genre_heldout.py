@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """The genre block of a held-out store's tables from the genre classifier itself: the final list's genre_table.npz only labels
 training files (held-out GigaMIDI files are listed as unknown), so a validation store would have no genre to test with. Every
 file is read as genre_apply.py reads the training files (Rust v0 tokens of the MIDI, the first --notes notes, softmax over

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Haiku on the night set: pauses at the 5-hour cap until it resets, then continues; no new requests after STOP_AT.
 # Usage: tools/caption_pilot/run_night.sh [N files, default all] [extra caption.py options]
 #   STOP_AT   local time, 'HH:MM' (next one) or 'YYYY-MM-DD HH:MM'; default 14:45 (weekly reset at 15:00)

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Frontier fit (scaling plan section 7, K7): the fresh-data surface from the iso-FLOP arms, the repetition forms on the
 aug-sweep runs, and the tables the compute request needs (compute-optimal N and D, passes over the census U, the

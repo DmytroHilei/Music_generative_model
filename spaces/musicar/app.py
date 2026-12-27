@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """musicar demo Space on ZeroGPU: text to MIDI with musicar-L-caption and musicar-S-caption (English or
 Ukrainian), and MIDI from the start or continuing an uploaded file with musicar-L and musicar-S.
 

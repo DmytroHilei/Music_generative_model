@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """GPU memory savers for training: selective activation checkpointing policies and spilling saved tensors to RAM."""
 
 import torch

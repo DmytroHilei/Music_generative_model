@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Generation settings chosen from the seed song: features of the prompt -> soft clusters (Gaussian mixture, EM) ->
 the settings of the most likely cluster. Fitted and its settings table chosen offline by a settings search; numpy only,

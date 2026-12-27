@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Per-source manifests of the census: <census>/manifests/<source>.csv, one row per listed file.
 

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # The app engine's settings: python -m musicar.serve [--config this file]; any key can be overridden on the command
 # line as --key value (dashes or underscores), e.g. --idle-unload-min 30.
 

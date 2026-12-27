@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Near-duplicate skip list for the iso-FLOP pool: pool files with MinHash-verified Jaccard >= --j to a scored eval file
 (held-out files of >= 2,047 notes, the ones the val windows come from) or to a cont96 source (prompt + real

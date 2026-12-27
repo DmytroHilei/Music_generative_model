@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # DPO sweep 1 (laptop GPU, 8 GB): build the pairs from never-trained GigaMIDI validation pieces (rl/select_pieces.py
 # lists), evaluate the reference, then train + drift-evaluate each (beta, lr) arm on the 40 / 40 / 20 mix
 # (self-play no caption / self-play with the piece's MidiCaps caption / caption-check pairs), continuation 512 notes.

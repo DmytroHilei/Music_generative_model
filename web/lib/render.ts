@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 'use client';
 
 // MP3 in the browser: the piece's MIDI rendered with the same SoundFont in an OfflineAudioContext (faster than

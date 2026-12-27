@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Hand-written caption vocabulary, English + Ukrainian (context/archive/text_control.md, caption review 2026-10-18).
 

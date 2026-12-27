@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Plan R0 caption paths (CPU, tiny models): the caption slots' own LoRA (MusicConfig.slot_lora, arm C1) and the gated
 adapter layers (text_prefix_layers, arm C3b) start as the model without them, act only where they should, survive the
 generation cache, grow from an old checkpoint and train in the text adapter's optimizer group.

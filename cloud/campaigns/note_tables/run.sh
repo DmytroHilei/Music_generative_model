@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # On the GPU machine: V3's caption phase with and without the five note tables (r0_caption.sh arms; README.md next to this file).
 #   bash cloud/campaigns/note_tables/run.sh small | full | status      small = mt mn on the 108M base, full = pfin pn on musicar-L
 set -euo pipefail

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Check data_prep/common/fast_tokenize.py (the C port) against the original tokenizers on real MIDI files from zip archives.
 

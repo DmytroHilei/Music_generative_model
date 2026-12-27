@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Shared by prepare_rare.py and prepare_rare_giga.py: which instruments count as common, and the facts' last touch."""
 import re
 

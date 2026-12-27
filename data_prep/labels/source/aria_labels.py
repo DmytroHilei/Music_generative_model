@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Label side table of the Aria stores from their metadata CSV (data_prep/sources/prepare_aria.py writes one row per
 store file, in store order per split):

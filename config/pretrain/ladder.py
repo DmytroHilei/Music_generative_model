@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Scaling ladder: same data, same token budget (~100M tokens = 3300 iters x 30,720), only model size differs.
 # Main val = old MAESTRO+GiantMIDI val (comparable with the A/B runs), val2 = Aria val.
 #   S: --n_layer=6  --n_embd=256 --n_head=8   (~6M)

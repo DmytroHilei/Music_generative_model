@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 CPU inference benchmark (baseline for a Raspberry Pi 5 estimate; no decode optimisation): fp32, batch 1, eager
 decoding with the KV cache, a 128-note prompt and a cache sized for a full 2,048-note window (a long song: every

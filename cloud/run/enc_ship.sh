@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Laptop -> the rented instance, for the encoder comparison (cloud/campaigns/encoders/enc_all.sh): the long run's final weights
 # (checkpoints/f1/model_bf16.pt, on the USB disk since the laptop cleanup; F1_WEIGHTS), sha256 compared on both sides,
 # and the MidiCaps eval files of the head-to-head (results/head2head/midicaps: prompts, real files, the published

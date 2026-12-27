@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """torchao float8 training for the transformer blocks, with an optional per-step cache of the fp8 weights."""
 
 import torch

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 GigaMIDI v2 metadata -> data/datasets/gigamidi/gigamidi_meta.parquet, one row per file with an artist, title or style:
 

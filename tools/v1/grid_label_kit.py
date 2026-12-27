@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Listening kit for the beat-grid threshold (plan B6, context/retrain/gh200_retrain.md "Grid"): the v1 loader keeps
 beat / bar / tempo / meter only where files.csv grid_share (share of notes on the file's own MIDI grid) >= a threshold
 and sets them to unknown elsewhere. The threshold is set from hand labels: does the file's grid match the music?

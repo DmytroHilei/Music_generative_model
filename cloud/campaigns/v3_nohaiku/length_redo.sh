@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # The length test again for V3 arms whose run did not finish it (pfinh, 2026-12-26: out of GPU memory at batch 32 with the
 # 8,192-note cache; eval/compare/length_follow.py now halves its batch), then the results upload. Arms with a summary are skipped.
 #   bash cloud/campaigns/v3_nohaiku/length_redo.sh pfinh pfinhl

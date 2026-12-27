@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Laptop -> rented GPU: the code as it is on disk (commits not needed), the V3 weights, the CLaMP 3 text tower and the
 # 300 dev captions with their real files. ~2 GB; run it again after an interruption or a code change. No tokens are sent.
 #   cloud/campaigns/v3_search/ship.sh -p PORT root@HOST

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Helpers of the v2 decoding-settings night (logs/gen_search/v2_night.sh, context/text/decoding_search.md):
 the parts of the panel that are not a run of an existing tool.

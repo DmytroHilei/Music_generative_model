@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Per-file attribute tables (MusicConfig.n_tab, NoteWindowDataset tables, train.py --tables): the zero-init table
 leaves the model as it was, a zero vector adds nothing, the key block moves with the transposition, dropout and the
 validation modes, and a short train.py run. Run: python tests/data/test_tables.py (or pytest tests/)."""

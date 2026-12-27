@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """
 Write a copy of a GigaMIDI evaluation store without the files whose notes also occur in its train split.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Pilot B read-out: each finished arm of tools/pilots/b_vocab.sh evaluated (train.py --eval_only, its own token format
 # and inputs) on the validation files with a credible grid (grid_share >= 0.8: the timing inputs are known) and on the
 # rest, from tools/v1/grid_val_split.py. One row per arm and part in logs/pilots/b_eval.tsv: CE total and per stream.

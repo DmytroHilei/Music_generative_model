@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """discover_sets' per-file stats and k choice, and scale_ladder.parse's extra CE sets (CPU):
 python tests/data/test_discover_sets.py  (or pytest tests/)."""
 

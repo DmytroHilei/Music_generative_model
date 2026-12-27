@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 'use client';
 
 // The piano roll on a canvas: pitched notes above, one lane per drum sound below, coloured by instrument family.

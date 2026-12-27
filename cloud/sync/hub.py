@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """Shared helpers for the cloud run: which token stores travel, repo names on the Hugging Face Hub, file hashing."""
 
 import hashlib

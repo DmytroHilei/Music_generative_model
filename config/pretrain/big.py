@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # The ~14 h run (2026-09-29): compute-optimal size from the Muon iso-FLOP sweep (optimum ~16-20 tokens/param).
 # C ~ 1.5e18 FLOPs (measured 50k tok/s x 13.3 h) -> 107M params x 2.33B tokens (22 tok/param, 4.1 passes over 568M notes).
 # Scaling fit on the Muon S/M/L runs predicts Aria CE ~5.5-5.7 (iso-M-muon: 6.512).

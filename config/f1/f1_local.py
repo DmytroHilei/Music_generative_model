@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # F1 on the laptop (8 GB): an overlay on config/f1/f1.py for the rehearsal and the step profile. The local stores
 # in place of the cloud ones (gigamidi_train is not on the laptop: gigamidi_replay is its local sample, as in
 # section_v2.py), no gigamidi_clean (not on the laptop); the full-attention 450M fits only at micro 1 with every block

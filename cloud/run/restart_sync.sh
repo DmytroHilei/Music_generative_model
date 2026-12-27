@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 # Restart ONLY the checkpoint sync loop (e.g. to pick up new code: the post-run sweep), training keeps running.
 #   cloud/run/restart_sync.sh [run name]
 set -uo pipefail

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
 """tools/todo_web.py operations: restore (undo of a delete), reorder (drag and drop), My Day pins."""
 
 import copy
