@@ -4,7 +4,7 @@
 // the root layout, so a piece keeps streaming while the person moves between home and chats.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_ENGINE, EngineError, engineFor, type Engine } from './engine';
+import { DEFAULT_ENGINE, EngineError, engineFor, versionOf, type Engine } from './engine';
 import { LANG_COOKIE, translateAny, translator, type Key, type Lang, type T } from './i18n';
 import { loadBank } from './sound';
 import { loadChats, newId, removeChat, saveChat, type Chat, type Piece } from './store';
@@ -18,8 +18,8 @@ export const LENGTHS: { label: Key; s: number }[] = [
   { label: '4 min', s: 240 },
 ];
 
-// balanced = the engine's base preset (config/generate/caption_v2.toml: guidance 4 on the first 32 notes);
-// faithful = guidance 4 throughout (the v2 search's cfg4); wild is a first guess, not measured
+// balanced = the engine's base preset (caption_v3: chosen by blind listening); faithful = guidance 4 throughout and wild
+// are version 2's, not measured on version 3
 export const PRESETS: { id: string; label: Key; overrides: Record<string, number> }[] = [
   { id: 'faithful', label: 'faithful', overrides: { cfg_notes: 0 } },
   { id: 'balanced', label: 'balanced', overrides: {} },
@@ -29,15 +29,13 @@ export const PRESETS: { id: string; label: Key; overrides: Record<string, number
 export const MODELS: { id: string; size: string; desc: Key; captions: boolean; available: boolean }[] = [
   { id: 'musicar-L', size: '477M', desc: 'Multi-instrument, reads English and Ukrainian captions', captions: true, available: true },
   { id: 'musicar-S', size: '108M', desc: 'Multi-instrument, faster; does not read the prompt yet', captions: false, available: false },
-  { id: 'musicar-S-piano', size: '107M', desc: 'Solo piano; does not read the prompt yet', captions: false, available: false },
 ];
 
 export type Theme = 'dark' | 'light';
 // token: the engine token (an invite link https://…/?invite=mus_… sets it once, GitHub sign-in sets it, Settings can
 // paste it); account: '@login' after a GitHub sign-in, '' otherwise
-// opening: start pieces from a caption-matched real opening (the composer's switch)
 export type Settings = {
-  engine: string; model: string; length: number; preset: string; token: string; account: string; opening: boolean;
+  engine: string; model: string; length: number; preset: string; token: string; account: string;
 };
 export type EngineStatus = 'checking' | 'online' | 'busy' | 'offline' | 'mock';
 export type Notice = { kind: 'ok' | 'info' | 'error'; text: string; link?: { href: string; label: string } };
@@ -49,7 +47,7 @@ const THEME_KEY = 'musicar.theme';
 const RECONNECTS = 3; // a broken event stream is opened again this many times (after 1, 2, 4 s)
 const SIGNIN_COOKIE = 'musicar_signin'; // set by app/api/auth/github/callback (lib/github.ts), read once here
 const DEFAULTS: Settings = {
-  engine: DEFAULT_ENGINE, model: 'musicar-L', length: 60, preset: 'balanced', token: '', account: '', opening: false,
+  engine: DEFAULT_ENGINE, model: 'musicar-L', length: 60, preset: 'balanced', token: '', account: '',
 };
 
 // an invite link's token, taken out of the address bar (so it isn't shared on by copying the URL), else null
@@ -103,9 +101,10 @@ type AppState = {
   t: T;
   status: EngineStatus;
   statusDetail: string;
+  version: string; // the caption model's version on the engine ('v3'), '' = unknown
   notice: Notice | null;
   dismissNotice: () => void;
-  // like: a piece whose length, preset and opening a Variation keeps (default: the current settings)
+  // like: a piece whose length and preset a Variation keeps (default: the current settings)
   compose: (chatId: string | null, prompt: string, like?: Piece) => string;
   deleteChat: (id: string) => void;
 };
@@ -143,6 +142,7 @@ export function AppProvider({ children, lang: firstLang }: { children: React.Rea
   const tr = useCallback<T>((key, vars) => translator(langRef.current)(key, vars), []);
   const [status, setStatus] = useState<EngineStatus>('checking');
   const [statusDetail, setStatusDetail] = useState('');
+  const [version, setVersion] = useState('');
   const [notice, setNotice] = useState<Notice | null>(null);
   const dismissNotice = useCallback(() => setNotice(null), []);
 
@@ -213,11 +213,11 @@ export function AppProvider({ children, lang: firstLang }: { children: React.Rea
     const engine = engineFor(settingsRef.current.engine, settingsRef.current.token);
     try {
       const preset = PRESETS.find((p) => p.id === piece.preset) ?? PRESETS[1];
-      const { job_id, position } = await engine.generate({
-        prompt: piece.prompt, length_s: piece.lengthS, seed: null, best_of: 1, opening: !!piece.opening,
-        overrides: preset.overrides,
-      });
-      patch(chatId, piece.id, () => ({ jobId: job_id, position }), true);
+      const [{ job_id, position }, health] = await Promise.all([
+        engine.generate({ prompt: piece.prompt, length_s: piece.lengthS, seed: null, best_of: 1, overrides: preset.overrides }),
+        engine.health().catch(() => null), // which version writes this piece
+      ]);
+      patch(chatId, piece.id, () => ({ jobId: job_id, position, version: versionOf(health) }), true);
       await follow(engine, chatId, piece.id, job_id);
     } catch (err) {
       const msg = (err as Error).message;
@@ -234,7 +234,7 @@ export function AppProvider({ children, lang: firstLang }: { children: React.Rea
     const s = settingsRef.current;
     const piece: Piece = {
       id: newId(), prompt, lengthS: like?.lengthS ?? s.length, preset: like?.preset ?? s.preset, model: s.model,
-      opening: like ? !!like.opening : s.opening, notes: [], status: 'queued', createdAt: now,
+      notes: [], status: 'queued', createdAt: now,
     };
     const old = chatId ? chatsRef.current.find((c) => c.id === chatId) : undefined;
     const chat: Chat = old
@@ -316,6 +316,7 @@ export function AppProvider({ children, lang: firstLang }: { children: React.Rea
     const ask = async () => {
       if (settings.engine === 'mock') {
         setStatus('mock');
+        setVersion('');
         setStatusDetail(t('mock engine: replays docs/listen pieces'));
         return;
       }
@@ -323,6 +324,7 @@ export function AppProvider({ children, lang: firstLang }: { children: React.Rea
         const h = await engineFor(settings.engine).health();
         if (!live) return;
         setStatus(h.busy ? 'busy' : 'online');
+        setVersion(versionOf(h));
         setStatusDetail(`${h.engine} · ${h.model}${h.loaded ? '' : t(' (loads on the first piece)')}${h.queue_len ? t(' · {n} waiting', { n: h.queue_len }) : ''}${settings.token ? '' : t(' · not signed in')}`);
       } catch {
         if (!live) return;
@@ -340,10 +342,10 @@ export function AppProvider({ children, lang: firstLang }: { children: React.Rea
   }, [settings.engine, settings.token, t]);
 
   const value = useMemo(() => ({
-    ready, chats, settings, setSettings, theme, setTheme, lang, setLang, t, status, statusDetail, notice, dismissNotice,
-    compose, deleteChat,
-  }), [ready, chats, settings, setSettings, theme, setTheme, lang, setLang, t, status, statusDetail, notice,
-    dismissNotice, compose, deleteChat]);
+    ready, chats, settings, setSettings, theme, setTheme, lang, setLang, t, status, statusDetail, version, notice,
+    dismissNotice, compose, deleteChat,
+  }), [ready, chats, settings, setSettings, theme, setTheme, lang, setLang, t, status, statusDetail, version,
+    notice, dismissNotice, compose, deleteChat]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

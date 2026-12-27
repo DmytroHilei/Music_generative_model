@@ -93,7 +93,7 @@ export default function PieceCard({ piece, onVariation, onEdit }: Props) {
       : piece.status === 'streaming' ? tr('writing · {n} notes', { n: piece.notes.length })
         : piece.status === 'done' ? (piece.elapsedS != null ? tr('done in {s} s', { s: piece.elapsedS.toFixed(1) }) : tr('done'))
           : tr('stopped');
-  const settings = [piece.model, piece.seed != null && tr('seed {n}', { n: piece.seed }), preset && tr(preset.label),
+  const settings = [piece.version ? `${piece.model} ${piece.version}` : piece.model, piece.seed != null && tr('seed {n}', { n: piece.seed }), preset && tr(preset.label),
     piece.opening && tr('real opening'), length, tr('{n} notes', { n: piece.notes.length })]
     .filter(Boolean).join(' · ');
 

@@ -67,7 +67,7 @@ export function ListenFirst({ samples, onUse }: { samples: Sample[]; onUse: (p: 
     <section className="listen" aria-labelledby="listen-title">
       <div className="listen-head">
         <h2 id="listen-title">{t('Listen first')}</h2>
-        <span>{t('Written by musicar from the prompt alone. Use one as a starting point.')}</span>
+        <span>{t('Written by musicar-L v1 from the prompt alone. Use one as a starting point.')}</span>
       </div>
       <div className="cards">
         {samples.map((s) => <SampleCard key={s.name} s={s} onUse={onUse} />)}
