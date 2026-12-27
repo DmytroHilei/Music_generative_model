@@ -5,7 +5,7 @@ Grader check, step 1b (GPU): musicar's own tiers as 30 s clips, rendered with ev
 
   C_caption   musicar-L-caption v2, Space defaults (preset caption_v2), MidiCaps captions of held-out GigaMIDI files
   C_showcase  the user's picked musicar-L-caption pieces in Showcase_songs/ (not generated here)
-  D_weak      musicar-S, no caption, temperature 1.25
+  D_weak      musicar-S version 1, no caption, temperature 1.25
 Appends to <out>/manifest.csv (same columns as build_tiers.py; label = the caption / settings + seed).
 """
 
@@ -74,7 +74,7 @@ def main():
         add('C_caption', f'{caption} [seed {seed}]', window(midi_notes(midi_bytes(midi)) or []))
     del model
 
-    model = musicar.from_pretrained('musicar-S')
+    model = musicar.from_pretrained('musicar-S', revision='v1')
     for _ in range(args.n_weak):
         seed = rng.randrange(2 ** 31)
         midi = musicar.generate(model, n_notes=700, temperature=args.weak_temperature, seed=seed)

@@ -271,7 +271,7 @@ validation numbers are on different sets and cannot be compared across rows:
 - **musicar-L-caption:** musicar-L after the caption fine-tune: follows a caption in English or Ukrainian and a
   length in seconds. Version 3 (2026-12-27) is the default; version 2 loads with `revision="v2-clamp3"`, version 1
   (`checkpoints/f1_cap`) with `revision="v1-labse"`.
-- **musicar-S-caption:** the same fine-tune on the 108M model: a quarter of the size, about 2.5 times as fast. On 198 MidiCaps
+- **musicar-S-caption:** the same fine-tune on the 108M model: a quarter of the size, about 2.5 times as fast on a laptop GPU. On 198 MidiCaps
   test captions it plays the named key in 74% (musicar-L-caption: 80%) and 69% of the named instruments (69%).
 - **musicar-L:** multi-instrument with window conditions; the base of musicar-L-caption.
 - **musicar-S:** musicar-L's recipe at 108M, on GigaMIDI and Aria-MIDI. Version 1 loads with `revision="v1"`.
@@ -298,14 +298,14 @@ Measured, one piece at a time, in notes per second:
 
 | Model | Minimum | Laptop RTX 5060 | The Space's GPU | Laptop CPU (Ryzen AI 9 HX 370, float32) |
 |---|---|---|---|---|
-| musicar-L-caption | 4 GB GPU in bf16, or about 6 GB of RAM | about 145 (version 3, `caption_v3` preset) | 96 (version 1) | |
-| musicar-S-caption | 3 GB GPU in bf16 | about 370 (`caption_v3` preset) | | |
+| musicar-L-caption | 4 GB GPU in bf16, or about 6 GB of RAM | about 145 (`caption_v3` preset) | about 155 | |
+| musicar-S-caption | 3 GB GPU in bf16 | about 370 (`caption_v3` preset) | about 160 | |
 | musicar-L | 2 GB GPU (1.09 GiB peak) or about 3 GB of RAM | 127 | 156 | 14.3 |
-| musicar-S, version 1 | 1 GB GPU (0.35 GiB peak) | 432 | 326 | 36–47 |
+| musicar-S | 1 GB GPU | about 560 | 600 | about 50 |
 
-The two base models were measured on the laptop before musicar 0.3.6 made single-note attention faster, and were
-not re-measured. Real time needs about 24 notes per second for multi-instrument music and about 8 for solo piano (the
-real continuations of the head-to-head). Nothing has been measured on a Raspberry Pi yet.
+musicar-L was measured on the laptop before musicar 0.3.6 made single-note attention faster, and was not re-measured.
+The first caption on a fresh GPU worker takes about 8 s longer on the Space. Real time needs
+about 24 notes per second for multi-instrument music and about 8 for solo piano (the real continuations of the head-to-head). Nothing has been measured on a Raspberry Pi yet.
 
 ## Layout
 
@@ -357,7 +357,7 @@ MP3 rendering needs `fluidsynth`, `ffmpeg` and a General MIDI soundfont (`fluid-
 
 ### The released models without the repo
 
-In the browser: the [musicar Space](https://huggingface.co/spaces/Dimitri-206265/musicar) (all three models on ZeroGPU, a few free GPU minutes a day) and the
+In the browser: the [musicar Space](https://huggingface.co/spaces/Dimitri-206265/musicar) (all four models on ZeroGPU, a few free GPU minutes a day) and the
 [Colab notebook](https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/main/notebooks/musicar_colab.ipynb) (a free GPU for longer sessions). From Python or the command line:
 
 ```bash

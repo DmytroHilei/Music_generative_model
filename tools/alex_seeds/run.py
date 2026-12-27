@@ -13,7 +13,7 @@ Steps (each skips files that already exist, so a re-run continues):
                among the prompt's. <model>/<seed>_<variant>_<k>.mid/.mp3, tokens in <model>/samples.jsonl.
                Seeds with <= 128 notes get only pfull (p128 would be the same prompt)
     space      the Space's defaults (spaces/musicar/app.py, live since 2026-11-26): 64-note prompt kept, T 0.9, no
-               top-p / DRY, 1,024 notes, instruments 'the model chooses' (musicar-L) / piano (S-piano);
+               top-p / DRY, 1,024 notes, instruments 'the model chooses' (musicar-L) / piano (big_107M);
                musicar-L-caption with the default description, 30 s, preset f1 + top-p 0.9. One request per seed
                1234-1237 through musicar.generate: space/<model>/<seed>_s<seed>.mid/.mp3
     seams      last 10 s of the prompt vs first 10 s of the continuation for every sample: seams.csv + tables.md
@@ -43,8 +43,8 @@ from musicar.data.loader import DRUM_PROGRAM, _note_tokens, tokenize_midi, token
 from musicar.data.midi_io import note_events, render_mp3, tokens_to_midi  # noqa: E402
 
 SOUNDFONT = '/usr/share/sounds/sf2/FluidR3_GM.sf2'
-MODELS = ('musicar-L', 'checkpoints/musicar-S-piano', 'musicar-L-caption')
-PIANO_ONLY = {'checkpoints/musicar-S-piano'}  # piano models: run on the piano seeds only
+MODELS = ('musicar-L', 'checkpoints/big_107M', 'musicar-L-caption')
+PIANO_ONLY = {'checkpoints/big_107M'}  # piano models: run on the piano seeds only
 GEN = dict(max_new_tokens=1000, keep_prompt=True, num_samples=4, seed=1234, temperature=0.85, top_p=0.9)
 FULL_CAP = 1024
 WINDOW = 10.0  # seconds before / after the seam
@@ -253,7 +253,7 @@ def generate(seeds, models, out, pool):
 # spaces/musicar/app.py as deployed on 2026-11-26 (live when Alex tried it): its MODELS table, slider defaults and
 # run_model options. One request = one sample with its own seed, through musicar.generate like the Space
 SPACE = {'musicar-L': dict(temperature=0.9, n_notes=1024, instruments='sample'),
-         'checkpoints/musicar-S-piano': dict(temperature=0.9, n_notes=1024, instruments='piano'),
+         'checkpoints/big_107M': dict(temperature=0.9, n_notes=1024, instruments='piano'),
          'musicar-L-caption': dict(temperature=0.9, length=30.0, instruments='sample',
                                    text='a calm, slow and quiet piano piece')}  # the Description box's default
 SPACE_PROMPT_NOTES, SPACE_SEEDS = 64, (1234, 1235, 1236, 1237)

@@ -6,6 +6,6 @@ Here on the laptop: metadata CSVs; no MIDI. Full copy: Hub data repo (stores); U
 
 Token stores: aria_{train,validation}, aria_poprock.
 
-Seen in training: musicar-L (0.3), musicar-S (0.3), musicar-S-piano, musicar-L-caption. In evaluation: aria_validation.
+Seen in training: musicar-L (0.3), musicar-S (0.25), musicar-L-caption, musicar-S-caption. In evaluation: aria_validation.
 
 Only this file is tracked; the rest of the folder is downloaded or built (data/README.md).

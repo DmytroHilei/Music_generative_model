@@ -282,7 +282,7 @@ def test_table_encoder_from_the_bundle():
 
 
 def test_piano_model():
-    # a piano model without BOS (as musicar-S-piano): 'sample' = piano; instrument lists are refused
+    # a piano model without BOS (as the earlier piano model): 'sample' = piano; instrument lists are refused
     with tempfile.TemporaryDirectory() as d:
         model = musicar.from_pretrained(str(save_hub_format(tiny(), Path(d))), device='cpu')
         assert programs(musicar.generate(model, n_notes=30, seed=0, temperature=1.0)) == {0}
