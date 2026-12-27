@@ -13,6 +13,7 @@ names (EN and UK), checked against the facts the captioner got (tools/caption_he
 get the same from user prompts: other wording, lower case, abbreviations, typos (noisy()).
 """
 import random
+import random
 import re
 
 import numpy as np
@@ -31,6 +32,12 @@ _KEY_EN = re.compile(r'(?<![\w#♯♭])([A-G])(?:\s*(#|♯|♭|b(?=[\s-])|-?shar
 # 'A minor key gives ...' at a sentence start is an article, not a key: only after in / of / the / to / from / ...
 _ARTICLE_A = re.compile(r'(?:^|[.!?;:]\s+)A (?:major|minor) (?:key|mode|tonality|feel|scale)', re.M)
 _KEY_UK = re.compile(r'(?<![\w-])(до|ре|мі|фа|соль|ля|сі)(?:[\s-]+(дієз|бемоль))?[\s-]+(мажор|мінор)', re.I)
+
+# a mode without a tonic: 'in a minor key', 'minor-key waltz', 'in minor', 'у мінорі', 'мажорна пісня'; not 'a major key change',
+# 'in major cities'
+_MODE_EN = re.compile(r'\b(major|minor)[\s-]+(?:key|mode|scale|tonality)\b(?!\s+(?:change|shift|signature))'
+                      r'|\bin\s+(major|minor)\b(?=\s*(?:$|[.,;:!?)]|(?:with|and|at|for|by|on)\b))', re.I)
+_MODE_UK = re.compile(r'(?<![\w-])[ув]\s+(мажор|мінор)і(?![\w-])|(?<![\w-])(мажор|мінор)н\w*', re.I)
 
 # genre classes of the Aria metadata (the piano pilot's table) and the words that name them
 ARIA_GENRES = ('ambient', 'atonal', 'blues', 'classical', 'folk', 'jazz', 'pop', 'ragtime', 'rock', 'soundtrack')
@@ -91,6 +98,16 @@ def parse_keys(text):
         shift = 1 if acc == 'дієз' else -1 if acc == 'бемоль' else 0
         out.append((m.start(), key_index(_UK_NOTE[m.group(1).lower()], shift, m.group(3).lower())))
     return [k for _, k in sorted(out)]
+
+
+def parse_mode(text):
+    """'major' / 'minor' for a caption that asks for a mode and names no tonic (EN and UK), else None; None too when it
+    names both modes."""
+    if not text or parse_keys(text):
+        return None
+    found = {next(g for g in m.groups() if g).lower() for r in (_MODE_EN, _MODE_UK) for m in r.finditer(text)}
+    modes = {'minor' if m in ('minor', 'мінор') else 'major' for m in found}
+    return modes.pop() if len(modes) == 1 else None
 
 
 def parse_genres(text, classes=ARIA_GENRES):
@@ -279,6 +296,26 @@ def table_from_captions(head, encoder, captions, names, widths, threshold=0.5):
             start = sum(widths[:i])
             out[:, start:start + widths[i]] = torch.from_numpy(caption_block(name, captions, head.defaults.get(name))).to(out)
     return out
+
+
+def mode_keys(table_head, text, tab, rows, seed):
+    """Table vectors (rows, n_tab) for `rows` pieces of one caption, and their key indices (None = unchanged). The key table has a
+    slot per key and none for a mode alone, so 'in a minor key' leaves it at unknown and the model picks any key: here every
+    row then gets a random tonic in that mode (from seed and row, the average key vector of real files in that key). A caption
+    that names a key, or neither, keeps its table. table_head = (head, names, widths); tab = (n_tab,) or (1, n_tab)."""
+    head, names, widths = table_head
+    tab = tab.reshape(1, -1)
+    mode = parse_mode(text) if 'key' in names else None
+    if mode is None:
+        return tab, None
+    i = list(names).index('key')
+    start = sum(widths[:i])
+    if float(tab[0, start:start + widths[i]].sum()):  # the head read a key after all
+        return tab, None
+    keys = [random.Random(f'{seed}:{r}').randrange(12) + (12 if mode == 'minor' else 0) for r in range(rows)]
+    tab = tab.repeat(rows, 1)
+    tab[:, start:start + widths[i]] = head.templates[keys].to(tab)
+    return tab, keys
 
 
 # the head of a checkpoint with tables lives next to it, with the model's table layout: generation finds it there,

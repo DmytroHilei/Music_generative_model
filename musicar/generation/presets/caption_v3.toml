@@ -5,6 +5,7 @@
 # (-0.069, 95% -0.101 to -0.040), every gate passed (key -0.013, named -0.016, exact -0.003, match -0.011), ends within
 # 15% of the asked length 0.42 -> 0.83, copies 0.001 -> 0.025. Stage 4: 180-s pieces R 0.656 / 0.604 -> 0.439 / 0.432
 # (context 2,048 / 8,192); short captions loops 0.065, copies 0.104 (veto at 0.15 / 0.22).
+checkpoint = "checkpoints/v3"
 top-p = 0.96
 dry-multiplier = 1
 dry-allowed = 16
