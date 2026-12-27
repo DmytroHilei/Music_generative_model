@@ -195,6 +195,62 @@ def test_export_hub_round_trip():
     assert bundled_state('sentence-transformers/LaBSE', whole) is None and bundled_state('clamp3', None) is None
 
 
+def test_tables_from_the_hub():
+    """A model with attribute tables: export_hub.py writes the caption -> table head without pickle, from_pretrained fetches it
+    and the tables come out as from the training file; no connection is an error, a repo without the file only a notice."""
+    import importlib.util
+    import huggingface_hub
+    from huggingface_hub.utils import EntryNotFoundError, LocalEntryNotFoundError
+    from musicar.text.table_head import CaptionTableHead, HEAD_FILE, HUB_FILE, attach, for_checkpoint
+    spec = importlib.util.spec_from_file_location('export_hub', ROOT / 'tools' / 'checkpoints' / 'export_hub.py')
+    export = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(export)
+    names, widths = ['genre', 'key', 'tempo', 'named'], [10, 24, 24, 129]
+    model = tiny(n_tab=sum(widths), text_dim=8, text_prefix=2, text_encoder='clamp3', pos_emb='rope')
+    fetched, broken = [], {}
+    with tempfile.TemporaryDirectory() as d:
+        src, out = Path(d) / 'run' / 'model_bf16.pt', Path(d) / 'hub'
+        src.parent.mkdir()
+        torch.save(dict(model=model.state_dict(), model_args=vars(model.config), iter_num=3), src)
+        expect_error(lambda: export.main(src, out), AssertionError)  # no head next to the checkpoint
+        attach(CaptionTableHead(dim=16, hidden=8, genres=[f'g{i}' for i in range(10)], templates=torch.rand(24, 24)),
+               src.parent, names, widths, {'expression': 1})
+        export.main(src, out)
+        assert (out / HUB_FILE).exists() and not (out / HEAD_FILE).exists()
+        assert json.loads((out / 'config.json').read_text())['requires_musicar'] == export.NEEDS_TABLES
+
+        def download(repo, file, revision=None):
+            fetched.append((file, revision))
+            if file in broken:
+                raise broken[file]
+            if not (out / file).exists():
+                raise EntryNotFoundError(f'no {file}')
+            return str(out / file)
+        original, version = huggingface_hub.hf_hub_download, musicar.__version__
+        huggingface_hub.hf_hub_download = download
+        try:
+            musicar.__version__ = '0.3.10'  # an older package says so instead of running without the tables
+            expect_error(lambda: musicar.from_pretrained('someone/tables', device='cpu'), RuntimeError)
+            musicar.__version__ = export.NEEDS_TABLES
+            fetched.clear()
+            gen = musicar.from_pretrained('someone/tables', device='cpu', revision='v3')
+            assert (HUB_FILE, 'v3') in fetched and not any(f.endswith('.pt') for f, _ in fetched)
+            (a, *layout), (b, *layout_b) = gen.table_head, for_checkpoint(src, sum(widths))
+            assert layout == layout_b == [names, widths] and a.defaults == b.defaults == {'expression': 1}
+            assert a.genres == b.genres and a.encoder_name == b.encoder_name
+            assert set(a.state_dict()) == set(b.state_dict())
+            assert all(torch.equal(v, b.state_dict()[k]) for k, v in a.state_dict().items())
+            vec = torch.randn(4, 16)
+            assert torch.equal(a.table(vec, names, widths), b.table(vec, names, widths))
+            broken[HUB_FILE] = LocalEntryNotFoundError('offline')
+            expect_error(lambda: hub.resolve('someone/tables'), FileNotFoundError)
+            broken.clear()
+            (out / HUB_FILE).unlink()
+            assert musicar.from_pretrained('someone/tables', device='cpu').table_head is None
+        finally:
+            huggingface_hub.hf_hub_download, musicar.__version__ = original, version
+
+
 def test_piano_model():
     # a piano model without BOS (as musicar-S-piano): 'sample' = piano; instrument lists are refused
     with tempfile.TemporaryDirectory() as d:

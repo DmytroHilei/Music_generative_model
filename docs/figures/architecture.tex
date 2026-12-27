@@ -1,4 +1,4 @@
-% Captioned music model (477M, F1 layout: full attention, caption, section and length inputs), drawn in the style of
+% Captioned music model (477M, version 3: full attention, caption, section, length and attribute-table inputs), drawn in the style of
 % Sebastian Raschka's LLM architecture gallery. The model only: why each part is there, the training and the
 % comparisons are on the second sheet, findings.tex ("What was found and tested").
 % Colours: pink = captions only, teal = model structure (repeated block, sublayer labels, section numbers); grey = linear
@@ -231,10 +231,10 @@ multi-hot & a 0/1 vector with a 1 for every instrument present & level & a bin o
 
 %% ================= title + status =================
 \node[font=\fontsize{20}{22}\selectfont\bfseries, text=tealT] at (1.8, 20.05) {Captioned music model (477M)};
-\node[font=\footnotesize, text=black!85] at (1.8, 19.4) {477M trainable parameters: trunk 446M, cascade heads 16M, two caption adapters 13M, embeddings
-  and length tables 2M. The CLaMP 3 text encoder (278M, top 2 layers trained) is not counted.};
-\node[font=\footnotesize\bfseries, text=tealT, align=center] at (1.8, 18.68) {Status: trained. F1 (31,098 steps, 2.0B notes, one RTX 5090) and its
-  3,600-step caption phase with CLaMP 3 are done; released as musicar-L-caption v2.\\ Why each part is there, the training and
+\node[font=\footnotesize, text=black!85] at (1.8, 19.4) {477M trainable parameters: trunk 446M, cascade heads 16M, two caption adapters 13M, embeddings,
+  length and attribute tables 2M. The CLaMP 3 text encoder (278M, top 2 layers trained) is not counted.};
+\node[font=\footnotesize\bfseries, text=tealT, align=center] at (1.8, 18.68) {Status: trained. musicar-L-caption v3: 11,600 caption steps from musicar-L with CLaMP 3
+  and attribute tables (0.76B notes, one RTX 5090), then 300 steps at 8,192 notes.\\ Why each part is there, the training and
   the comparison with other open models: the second sheet, \textit{What was found and tested}. Infilling comes in a later fine-tune.};
 \node[font=\scriptsize, text=black!75, text width=\panelW, align=center, anchor=north] at (1.8, 18.28) {How to read: numbers give the reading order; \textcolor{pinkL}{pink} = captions; grey boxes = linear layers
   and embedding tables; dashed frame = a module drawn open in place; dotted frame or box = a zoom (white panel) into the dotted part.\\
@@ -256,7 +256,7 @@ multi-hot & a 0/1 vector with a 1 for every instrument present & level & a bin o
 % embedding + conditions
 \node[gbox, densely dotted, line width=1.1pt] (emb) at (0, 0.95) {Note embedding {\scriptsize ($4\times288$, concat, Linear)}};
 \node[sum] (s0) at (0, 1.85) {$+$};
-\node[gbox, densely dotted, line width=1.1pt, font=\scriptsize] (cond) at (-2.45, 1.95) {Instrument + length\\[-2pt] (per note)\\[-2pt] + instr. set, density\\[-2pt] (per window)};
+\node[gbox, densely dotted, line width=1.1pt, font=\scriptsize] (cond) at (-2.45, 1.95) {Instrument + length\\[-2pt] (per note)\\[-2pt] + instr. set, density,\\[-2pt] attributes (window)};
 \draw[arr] (-3.05, -0.37) -- node[left, font=\scriptsize, inner sep=2pt] {instr. ($T$)} (-3.05, 0 |- cond.south);
 \draw[arr] (emb) -- node[right, font=\scriptsize, inner sep=2pt] {$T\times1152$} (s0);
 \draw[arr] (cond.east |- s0) -- node[above, font=\scriptsize, inner sep=1.5pt] {$T\times1152$} (s0);
@@ -461,6 +461,10 @@ window (129-dim multi-hot $\to$ Linear $129\to1152$, no bias) and its \textbf{de
 ``none'' $\to$ a table of $16\times1152$).
 Both start at zero and are dropped 15\% of the time in training, so ``none'' stays usable; windows with a caption get
 ``none'', so the caption is what describes them. In generation they come from the user or are measured on the prompt.\\[3pt]
+\textbf{+ attribute tables} (new in v3), one vector of 187 numbers per window $\to$ Linear $187\to1152$, no bias: \textbf{genre} (10),
+\textbf{key} (24), \textbf{tempo} (24 log steps) and the \textbf{instruments} the caption names (129). In training they come from the file's
+labels and notes, and the key moves with the transposition. In generation they come from the caption: a small network on its CLaMP 3 vector
+gives genre and key, a parser gives tempo and instruments. A block of zeros = not named.\\[3pt]
 \textbf{Time is absolute:} $\Delta t$ and durations in 20 ms steps, clipped at 10.22 s. There are no bars, beats or
 tempo tokens; the metre has to be read from the timing. 2,048 notes are about 1--4 minutes of music.};
 \draw[zoom] (embz.south west) rectangle (embz.north east);

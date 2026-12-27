@@ -21,7 +21,8 @@ import torch
 import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from musicar.text.table_head import ARIA_GENRES, KEY_NAMES, CaptionTableHead, key_templates  # noqa: E402
+from musicar.text.table_head import ARIA_GENRES, CLASSIFIER_GENRES, KEY_NAMES, CaptionTableHead, key_templates, \
+    parse_genres  # noqa: E402
 
 PROMPTS = [  # (text, intended key or None, intended genre or None)
     ('sad piano piece in E minor', 'E minor', None), ('jazzy tune in B flat major', 'A# major', 'jazz'),
@@ -68,23 +69,30 @@ def main():
     p.add_argument('--batch', type=int, default=2048)
     p.add_argument('--seed', type=int, default=0)
     p.add_argument('--no-prompts', action='store_true', help='skip the hand-written prompts (no encoder load)')
+    p.add_argument('--genres', choices=['aria', 'classifier'], default='aria',
+                   help="genre classes: 'aria' (the 10 of texts.jsonl, V3's tables) or 'classifier' (the 18 of the genre "
+                        "classifier, Polyhymnia's table: every text's genres parsed again with their words)")
+    p.add_argument('--out', default=None, help='head file (default <dir>/head.pt; eval.md next to it)')
     a = p.parse_args()
+    classes = CLASSIFIER_GENRES if a.genres == 'classifier' else ARIA_GENRES
     torch.manual_seed(a.seed)
     d = Path(a.dir)
     rows = [json.loads(l) for l in open(d / 'texts.jsonl')]
     X = torch.from_numpy(np.load(d / 'emb.npy').astype(np.float32))
     key = torch.tensor([r['key'] for r in rows])
-    genre = torch.zeros(len(rows), len(ARIA_GENRES))
+    genre = torch.zeros(len(rows), len(classes))
     for i, r in enumerate(rows):
-        for g in r['genres']:
-            genre[i, ARIA_GENRES.index(g)] = 1.0
+        for g in (r['genres'] if a.genres == 'aria' else parse_genres(r['text'], classes)):
+            genre[i, classes.index(g)] = 1.0
+    print(f'genres ({a.genres}): {int((genre.sum(1) > 0).sum()):,} of {len(rows):,} texts name one; '
+          + ', '.join(f'{c} {int(genre[:, j].gt(0).sum()):,}' for j, c in enumerate(classes)), flush=True)
     train = torch.tensor([i for i, r in enumerate(rows) if r['split'] == 'train'])
     groups = defaultdict(list)
     for i, r in enumerate(rows):
         if r['split'] == 'eval':
             groups[(r['kind'], r['lang'])].append(i)
     templates = key_templates(np.load(a.key_table)['key'].astype(np.float32))
-    head = CaptionTableHead(dim=X.shape[1], genres=ARIA_GENRES, templates=templates,
+    head = CaptionTableHead(dim=X.shape[1], genres=classes, templates=templates,
                             encoder=json.loads((d / 'emb.json').read_text())['encoder'])
     opt = torch.optim.AdamW(head.parameters(), lr=a.lr, weight_decay=0.01)
     steps = a.epochs * ((len(train) + a.batch - 1) // a.batch)
@@ -137,14 +145,15 @@ def main():
         for j, (t, wk, wg) in enumerate(PROMPTS):
             pk, pg = float(torch.sigmoid(o['key_present'][j])), float(torch.sigmoid(o['genre_present'][j]))
             rk = KEY_NAMES[int(o['key'][j].argmax())] if pk > 0.5 else None
-            rg = ARIA_GENRES[int(o['genre'][j].argmax())] if pg > 0.5 else None
+            rg = classes[int(o['genre'][j].argmax())] if pg > 0.5 else None
             ok += (rk == wk) + (rg == wg)
             plines.append(f'| {t} | {wk or "-"} | {rk or "-"} ({pk:.2f}) | {wg or "-"} | {rg or "-"} ({pg:.2f}) |')
         plines.append(f'\n{ok} of {2 * len(PROMPTS)} key / genre readings as intended')
         print('\n'.join(plines))
-    head.save(d / 'head.pt', metrics=res, key_table=a.key_table, n_train=len(train))
-    (d / 'eval.md').write_text('\n'.join(lines + [''] + plines) + '\n')
-    print('written', d / 'head.pt', d / 'eval.md')
+    out = Path(a.out) if a.out else d / 'head.pt'
+    head.save(out, metrics=res, key_table=a.key_table, n_train=len(train), genre_classes=a.genres)
+    (out.parent / f'{out.stem}_eval.md' if a.out else d / 'eval.md').write_text('\n'.join(lines + [''] + plines) + '\n')
+    print('written', out)
 
 
 if __name__ == '__main__':

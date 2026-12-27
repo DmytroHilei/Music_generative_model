@@ -110,6 +110,9 @@ SYSTEMS = {
     'caption_v2': dict(presets=['caption_v2'], all=dict(checkpoint='checkpoints/caption_v2'),
                        text=dict(length_seconds=60), midicaps=dict(length_seconds=60),
                        midicaps_spare=dict(length_seconds=60)),
+    # version 3 under its shipped presets (caption_v2 + caption_v3); checkpoints/v3 -> the build being scored
+    'v3': dict(presets=['caption_v2', 'caption_v3'], all=dict(checkpoint='checkpoints/v3'),
+               text=dict(length_seconds=60), midicaps=dict(length_seconds=60), midicaps_spare=dict(length_seconds=60)),
     'long_450m': dict(presets=[], all=dict(checkpoint='checkpoints/long_450m_final', temperature=0.9,
                                            sample_instruments=True)),  # musicar-L at sample_eval's temperature
     's50': dict(presets=['s50']),  # the 107M caption pilot

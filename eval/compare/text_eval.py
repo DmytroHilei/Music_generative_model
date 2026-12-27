@@ -61,7 +61,7 @@ from musicar.generation.caption_match import (caption_bpm, caption_families, mat
                                                parse_caption)
 from musicar.generation.repetition import copy_share  # noqa: E402
 from musicar.generation.negative import opposite_caption  # noqa: E402
-from musicar.generation.piece import caption_tables  # noqa: E402
+from musicar.generation.piece import caption_tables, piece_tables  # noqa: E402
 from musicar.jobstatus import JobStatus  # noqa: E402
 from musicar.data.midi_io import tokens_to_midi  # noqa: E402
 from musicar.generation.sampling import generate, prompt_inputs  # noqa: E402
@@ -294,7 +294,7 @@ class Openings:
 
 
 def run_setting(model, st, prompts, vectors, neutral_vec, rows, notes, batch, openings, device, midi, out_dir,
-                progress=None, extra=None, tables=None):
+                progress=None, extra=None, tables=None, table_head=None):
     """Every prompt under one setting: generated rows (kept best_of candidates per prompt) as metric dicts."""
     results = []
     for i, ((pname, text), vec) in enumerate(zip(prompts, vectors)):
@@ -309,6 +309,7 @@ def run_setting(model, st, prompts, vectors, neutral_vec, rows, notes, batch, op
             texts = [t for _, t in prompts]
             neg = (neutral_vec if other == NEUTRAL else None if other is None else
                    vectors[texts.index(other)] if other in texts else extra[other])
+        tab = None if tables is None or not text else piece_tables(table_head, text, tables[i:i + 1], n_cand, st.seed)
         torch.manual_seed(st.seed)  # the same noise for every prompt: differences come from the text
         chunks = []
         for lo in range(0, n_cand, batch):
@@ -328,7 +329,7 @@ def run_setting(model, st, prompts, vectors, neutral_vec, rows, notes, batch, op
                            tempo_beat=st.tempo_beat,
                            push_programs=families, program_push=st.push, push_notes=st.push_notes,
                            push_from=st.push_from,
-                           tab=None if tables is None or not text else tables[i], min_p=st.min_p or None, program=None, programs=programs, cond=cond,
+                           tab=tab if tab is None or len(tab) == 1 else tab[lo:hi], min_p=st.min_p or None, program=None, programs=programs, cond=cond,
                            return_programs=True, min_new=notes, text=vec if text else None,
                            text_neg=neg if text else None, cfg_scale=st.cfg if text else 1.0,
                            cfg_notes=st.cfg_notes if text else 0, cfg_end=st.cfg_end, cfg_linear=st.cfg_linear,
@@ -446,7 +447,7 @@ def main():
             n = len(prompts)
             res = run_setting(model, st, prompts, inputs[:n], inputs[n], args.rows, args.notes, args.batch,
                               openings.get(st.retrieve), args.device, args.midi, out / name, progress,
-                              extra={t: inputs[n + 1 + i] for i, t in enumerate(texts[n + 1:])}, tables=tables)
+                              extra={t: inputs[n + 1 + i] for i, t in enumerate(texts[n + 1:])}, tables=tables, table_head=head)
             rows += [dict(checkpoint=name, iter=it, setting=st.name, spec=st.short(), cfg=st.cfg, **r) for r in res]
             write_rows(out / 'rows.csv', rows)
             print(f'{name} {st.name} ({st.short()}): {len(prompts)} prompts x {args.rows} rows'

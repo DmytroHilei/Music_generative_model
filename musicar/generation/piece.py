@@ -433,13 +433,13 @@ class Generator:
         print(f"Checkpoint: {self.checkpoint} (iter {self.iter}), "
               f"device {self.device}, {str(self.dtype).replace('torch.', '')}")
         # per-file attribute tables (MusicConfig.n_tab): their values come from --text through the caption -> table
-        # head saved next to the checkpoint (musicar.text.table_head.HEAD_FILE); without one they stay 'unknown'
+        # head saved next to the checkpoint (musicar.text.table_head.for_checkpoint); without one they stay 'unknown'
         self.table_head = None
         if getattr(self.config, 'n_tab', 0):
-            from musicar.text.table_head import HEAD_FILE, for_checkpoint
+            from musicar.text.table_head import HUB_FILE, for_checkpoint
             self.table_head = for_checkpoint(self.checkpoint, self.config.n_tab)
             if self.table_head is None:
-                print(f"Tables: no {HEAD_FILE} next to the checkpoint, so the tables stay 'unknown'")
+                print(f"Tables: no {HUB_FILE} (or .pt) next to the checkpoint, so the tables stay 'unknown'")
 
     def run(self, args, progress=None, on_notes=None):
         """All --num-samples x --best-of candidates as Pieces, best first (generation order without --text and
@@ -503,8 +503,9 @@ class Generator:
             step = None if progress is None else lambda n, first=first, n_rows=n_rows: progress(
                 first * args.max_new_tokens + n * n_rows, total, f'rows {first + 1}..{first + n_rows} of {n_cand} on '
                                                                 f'{device}')
+            rows_tab = piece_tables(self.table_head, args.text, tab, n_rows, args.seed + k)
             res = generate_batch(self.model, config, args, pieces, args.seed + k, n_rows, device, step, text, first,
-                                 on_notes, text_neg=text_neg, tab=tab)
+                                 on_notes, text_neg=text_neg, tab=rows_tab)
             cands += [(res, r) for r in range(n_rows)]
         order, scores = rank(cands, args, wants)
         return [finish_row(*cands[c], c, scores[c] if scores else None, args) for c in order]
@@ -793,6 +794,9 @@ def caption_batch(gen, args, captions, seed):
                                                                 for t in args.text]
     text = model_text_encoder(gen.model, device).encode(args.text, tokens=config.text_prefix > 0)
     tab = caption_tables(gen.table_head, args.text, device)
+    if tab is not None:
+        tab = torch.cat([piece_tables(gen.table_head, t, tab[r:r + 1], 1, f'{seed}:{r}', quiet=True)
+                         for r, t in enumerate(args.text)])
     res = generate_batch(gen.model, config, args, [], seed, len(captions), device, text=text, tab=tab)
     return [finish_row(res, r, r, None, args) for r in range(len(captions))]
 
@@ -845,6 +849,19 @@ def caption_tables(table_head, captions, device):
     tab = table_from_captions(head, get_encoder(head.encoder_name), list(captions), names, widths)
     tab[[i for i, t in enumerate(captions) if not t]] = 0.0
     return tab.to(device)
+
+
+def piece_tables(table_head, prompt, tab, n_rows, seed, quiet=False):
+    """A batch's tables: `tab` (one caption's), or for a caption with a mode but no tonic ('in a minor key') one row per
+    piece, each with a random key in that mode (table_head.mode_keys)."""
+    if table_head is None or tab is None or not prompt:
+        return tab
+    from musicar.text.table_head import KEY_NAMES, mode_keys
+    tab, keys = mode_keys(table_head, prompt, tab, n_rows, seed)
+    if keys and not quiet:
+        print(f"The caption asks for {KEY_NAMES[keys[0]].split()[1]} without a tonic, a random one per piece: "
+              + ', '.join(KEY_NAMES[k] for k in keys))
+    return tab
 
 
 def table_input(table_head, prompt, device):

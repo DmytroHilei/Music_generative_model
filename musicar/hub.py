@@ -11,6 +11,7 @@ Generator.run, so the same options and seed give the same notes as `musicar-gene
 differ in three places: a random seed (generate.py: 42), 1000 notes (generate.py: 512) and instruments='sample'.
 """
 
+import json
 import random
 import re
 from pathlib import Path
@@ -52,7 +53,7 @@ def resolve(name_or_path, revision=None):
     from huggingface_hub.utils import (EntryNotFoundError, HFValidationError, LocalEntryNotFoundError,
                                        RepositoryNotFoundError, RevisionNotFoundError)
     try:
-        hf_hub_download(repo, 'config.json', revision=revision)
+        config = json.loads(Path(hf_hub_download(repo, 'config.json', revision=revision)).read_text())
         path = Path(hf_hub_download(repo, 'model.safetensors', revision=revision))
     except (RepositoryNotFoundError, RevisionNotFoundError, EntryNotFoundError, LocalEntryNotFoundError,
             HFValidationError) as e:
@@ -63,6 +64,15 @@ def resolve(name_or_path, revision=None):
         hf_hub_download(repo, 'text_encoder.safetensors', revision=revision)  # from next to model.safetensors)
     except (EntryNotFoundError, LocalEntryNotFoundError):
         pass
+    if config.get('model_args', {}).get('n_tab'):  # attribute tables: the head that fills them from the caption
+        from musicar.text.table_head import HUB_FILE
+        try:
+            hf_hub_download(repo, HUB_FILE, revision=revision)
+        except LocalEntryNotFoundError as e:  # no connection: without the head the model follows captions worse
+            raise FileNotFoundError(f"{name}: {HUB_FILE} of the Hub repo {repo} could not be fetched "
+                                    f"({str(e).strip().splitlines()[0]})") from e
+        except EntryNotFoundError:
+            pass  # a repo without one: Generator says that the tables stay 'unknown'
     return path
 
 

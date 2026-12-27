@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from helpers import run  # noqa: E402
 from musicar.text.table_head import (ARIA_GENRES, KEY_NAMES, CaptionTableHead, describe, key_templates, noisy,  # noqa: E402
-                                     parse_genres, parse_keys)
+                                     mode_keys, parse_genres, parse_keys, parse_mode)
 
 
 def names(text):
@@ -37,6 +37,37 @@ def test_keys_uk():
     assert names('фа дієз мінор') == names('фа-дієз мінор') == ['F# minor']
     assert names('до мажор') == ['C major']
     assert names('музика до вечора') == []
+
+
+def test_mode_without_a_tonic():
+    for text in ('a piece in a minor key', 'sad piano in minor', 'a minor-key waltz', 'A minor key gives it a sad tone.', 'твір у мінорі',
+                 'сумна мінорна мелодія', 'в мінорі'):
+        assert parse_mode(text) == 'minor', text
+    for text in ('a piece in a major key', 'a bright tune in major, fast', 'твір у мажорі', 'мажорна пісня'):
+        assert parse_mode(text) == 'major', text
+    for text in ('a piece in A minor', 'твір у ля мінорі', 'a piano piece', '', None, 'with a major key change', 'played in major cities',
+                 'a major hit', 'from a minor key to a major key'):
+        assert parse_mode(text) is None, text
+
+
+def test_mode_keys_fill_only_mode_captions():
+    templates = np.random.default_rng(0).random((24, 24)).astype(np.float32)
+    head, widths = CaptionTableHead(dim=8, hidden=8, templates=templates), [3, 24, 2]
+    th, blank = (head, ['genre', 'key', 'tempo'], widths), torch.zeros(1, 29)
+    blank[0, 0], blank[0, 28] = 1.0, 0.5
+    tab, keys = mode_keys(th, 'a piece in a minor key', blank, 64, 7)
+    assert tab.shape == (64, 29) and all(12 <= k < 24 for k in keys) and len(set(keys)) > 6
+    assert torch.equal(tab[:, 3:27], head.templates[keys])
+    assert torch.equal(tab[:, :3], blank[:, :3].expand(64, -1)) and torch.equal(tab[:, 27:], blank[:, 27:].expand(64, -1))
+    assert mode_keys(th, 'a piece in a minor key', blank, 64, 7)[1] == keys          # the seed repeats them
+    assert mode_keys(th, 'a piece in a minor key', blank, 64, 8)[1] != keys
+    assert all(k < 12 for k in mode_keys(th, 'твір у мажорі', blank, 16, 7)[1])
+    named = blank.clone()
+    named[0, 5] = 1.0
+    for text, t in (('a piece in A minor', named), ('a piece in A minor', blank), ('a piano piece', blank), ('in a minor key', named)):
+        out, k = mode_keys(th, text, t, 4, 7)
+        assert k is None and torch.equal(out, t)                                       # untouched
+    assert mode_keys((head, ['genre'], [3]), 'in a minor key', blank[:, :3], 4, 7)[1] is None  # no key table
 
 
 def test_genres():

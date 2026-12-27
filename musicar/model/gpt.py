@@ -630,6 +630,10 @@ class GPT(nn.Module):
         self.grid_columns = parse_grid(config.grid)
         for c in self.grid_columns:
             self.transformer[f'grid_{c}'] = nn.Embedding(grid_table_size(c), config.n_embd)
+        # the 'unknown' value of each grid column, on the model's device: building it per step would copy from the CPU,
+        # which CUDA-graph capture (generation) refuses; not saved with the weights
+        self.register_buffer('grid_unknown', torch.tensor([GRID_UNKNOWN[c] for c in self.grid_columns], dtype=torch.long),
+                             persistent=False)
         if config.text_prefix:
             assert config.text_dim and not config.text_center, 'text_prefix needs text_dim (and replaces T1)'
             assert config.pos_emb == 'rope', 'text_prefix shifts the notes by K positions: RoPE only'
@@ -806,7 +810,7 @@ class GPT(nn.Module):
             x = x + self.transformer['cond_density'](torch.zeros(b, dtype=torch.long, device=device)).unsqueeze(1)
         if self.grid_columns:
             if grid is None:
-                grid = torch.tensor([GRID_UNKNOWN[c] for c in self.grid_columns], device=device).expand(b, t, -1)
+                grid = self.grid_unknown.expand(b, t, -1)
             for j, c in enumerate(self.grid_columns):
                 x = x + self.transformer[f'grid_{c}'](grid[..., j])
         if tab is not None and self.config.n_tab:  # no bias: a zero vector (unknown) adds nothing

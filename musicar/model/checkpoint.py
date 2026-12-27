@@ -107,6 +107,15 @@ def load_expanded(model, state_dict):
             state_dict[k] = F.interpolate(v.float().t()[None], size=own[k].shape[0], mode='linear',
                                           align_corners=True)[0].t().to(v.dtype)
             changed.append(f'{k} (stretched {v.shape[0]} -> {own[k].shape[0]})')
+        elif k == 'transformer.cond_tab.weight' and k in own and own[k].shape != v.shape:
+            # more table numbers (n_tab grows: (n_embd, n_tab) gains input columns): the old tables keep their columns
+            # at the front, the new ones start at zero, so the model is the old one until they train
+            assert own[k].shape[0] == v.shape[0] and own[k].shape[1] >= v.shape[1], \
+                f"{k}: can't grow {tuple(v.shape)} -> {tuple(own[k].shape)}"
+            grown = torch.zeros_like(own[k])
+            grown[:, :v.shape[1]] = v
+            state_dict[k] = grown
+            changed.append(f'{k} ({v.shape[1]} -> {own[k].shape[1]} table numbers)')
         elif k in own and own[k].shape != v.shape:
             assert own[k].shape[1:] == v.shape[1:] and own[k].shape[0] >= v.shape[0], \
                 f"{k}: can't grow {tuple(v.shape)} -> {tuple(own[k].shape)}"

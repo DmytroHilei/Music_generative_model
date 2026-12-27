@@ -13,6 +13,8 @@ names (EN and UK), checked against the facts the captioner got (tools/caption_he
 get the same from user prompts: other wording, lower case, abbreviations, typos (noisy()).
 """
 import random
+import json
+import random
 import re
 
 import numpy as np
@@ -32,6 +34,12 @@ _KEY_EN = re.compile(r'(?<![\w#♯♭])([A-G])(?:\s*(#|♯|♭|b(?=[\s-])|-?shar
 _ARTICLE_A = re.compile(r'(?:^|[.!?;:]\s+)A (?:major|minor) (?:key|mode|tonality|feel|scale)', re.M)
 _KEY_UK = re.compile(r'(?<![\w-])(до|ре|мі|фа|соль|ля|сі)(?:[\s-]+(дієз|бемоль))?[\s-]+(мажор|мінор)', re.I)
 
+# a mode without a tonic: 'in a minor key', 'minor-key waltz', 'in minor', 'у мінорі', 'мажорна пісня'; not 'a major key change',
+# 'in major cities'
+_MODE_EN = re.compile(r'\b(major|minor)[\s-]+(?:key|mode|scale|tonality)\b(?!\s+(?:change|shift|signature))'
+                      r'|\bin\s+(major|minor)\b(?=\s*(?:$|[.,;:!?)]|(?:with|and|at|for|by|on)\b))', re.I)
+_MODE_UK = re.compile(r'(?<![\w-])[ув]\s+(мажор|мінор)і(?![\w-])|(?<![\w-])(мажор|мінор)н\w*', re.I)
+
 # genre classes of the Aria metadata (the piano pilot's table) and the words that name them
 ARIA_GENRES = ('ambient', 'atonal', 'blues', 'classical', 'folk', 'jazz', 'pop', 'ragtime', 'rock', 'soundtrack')
 GENRE_WORDS = {
@@ -48,6 +56,29 @@ GENRE_WORDS = {
     'soundtrack': (r'soundtracks?', r'film scores?', r'film music', r'саундтрек\w*', r'кіномузик\w*'),
 }
 _GENRE_RE = {g: re.compile(r'(?<!\w)(?:' + '|'.join(w) + r')(?!\w)', re.I) for g, w in GENRE_WORDS.items()}
+
+# the 18 classes of the genre classifier (data_prep/labels/pseudo/genre_tune.py; the final list's genre_table.npz, Polyhymnia's
+# genre table) and their words: rock without metal / punk, which are classes of their own here
+CLASSIFIER_GENRES = ('classical', 'soundtrack', 'game', 'pop', 'rock', 'metal', 'punk', 'jazz', 'blues', 'folk', 'country',
+                     'latin', 'electronic', 'rnb', 'hiphop', 'ambient', 'ragtime', 'reggae')
+GENRE_WORDS_CLASSIFIER = {
+    **{g: GENRE_WORDS[g] for g in ('classical', 'soundtrack', 'pop', 'jazz', 'blues', 'folk', 'ambient', 'ragtime')},
+    'game': (r'(?:video[ -]?)?game music', r'video[ -]?games?', r'chiptunes?', r'8-bit', r'ігров\w* музик\w*',
+             r'музик\w* (?:для|з) (?:відео)?ігор', r'відеоігор\w*', r'відеогр\w*', r'чіптюн\w*'),
+    'rock': (r'rock', r'рок\b', r'рок-\w+'),
+    'metal': (r'(?:heavy |death |black |thrash |power )?metal', r'метал\b', r'хеві[- ]метал\w*', r'металіст\w*'),
+    'punk': (r'punk\w*', r'панк\w*'),
+    'country': (r'country', r'bluegrass', r'кантрі', r'блюграс\w*'),
+    'latin': (r'latin', r'salsa', r'bossa[ -]?nova', r'samba', r'tango', r'reggaeton', r'латин\w*', r'сальс\w*',
+              r'боса[ -]?нов\w*', r'босса[ -]?нов\w*', r'самб\w*', r'танго', r'регетон\w*'),
+    'electronic': (r'electronic\w*', r'edm', r'techno', r'house music', r'trance', r'dubstep', r'drum and bass', r'synthwave',
+                   r'електронн\w*', r'техно', r'транс\b', r'дабстеп\w*', r'синтвейв\w*'),
+    'rnb': (r'r&b', r'r ?n ?b', r'rhythm and blues', r'soul', r'funk\w*', r'ритм[- ]?(?:енд|н)[- ]?блюз\w*', r'соул', r'фанк\w*'),
+    'hiphop': (r'hip[- ]?hop', r'rap', r'хіп[- ]?хоп\w*', r'реп\b'),
+    'reggae': (r'reggae', r'ska', r'реггі', r'реге\b', r'регі\b', r'ска\b'),
+}
+_GENRE_RE_CLASSIFIER = {g: re.compile(r'(?<!\w)(?:' + '|'.join(w) + r')(?!\w)', re.I)
+                        for g, w in GENRE_WORDS_CLASSIFIER.items()}
 
 
 def key_index(tonic, accidental, mode):
@@ -70,9 +101,21 @@ def parse_keys(text):
     return [k for _, k in sorted(out)]
 
 
+def parse_mode(text):
+    """'major' / 'minor' for a caption that asks for a mode and names no tonic (EN and UK), else None; None too when it
+    names both modes."""
+    if not text or parse_keys(text):
+        return None
+    found = {next(g for g in m.groups() if g).lower() for r in (_MODE_EN, _MODE_UK) for m in r.finditer(text)}
+    modes = {'minor' if m in ('minor', 'мінор') else 'major' for m in found}
+    return modes.pop() if len(modes) == 1 else None
+
+
 def parse_genres(text, classes=ARIA_GENRES):
-    """Genre classes a caption names (word match, EN and UK), in the order of `classes`."""
-    return [g for g in classes if g in _GENRE_RE and _GENRE_RE[g].search(text)]
+    """Genre classes a caption names (word match, EN and UK), in the order of `classes`: the classifier's 18 classes
+    (CLASSIFIER_GENRES) with their own words, any other class list with the Aria words."""
+    table = _GENRE_RE_CLASSIFIER if tuple(classes) == CLASSIFIER_GENRES else _GENRE_RE
+    return [g for g in classes if g in table and table[g].search(text)]
 
 
 def key_name_to_index(name):
@@ -256,9 +299,30 @@ def table_from_captions(head, encoder, captions, names, widths, threshold=0.5):
     return out
 
 
+def mode_keys(table_head, text, tab, rows, seed):
+    """Table vectors (rows, n_tab) for `rows` pieces of one caption, and their key indices (None = unchanged). The key table has a
+    slot per key and none for a mode alone, so 'in a minor key' leaves it at unknown and the model picks any key: here every
+    row then gets a random tonic in that mode (from seed and row, the average key vector of real files in that key). A caption
+    that names a key, or neither, keeps its table. table_head = (head, names, widths); tab = (n_tab,) or (1, n_tab)."""
+    head, names, widths = table_head
+    tab = tab.reshape(1, -1)
+    mode = parse_mode(text) if 'key' in names else None
+    if mode is None:
+        return tab, None
+    i = list(names).index('key')
+    start = sum(widths[:i])
+    if float(tab[0, start:start + widths[i]].sum()):  # the head read a key after all
+        return tab, None
+    keys = [random.Random(f'{seed}:{r}').randrange(12) + (12 if mode == 'minor' else 0) for r in range(rows)]
+    tab = tab.repeat(rows, 1)
+    tab[:, start:start + widths[i]] = head.templates[keys].to(tab)
+    return tab, keys
+
+
 # the head of a checkpoint with tables lives next to it, with the model's table layout: generation finds it there,
 # so a caption is all a user gives (tools/caption_head/attach.py writes it)
-HEAD_FILE = 'caption_table_head.pt'
+HEAD_FILE = 'caption_table_head.pt'            # training runs (attach)
+HUB_FILE = 'caption_table_head.safetensors'    # the Hub repos (export): no pickle
 
 
 def attach(head, checkpoint_dir, names, widths, defaults=None):
@@ -270,14 +334,33 @@ def attach(head, checkpoint_dir, names, widths, defaults=None):
     return path
 
 
+def export(src, dst):
+    """The HEAD_FILE `src` as a safetensors file `dst`: the weights, and config, layout and defaults as JSON in its metadata."""
+    from safetensors.torch import save_file
+    ck = read(src)
+    meta = {k: json.dumps(ck[k]) for k in ('config', 'layout', 'defaults') if k in ck}
+    save_file({k: v.contiguous() for k, v in ck['state'].items()}, str(dst), metadata=meta)
+
+
+def read(path):
+    """{config, state, layout[, defaults]} of a HEAD_FILE or HUB_FILE."""
+    if not str(path).endswith('.safetensors'):
+        return torch.load(path, map_location='cpu', weights_only=True)
+    from safetensors import safe_open
+    with safe_open(str(path), framework='pt') as f:
+        return dict({k: json.loads(v) for k, v in f.metadata().items() if k in ('config', 'layout', 'defaults')},
+                    state={k: f.get_tensor(k) for k in f.keys()})
+
+
 def for_checkpoint(checkpoint_file, n_tab):
-    """(head, names, widths) saved next to a checkpoint file, or None when there is none; the layout must add up to
-    the model's n_tab."""
+    """(head, names, widths) saved next to a checkpoint file (HUB_FILE next to a .safetensors one, else HEAD_FILE), or None
+    when there is none; the layout must add up to the model's n_tab."""
     from pathlib import Path
-    path = Path(checkpoint_file).parent / HEAD_FILE
-    if not path.exists():
+    order = (HUB_FILE, HEAD_FILE) if str(checkpoint_file).endswith('.safetensors') else (HEAD_FILE, HUB_FILE)
+    path = next((p for p in (Path(checkpoint_file).parent / f for f in order) if p.exists()), None)
+    if path is None:
         return None
-    ck = torch.load(path, map_location='cpu', weights_only=False)
+    ck = read(path)
     head = CaptionTableHead(**ck['config'])
     head.load_state_dict(ck['state'])
     head.defaults = ck.get('defaults', {})

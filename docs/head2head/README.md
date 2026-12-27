@@ -14,6 +14,7 @@ write to `results/head2head/` (not tracked, with the generated MIDI files). Each
 | `text_clamp3` | 2026-10-31 | CLaMP 3 on the 32-prompt run's text outputs |
 | `cont96_clamp3_n1000`, `cont96_clamp3_n200`, `piano96_clamp3_n1000`, `piano96_clamp3_n200` | 2026-11-04 | CLaMP 3 continuation scores on the 96 prompts: closeness, contrast and MRR to the real continuation, per group, Fréchet |
 | `midicaps_spare_scores`, `midicaps_spare_clamp3` | 2026-11-04 | F1 settings on 100 spare MidiCaps test captions after the 500: preset, top-p 0.9, keep-style + lock off, guidance 4.0, `--retrieve` |
+| `midicaps_first200_v3`, `text_v3`, `silences_v3` | 2026-12-27 | musicar-L-caption version 3 on the first 200 MidiCaps captions and the 28 short ones, next to every stored system. `v3` = the release, `v3_short` = the build with the shorter caption phase (`_nofix`: before the minor / major handling), `caption_v2` = version 2 in 0.3.10, `enc_clamp3_t2_key` = version 2 with `f1`, `f1` = version 1 |
 
 Other checks of the MidiCaps run, on the same note-based estimators (not in these files): musicar-L-caption's tonic is right
 in 8.1% of the files (chance 8.3%) and major / minor in 54%; MIDI-LLM 36% and 69%, Text2midi 38% and 67%, real files 62% and 81%.

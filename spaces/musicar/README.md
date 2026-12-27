@@ -35,15 +35,15 @@ that write MIDI one note at a time. It runs on ZeroGPU: each request borrows a G
 Speeds: one request on this Space's ZeroGPU (half an RTX Pro 6000 Blackwell, bf16, CUDA graphs), plus 1-6 s to
 get a GPU (the most right after the Space starts). Each request generates from the start, or continues an uploaded MIDI file, and returns the MIDI file,
 an audio rendering (fluidsynth with the FluidR3 GM soundfont) and a piano roll. musicar-L-caption uses the code
-repository's `caption_v2` preset (guidance 4 on the first 32 notes, temperature 1.1, top-p 0.9, DRY on pitch-class
-chords, the length input), the winner of the v2 decoding-settings search. musicar-S has no start-of-piece token and gets very dense when it starts from nothing,
+repository's `caption_v3` preset (guidance 4 on the first 32 notes, temperature 1.1, top-p 0.96, a light DRY penalty on pitch-class
+chords, a push toward the named instruments, a tempo lock, the length input). musicar-S has no start-of-piece token and gets very dense when it starts from nothing,
 so without an upload it continues a built-in 4-bar start (I-V-vi-IV, piano, bass, drums) that is left out of the
 result.
 
 Hugging Face gives every visitor a daily ZeroGPU allowance (2 minutes without an account, 5 with a free one, 40 with
 PRO). A request reserves its expected GPU time up front (start-up plus its notes at about 75% of the speeds above,
 with a margin: at most 45 s) and is charged the time it uses. For longer sessions use the
-[Colab notebook](https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/transformer-v2/notebooks/musicar_colab.ipynb).
+[Colab notebook](https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/main/notebooks/musicar_colab.ipynb).
 
 ## Run it locally
 

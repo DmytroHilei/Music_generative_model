@@ -44,7 +44,7 @@ except Exception:
 CUDA_GRAPH = os.environ.get("MUSICAR_CUDA_GRAPH", "1") != "0"  # decode by replaying a captured CUDA graph
 SOUNDFONT = os.environ.get("SOUNDFONT", "/usr/share/sounds/sf2/FluidR3_GM.sf2")  # packages.txt: fluid-soundfont-gm
 RATE = 32000  # audio sample rate
-COLAB = ("https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/transformer-v2/"
+COLAB = ("https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/main/"
          "notebooks/musicar_colab.ipynb")
 
 # cap = most notes per request; notes / temperature = the controls' start values; rate = notes per second on the
@@ -58,10 +58,10 @@ MODELS = {
 }
 NOTES_PER_SECOND = 80  # the caption model's note budget per second of music asked for (the densest example wrote 82)
 START_S, MAX_GPU_S = 8, 60  # a request's GPU start-up (worker, weights, CUDA graph) and the most it asks for
-# the caption model follows pace, loudness, register, sad / happy and piano / strings / guitar / drums (model card)
+# the caption model follows pace, loudness, register, key, tempo and most named instruments (model card)
 EXAMPLES = ["a calm, slow and quiet piano piece",
             "a fast, loud piece with electric guitar and drums",
-            "a sad, slow piece for strings",
+            "a slow piece for strings in D minor",
             "a happy, fast, high melody without drums",
             "сумна повільна балада для фортепіано",
             "швидка гучна музика з гітарою та барабанами"]
@@ -160,13 +160,11 @@ def run_model(name, n_notes, text, temperature, seed, instruments, prompt, promp
 
     options = dict(n_notes=n_notes, temperature=temperature, seed=seed, instruments=instruments, prompt=prompt,
                    prompt_notes=prompt_notes, keep_prompt=keep_prompt, no_cuda_graph=not CUDA_GRAPH, progress=report)
-    if MODELS[name]["text"]:  # the caption_v2 preset (musicar 0.3.10): guidance 4 on the first 32 notes, T 1.1,
-        # top-p 0.9, DRY on pitch-class chords, the length input (the v2 decoding-settings search's winner, 2026-12-11);
-        # since 0.3.9 also a runaway guard, a push toward the instruments the caption names and a tempo lock on the
-        # tempo it states; since 0.3.10 the first note within 1 s and no gap over 4 s (f1's guidance at T 0.9, used
-        # here before, failed its copies gate on v2).
+    if MODELS[name]["text"]:  # the caption_v3 preset (musicar 0.4.5): guidance 4 on the first 32 notes, T 1.1,
+        # top-p 0.96, a light DRY on pitch-class chords, the length input, a runaway guard, a push toward the instruments
+        # the caption names, a tempo lock on the tempo it states, the first note within 1 s and no gap over 4 s.
         # The length counts from the prompt's start when the prompt is kept, else from its end
-        options.update(text=text, preset="caption_v2", length_seconds=length, length_after_prompt=not keep_prompt)
+        options.update(text=text, preset="caption_v3", length_seconds=length, length_after_prompt=not keep_prompt)
         if instruments == "piano":  # the explicit choice over a caption's own mask ("solo violin", "without drums")
             options.update(loose_instruments=True)
     t0 = time.time()
@@ -347,8 +345,8 @@ with gr.Blocks(title="musicar", delete_cache=(3600, KEEP_S)) as demo:  # Gradio'
             name = gr.Dropdown(list(MODELS), value="musicar-L-caption", label="Model")
             with gr.Column(visible=True) as caption_box:
                 text = gr.Textbox(EXAMPLES[0], label="Description", lines=2,
-                                  info="English or Ukrainian. It follows pace, loudness, register, sad / happy and "
-                                       "piano, strings, guitar, drums; genre and key only weakly")
+                                  info="English or Ukrainian. It follows pace, loudness, register, a key (\"in D minor\"), "
+                                       "a tempo (\"120 bpm\") and most named instruments")
                 gr.Examples([[e] for e in EXAMPLES], inputs=text, label="Examples")
                 length = gr.Slider(10, 60, value=30, step=5, label="Length (seconds)",
                                    info="The model's length input: the music ends near it (at most 2,048 notes). A "

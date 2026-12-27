@@ -71,6 +71,10 @@ def main():
     p.add_argument('--classes-from', default=None, help="a <store>.tables.json whose genre class list (and key tau) "
                    "to reuse, or 'aria' = table_head.ARIA_GENRES with tau 0.09 (the head's layout)")
     p.add_argument('--min-files', type=int, default=500)
+    p.add_argument('--genre-npz', default=None, help="the final list's genre_table.npz: the genre table = the classifier's "
+                   "18 probabilities of the file (by md5, store files.csv), zeros where it is not known; replaces the label genres")
+    p.add_argument('--named', action='store_true', help="add 'named' (n, 129): the file's own instruments (features.npz "
+                   "programs: GM 0-127 + drums 128 with >= 2%% of the notes), for pretraining without captions")
     p.add_argument('--tau', type=float, default=0.05)
     a = p.parse_args()
     store, lab = Path(a.store), Path(a.labels)
@@ -95,7 +99,23 @@ def main():
                                            (row.get('xmidi'), None)))
         if text.strip(' ;'):
             named[int(row['file'])] = text
-    if a.classes_from == 'aria':  # the 10 Aria classes of the piano pilots and the caption -> table head, tau 0.09
+    if a.genre_npz:  # the classifier's probabilities, by md5
+        import csv
+        g = np.load(a.genre_npz)
+        classes = [str(c) for c in g['classes']]
+        md5 = np.array([r['md5'] for r in csv.DictReader(open(store / 'files.csv'))], dtype='S32')
+        assert len(md5) == n, f'{store}/files.csv: {len(md5)} rows for {n} files'
+        order = np.argsort(g['md5'])
+        pos = np.clip(np.searchsorted(g['md5'], md5, sorter=order), 0, len(order) - 1)
+        at = order[pos]
+        found = g['md5'][at] == md5
+        known = found & g['known'][at]
+        genre = np.where(known[:, None], g['prob'][at].astype(np.float32), 0).astype(np.float32)
+        genre_of, named = {}, {}
+        print(f'genre from {a.genre_npz}: {int(found.sum()):,} of {n:,} files found, {int(known.sum()):,} known')
+        if a.classes_from:
+            a.tau = json.loads(Path(a.classes_from).read_text()).get('key_tau', a.tau) if a.classes_from != 'aria' else 0.09
+    elif a.classes_from == 'aria':  # the 10 Aria classes of the piano pilots and the caption -> table head, tau 0.09
         from musicar.text.table_head import ARIA_GENRES
         classes, a.tau = list(ARIA_GENRES), 0.09
     elif a.classes_from:
@@ -105,7 +125,8 @@ def main():
     else:
         counts = Counter(genre_of.values())
         classes = sorted(g for g, c in counts.items() if c >= a.min_files)
-    genre = np.zeros((n, len(classes)), np.float32)
+    if not a.genre_npz:
+        genre = np.zeros((n, len(classes)), np.float32)
     for i, g in genre_of.items():
         if g in classes:
             genre[i, classes.index(g)] = 1.0
@@ -124,10 +145,18 @@ def main():
         if feats.exists():
             f = np.load(feats)
             extra['tempo'] = tempo_table(np.where(f['tempo_conf'] >= a.tempo_conf, f['tempo'], 0)).astype(np.float16)
+    if a.named:
+        from musicar.text.table_head import NAMED
+        assert feats.exists(), f'--named needs {feats} (song_features.py)'
+        bits = np.unpackbits(np.load(feats)['programs'], axis=1, bitorder='little')[:, :NAMED]
+        assert len(bits) == n, f'{feats}: {len(bits)} rows for {n} files'
+        extra['named'] = bits.astype(np.float16)
     np.savez(out / f'{name}.tables.npz', genre=genre.astype(np.float16), key=key.astype(np.float16), **extra)
     info = {'genre': classes, 'key_tau': a.tau, 'n_files': n,
             'genre_known': float((genre.sum(1) > 0).mean()), 'key_known': float((best >= 0).mean()),
             'key_max_prob_mean': float(key.max(1)[best >= 0].mean())}
+    if a.named:
+        info['named_mean_instruments'] = float(extra['named'].astype(np.float32).sum(1).mean())
     if a.tempo:
         info['tempo_known'] = float((extra['tempo'].sum(1) > 0).mean())
     if feats.exists():  # the same estimate as the feature table's key, up to the duration unit
