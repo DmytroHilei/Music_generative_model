@@ -1,432 +1,86 @@
 # MusicAutoregresiveModel
 
-An autoregressive symbolic-music transformer, pretrained on piano and multi-instrument MIDI (MAESTRO, GiantMIDI,
-Aria-MIDI, GigaMIDI, Discover MIDI).
+musicar writes MIDI one note at a time. It continues a MIDI file, or writes a piece from a caption in English or Ukrainian.
 
-Each position is one note: pitch, velocity, duration and the time since the previous note on a 20 ms grid, plus the
-instrument. Cascade output heads predict these one after another. The window can be conditioned on the instrument set
-and the notes per second. musicar-L-caption also reads a text caption in English or Ukrainian (the CLaMP 3 text
-encoder with its top layers fine-tuned, a learned adapter, and tables of genre, key, tempo and instruments filled from the
-caption) and a requested length in seconds.
+**Try it:** [web page](https://musicar-ivory.vercel.app) (runs on my laptop, new pieces need [access](https://github.com/DmytroHilei/Music_generative_model/issues/new?template=access-request.yml)) ·
+[Hugging Face Space](https://huggingface.co/spaces/Dimitri-206265/musicar) ·
+[Colab](https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/main/notebooks/musicar_colab.ipynb)
 
-**Contents:** [Try it online](#try-it-online) · [Overview](#overview) · [Architecture](#architecture) ·
-[What was found and tested](#what-was-found-and-tested) ·
-[Comparison with other open models](#comparison-with-other-open-models) · [Pretrained models](#pretrained-models) · [Layout](#layout) · [Setup](#setup) · [Usage](#usage) ·
-[Data and licenses](#data-and-licenses)
-
-## Try it online
-
-[musicar-ivory.vercel.app](https://musicar-ivory.vercel.app) writes a piece from a caption in English or Ukrainian
-and plays it while the notes arrive (piano roll, SoundFont playback, MIDI and MP3 download). The model runs on my
-laptop GPU, so the page writes new pieces only while the laptop is on; it plays the sample pieces otherwise.
-
-Writing pieces needs approval. Open a
-[Request access](https://github.com/DmytroHilei/Music_generative_model/issues/new?template=access-request.yml) issue;
-once it is labeled `approved`, open the page, go to Settings and press **Sign in with GitHub** with the same account.
-Each browser signs in once and keeps its code; one person can have two pieces in progress at a time. Personal invite
-links (`…/?invite=…`) work as well.
-
-**Side by side.** [musicar-ivory.vercel.app/compare](https://musicar-ivory.vercel.app/compare) plays 12 real openings
-(8 multi-instrument, 4 piano) and what musicar-L, AMT large, SkyTNT medium and Aria medium wrote after each, next to the
-real continuation. The openings were drawn with a fixed seed from the scored head-to-head prompts, without listening
-([`eval/compare/h2h_listen.py`](eval/compare/h2h_listen.py) `clips`). The same page runs a blind test
-(`/compare/index.html?test`): 12 unlabelled pairs per listener, musicar-L against another system or the real piece, and
-a result code at the end; `h2h_listen.py tally <file with the codes>` counts the answers per pair with a 95% interval.
-The openings and the real continuations are excerpts of up to 38 s from GigaMIDI and Aria-MIDI files, shown only for this
-comparison, with a notice on the page; the rights stay with the music's authors.
-Style-picked clips (text prompts and continuations, chosen by CLaMP 3, with how they were picked):
-[musicar-ivory.vercel.app/samples](https://musicar-ivory.vercel.app/samples).
-One page for a compute request: [`docs/compute_request/pitch.md`](docs/compute_request/pitch.md).
-
-## Overview
-
-- **Data built:** public MIDI corpora (MAESTRO, GiantMIDI-Piano, Aria-MIDI, GigaMIDI, Discover MIDI) tokenized
-  straight from their archives into memory-mapped token stores, ≈ 4.5B unique notes, deduplicated across corpora.
-- **Audio → MIDI:** a pipeline that separates a recording into stems (Demucs) and transcribes them to a piano
-  reduction or multi-track MIDI (basic-pitch, ADTOF for drums).
-- **Models:** from 6M to 450M parameters. The 450M multi-instrument model (musicar-L: RoPE, context 2,048 notes, 129
-  instruments, instrument-set and density conditioning) saw 8.3B notes on a rented RTX 5090 (~41 h), about 4.6B
-  different notes 1.8 times. musicar-L-caption version 3 adds an 11,600-step caption phase (0.76B notes, ~5 h on the same
-  kind of GPU) with the CLaMP 3 text encoder, on free-text captions for 265,555 files; versions 1 and 2 went through a
-  2.04B-note fine-tune instead (~14 h). Everything else ran on an
-  8 GB laptop GPU (fp8, activation checkpointing, 8-bit optimizer states).
-- **Method:** one change per experiment, validation loss per note attribute, generation metrics against the real
-  continuation of each prompt, seed checks and listening tests for final choices. Scaling ladders and iso-FLOP curves
-  sized the models. The 107M landed at the upper end of its forecast (predicted 5.47–5.72, measured 5.706); a later
-  scaling fit gives musicar-L 1.621 on fresh data against the measured 1.641, after 1.8 passes over its data.
-- **Selected results:**
-  - cascade output heads −0.41 nats/note vs independent heads at 6M (0.34 at 42M);
-  - Muon −0.54 vs the best AdamW in pretraining at 42M, but AdamW for small fine-tunes;
-  - RMSNorm + SwiGLU + QK-norm −0.75 at 42M over 3 seeds, in short runs (part of it is faster early learning);
-  - growing a trained model reached the from-scratch loss in 2.5–4× fewer steps of the new stage;
-  - head-to-head with other open MIDI models on the same prompts ([comparison](#comparison-with-other-open-models)):
-    - continuing 96 real multi-instrument prompts, musicar-L (distance D 0.144) and AMT large (0.097) cannot be
-      ranked on D, since the order changes with the prompt subset (on the first 32 prompts 0.121 and 0.289); CLaMP 3
-      puts musicar-L ahead of AMT and SkyTNT medium in every bootstrap draw; musicar-L stays closer than SkyTNT medium
-      (0.280) and Music-Llama (0.561) on D as well;
-    - on solo piano musicar-L's note rate is closer to the real one than Aria's (D 0.035 vs 0.074), while CLaMP 3 has
-      the two level over 1,000 notes and Aria ahead over the first 200;
-    - from long MidiCaps test captions, musicar-L-caption version 3 plays the asked key in 80% of the pieces (MIDI-LLM and
-      Text2midi 31%, version 2 60%) and the asked tempo in 62% (39% and 32%, version 2 41%).
-- **Rejected after testing:** mixture of experts, a bigger pitch head, future-prediction heads, velocity augmentation
-  (kept in [`musicar/model/rejected.py`](musicar/model/rejected.py) with their results).
-
-Full results: [`docs/experiments.md`](docs/experiments.md).
-
-## Architecture
-
-![Captioned music model](docs/figures/architecture.png)
-
-The model sheet shows musicar-L-caption version 3: 477M trainable parameters (the 464M base with full attention, the
-two caption adapters, the length and the attribute tables) plus the CLaMP 3 text encoder. The sections are numbered in reading order:
-
-- **1–4: the model.** Captions go through the CLaMP 3 text encoder (its top 2 layers trained with the model) and a
-  small learned-query adapter, and become a few vectors inside the note sequence. Each note also gets the instrument
-  and two length levels (seconds left, share played). The trunk is 28 pre-norm blocks over compound note tokens. The
-  cascade heads pick Δt, instrument, pitch, duration and velocity one after another, each seeing the values already
-  chosen.
-- **5: the sequence:** where the file and section caption vectors go, and the length levels of each note.
-- **6: generation** with the defaults of `config/generate/f1.toml` (version 1's preset; `caption_v2` and `caption_v3` differ, see
-  [Generation presets](#generation-presets)): classifier-free guidance 2.5 and the DRY
-  repetition penalty per head, the instrument choice (allowed set, lock-instruments), the length and the end (EOS
-  floor, ramp and stop), and keep-style (the opening's own description holds the rest of the piece).
-- **7–8: glossary and references.**
-
-## What was found and tested
-
-![What was found and tested](docs/figures/findings.png)
-
-The second sheet holds the evidence behind each part. Its caption results are version 1's:
-
-- **1: the head-to-head** with other open MIDI models (below).
-- **2: the caption fine-tune (F1) and its caption phase**, version 1: the F1 curve, what the 600-step caption phase changed (+0.016 nats per note,
-  caption following F at guidance 2 from 0.82 to 1.03, 120-s lengths 44% → 56% within 20%), length control, the
-  decoding-settings search and the style hold.
-- **3: the section-caption recipe.** Change-aware captions, half of the windows spliced from another file, the
-  caption repeated every 64 notes and caption words from section statistics take the 107M pilot's switch score from
-  0.06 to 0.98. A counterfactual loss was tested and left out (0.85 with splice and repeat, at 1.8× the step time).
-- **4: training curves** behind the design choices: trunk block, base pretraining, output heads (the chain is worth
-  0.34 nats per note at 42M) and a grouped-query attention conversion (worked at 107M, broke the 450M, so the caption
-  fine-tune kept full attention).
-- **5–6: training stages and the audio → MIDI pipeline** (source separation, then transcription per stem).
-- **7–8: glossary and references.**
-
-Both sheets are TikZ / pgfplots: [`docs/figures/architecture.tex`](docs/figures/architecture.tex) and
-[`docs/figures/findings.tex`](docs/figures/findings.tex) (PDF and SVG next to them).
-[`docs/figures/curves_data.py`](docs/figures/curves_data.py) rebuilds the chart data from the run logs and results,
-then `pdflatex architecture.tex` and `pdflatex findings.tex` in `docs/figures/`.
-
-## Comparison with other open models
-
-Every system writes MIDI for one frozen prompt set, and every file is read back from the MIDI and scored the same way,
-per note and per second, never per token ([`eval/compare/head2head.py`](eval/compare/head2head.py); the other models run
-through the adapters in [`eval/compare/h2h_baselines/`](eval/compare/h2h_baselines) with their authors' sampling
-settings). One seed per system. These numbers count properties of the notes, not how good the music sounds. Bold =
-the best system of a column or row. The continuation tables use musicar-L-caption version 1; versions 2 and 3 were not run
-on them.
-
-**Continuation** of the 32 clean GigaMIDI validation prompts (128 notes, ≥ 3 instruments), up to 1,000 new notes
-each. D = weighted gap in six row statistics of density and instrument use (takeover, top-instrument share, notes per
-second, out-of-band instruments, instrument count, runaway) to the real continuations of the same files, each divided
-by the real rows' spread with a floor (lower = closer); runaway = share of rows above 40 notes per second. D is
-scored over the first 1,000 new notes and, in the last column, the first 200:
-
-| System | Parameters | Notes / s | Instruments | Out of band | Takeover | Runaway | Copies | D | D, first 200 |
-|---|---|---|---|---|---|---|---|---|---|
-| real continuation | | 24.0 | 7.7 | 0.15 | 0 | 0.16 | 0.05 | 0 | 0 |
-| **musicar-L** | 464M | 23.5 | 6.9 | 0.10 | 0 | 0.13 | 0.14 | **0.121** | **0.090** |
-| **musicar-L-caption** v1 (no caption) | 477M | 12.8 | 7.8 | 0.17 | 0 | 0.06 | 0 | 0.218 | 0.198 |
-| [AMT large](https://huggingface.co/stanford-crfm/music-large-800k) | 780M | 21.2 | 7.4 | 0.12 | 0.09 | 0.06 | 0.04 | 0.289 | 0.239 |
-| [SkyTNT midi-model tv2o-medium](https://huggingface.co/skytnt/midi-model-tv2o-medium) | 234M | 22.9 | 5.3 | 0 | 0.03 | 0.16 | 0.14 | 0.314 | 0.184 |
-| [Music-Llama](https://huggingface.co/asigalov61/Music-Llama) (SkyTNT architecture) | 457M | 28.9 | 5.7 | 0.02 | 0.03 | 0.25 | 0.14 | 0.357 | 0.218 |
-| [Moonbeam](https://huggingface.co/guozixunnicolas/moonbeam-midi-foundation-model), T 0.9, top-p 0.95 (its README) | 839M | 49.5 | 8.9 | 0.14 | 0.16 | 0.31 | 0.21 | 0.703 | 0.322 |
-
-musicar-L-caption's distance is mostly density: without a requested length it writes shorter, sparser pieces (12.8
-vs 24.0 notes per second). AMT lets one instrument take over 9% of the rows; SkyTNT and Music-Llama add almost no new
-instruments and use fewer of them. Moonbeam's 1,024-note context is shorter than prompt + continuation, so the
-harness restarts its window on the last 768 notes, a scheme its authors did not design; its density already climbs
-inside the first window, but the row says little about the model (a second run at its completion example's settings,
-temperature 0.6, is in the raw scores). Over the first 200 notes every model is closer to the real continuations;
-SkyTNT, Music-Llama and Moonbeam gain most.
-
-**The same continuation on 96 prompts.** The published 32 all come from GigaMIDI's no-drums folder, so 64 prompts were
-added, 33 from it and 31 from the with-drums folder, which is the two folders' share of the eligible files. Moonbeam was
-not run on these. Each row of the second table is scored against its own real continuations:
-
-| System | Notes / s | Instruments | Out of band | Takeover | Runaway | Copies | D | D, first 200 |
-|---|---|---|---|---|---|---|---|---|
-| real continuation | 24.5 | 6.9 | 0.12 | 0.02 | 0.11 | 0.12 | 0 | 0 |
-| **musicar-L** | 25.1 | 6.0 | 0.07 | 0.02 | 0.13 | 0.14 | 0.144 | **0.084** |
-| **musicar-L-caption** v1 (no caption) | 16.4 | 7.1 | 0.13 | 0.02 | 0.05 | 0.01 | 0.179 | 0.205 |
-| AMT large | 23.3 | 7.4 | 0.16 | 0.03 | 0.09 | 0.05 | **0.097** | 0.099 |
-| SkyTNT tv2o-medium | 25.4 | 4.9 | 0 | 0.03 | 0.18 | 0.15 | 0.280 | 0.161 |
-| Music-Llama | 38.2 | 5.0 | 0.02 | 0.04 | 0.38 | 0.12 | 0.561 | 0.219 |
-
-| Prompts | musicar-L | musicar-L-caption | AMT large | SkyTNT medium | Music-Llama |
-|---|---|---|---|---|---|
-| all 96 | 0.144 | 0.179 | **0.097** | 0.280 | 0.561 |
-| the published 32 | **0.121** | 0.218 | 0.289 | 0.314 | 0.357 |
-| the new 64 | 0.181 | **0.159** | 0.224 | 0.295 | 0.693 |
-| no-drums folder, 65 (most of these have drums) | 0.137 | 0.200 | **0.094** | 0.286 | 0.485 |
-| with-drums folder, 31 | 0.246 | **0.199** | 0.371 | 0.316 | 0.846 |
-| all 96, first 200 notes | **0.084** | 0.205 | 0.099 | 0.161 | 0.219 |
-| the published 32, first 200 | **0.090** | 0.198 | 0.239 | 0.184 | 0.218 |
-| the new 64, first 200 | 0.098 | 0.215 | **0.047** | 0.155 | 0.264 |
-
-The published ranking does not hold on the wider set, and no system leads every row. D is a gap between means, so errors
-can cancel over a wider set: AMT's 0.097 is below both its 0.289 and its 0.224. In a paired bootstrap over the prompts,
-musicar-L is closer than AMT in 26% of the draws (59% at 200 notes) and closer than SkyTNT medium and Music-Llama in all
-of them, at both lengths; musicar-L-caption is closer than AMT in 6%, SkyTNT medium in 93% (24% at 200) and Music-Llama
-in 100% (54% at 200). These shares are no p-values. musicar-L-caption's gap is density again: 24 notes per second over the
-first 200 new notes, 16.4 over 1,000. AMT keeps the prompt's instruments least, which D does not score (0.77 vs real
-0.92, musicar-L 0.89).
-
-**A second score for the continuations: CLaMP 3.** D is six row statistics, and it is also the metric our checkpoints
-were picked by. [CLaMP 3](https://arxiv.org/abs/2502.10362)'s symbolic encoder gives a score that is neither: each file
-is cut after its prompt, and its first 1,000 (or 200) new notes are compared with the real continuation of the same
-prompt. Closeness = cosine of the two embeddings; contrast = closeness minus the mean cosine to the other 95 prompts'
-real continuations, so a model that sounds like every file gains nothing; MRR = reciprocal rank of the own real
-continuation among the 96. "Prompt only" scores the 128-note prompt itself as the continuation; shuffled = another
-prompt's real continuation (the floor). First 512-patch segment of each file
-([`eval/compare/h2h_clamp3.py`](eval/compare/h2h_clamp3.py)):
-
-| System | Closeness | Contrast | MRR | Contrast, first 200 | MRR, first 200 |
-|---|---|---|---|---|---|
-| **musicar-L** | **0.715** | **0.317** | **0.811** | **0.305** | **0.899** |
-| **musicar-L-caption** v1 (no caption) | 0.597 | 0.213 | 0.563 | 0.254 | 0.747 |
-| AMT large | 0.648 | 0.247 | 0.640 | 0.261 | 0.799 |
-| SkyTNT tv2o-medium | 0.648 | 0.260 | 0.666 | 0.275 | 0.831 |
-| Music-Llama | 0.583 | 0.200 | 0.537 | 0.235 | 0.697 |
-| prompt only | 0.645 | 0.258 | 0.669 | 0.292 | 0.891 |
-| shuffled | 0.385 | -0.014 | 0.043 | -0.010 | 0.042 |
-
-musicar-L is ahead of AMT and SkyTNT medium in all of 10,000 paired draws over the prompts, on closeness and contrast,
-at both lengths. In each prompt group (the two folders, the published 32, the new 64) it stays ahead of AMT in at least
-99.4% of the draws and of SkyTNT medium in at least 78% (with-drums folder, first 200 notes). musicar-L-caption is
-behind AMT and SkyTNT medium over 1,000 notes (ahead of AMT in 0.8% of the draws on contrast) and level with AMT over
-200 (28%). The prompt alone scores about as well as AMT and SkyTNT medium, so CLaMP 3 rewards staying in the prompt's
-style; musicar-L is above it over 1,000 notes in every draw, over 200 in 92% on contrast (level on the published 32).
-Copying does not explain the lead: 14% of musicar-L's new pitched notes sit in exact copies of 16 or more chords, real
-continuations 12%, SkyTNT medium 15%. The Fréchet distance to the 96 real continuations in the same space puts the same
-three on top (musicar-L 110, AMT 130, SkyTNT medium 140 over 1,000 notes), but 96 files in 768 dimensions make it a side
-number.
-
-**Piano continuation** of 32 solo-piano prompts from our held-out split of Aria-MIDI (which Aria may have seen in
-training), up to 1,000 new notes each. With one instrument, D here only measures how close the note rate is to the real
-one (and runaway):
-
-| System | Parameters | Notes / s | Runaway | Ended | D | D, first 200 |
-|---|---|---|---|---|---|---|
-| real continuation | | 7.95 | 0 | 0 | 0 | 0 |
-| **musicar-L** | 464M | 8.95 | 0 | 0.41 | **0.040** | **0.019** |
-| [Aria medium](https://huggingface.co/loubb/aria-medium-base) (continuation weights) | 659M | 9.99 | 0.03 | 0.31 | 0.096 | 0.067 |
-
-On 96 prompts (the 32 + 64 new ones) the order holds at both lengths:
-
-| System | Notes / s | Runaway | Ended | D | D, first 200 | Draws closer than Aria |
-|---|---|---|---|---|---|---|
-| real continuation | 8.31 | 0 | 0 | 0 | 0 | |
-| **musicar-L** | 9.19 | 0 | 0.48 | **0.035** | **0.016** | 93% |
-| Aria medium | 9.93 | 0.02 | 0.20 | 0.074 | 0.044 | |
-
-CLaMP 3 does not keep this order (the same score as for the continuations above, on the same 96 prompts):
-
-| System | Closeness | Contrast | MRR | Contrast, first 200 | MRR, first 200 |
-|---|---|---|---|---|---|
-| **musicar-L** | **0.689** | 0.211 | 0.547 | 0.181 | 0.545 |
-| Aria medium | 0.658 | **0.216** | **0.578** | **0.208** | 0.682 |
-| prompt only | 0.576 | 0.165 | 0.519 | 0.206 | **0.694** |
-| shuffled | 0.492 | 0.009 | 0.052 | 0.003 | 0.047 |
-
-Over 1,000 notes musicar-L and Aria are level on contrast (musicar-L ahead in 33% of the draws, on closeness in 99%);
-over the first 200 Aria leads (99% on contrast).
-
-**Text to MIDI.** 198 long captions from the [MidiCaps](https://arxiv.org/abs/2406.02255) test set, not used in training or tuning; one piece
-per caption, first 40 s, key and tempo estimated from the notes ([`eval/compare/h2h_midicaps.py`](eval/compare/h2h_midicaps.py)):
-
-| | **v3** | v2 | MIDI-LLM | Text2midi | real files |
-|---|---|---|---|---|---|
-| Exact key | **80%** | 60% | 31% | 31% | 61% |
-| Tempo | **62%** | 41% | 39% | 32% | 60% |
-| Named instruments | **69%** | 64% | 66% | 43% | 83% |
-| Caption match | **83%** | 76% | 61% | 55% | 71% |
-
-Short captions, Ukrainian, earlier versions and the sampling ablations: [`docs/musicar-L-caption.md`](docs/musicar-L-caption.md).
-
-Raw scores: [`docs/head2head/`](docs/head2head/README.md).
-
-## Pretrained models
-
-The four models are on Hugging Face under CC BY-NC-SA 4.0, one repository each, with the weights
-(`model_bf16.pt` for the scripts here; `model.safetensors` + `config.json` without pickle) and a model card. The
-validation numbers are on different sets and cannot be compared across rows:
-
-| Model | Parameters | Context | Validation (nats / note) | Diagram |
-|---|---|---|---|---|
-| [musicar-L-caption](https://huggingface.co/Dimitri-206265/musicar-L-caption) | 477M (+ the CLaMP 3 text encoder, 278M) | 2,048 notes, caption (EN / UK), length | captioned GigaMIDI held-out 1.935 (version 2: 1.914, version 1: 1.898) | [png](docs/figures/architecture.png) |
-| [musicar-S-caption](https://huggingface.co/Dimitri-206265/musicar-S-caption) | 119M (+ the CLaMP 3 text encoder, 278M) | 2,048 notes, caption (EN / UK), length | captioned GigaMIDI held-out 2.151 | musicar-L-caption's, with 14 layers of width 768 |
-| [musicar-L](https://huggingface.co/Dimitri-206265/musicar-L) | 464M | 2,048 notes, 129 instruments | clean GigaMIDI 1.679 | [png](docs/figures/base_450m.png) |
-| [musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) | 108M | 2,048 notes, 129 instruments | clean GigaMIDI 1.830 | musicar-L's, with 14 layers of width 768 |
-
-- **musicar-L-caption:** musicar-L after the caption fine-tune: follows a caption in English or Ukrainian and a
-  length in seconds. Version 3 (2026-12-27) is the default; version 2 loads with `revision="v2-clamp3"`, version 1
-  (`checkpoints/f1_cap`) with `revision="v1-labse"`.
-- **musicar-S-caption:** the same fine-tune on the 108M model: a quarter of the size, about 2.5 times as fast on a laptop GPU. On 198 MidiCaps
-  test captions it plays the named key in 74% (musicar-L-caption: 80%) and 69% of the named instruments (69%).
-- **musicar-L:** multi-instrument with window conditions; the base of musicar-L-caption.
-- **musicar-S:** musicar-L's recipe at 108M, on GigaMIDI and Aria-MIDI. Version 1 loads with `revision="v1"`.
-
-Many held-out GigaMIDI songs have another version of the same song in the training data (95 of 200 sampled ones share more than
-half of their melody with one), so these losses are lower than on new music.
+## Quick start
 
 ```bash
-hf download Dimitri-206265/musicar-L-caption --local-dir checkpoints/musicar-L-caption
-.venv/bin/python generate.py --config caption_v3 --checkpoint checkpoints/musicar-L-caption/model_bf16.pt \
-    --text "a calm jazz piano trio" --length-seconds 60 --output samples/calm_jazz.mid
-
-hf download Dimitri-206265/musicar-L --local-dir checkpoints/musicar-L
-.venv/bin/python generate.py --checkpoint checkpoints/musicar-L/model_bf16.pt --sample-instruments \
-    --max-new-tokens 1000 --output samples/out.mid
-```
-
-The diagrams are [`docs/figures/base_*.tex`](docs/figures) (`figstyle.tex` is the shared style), the cards are in
-[`docs/model_cards/`](docs/model_cards).
-
-### Hardware and speed
-
-Measured, one piece at a time, in notes per second:
-
-| Model | Minimum | Laptop RTX 5060 | The Space's GPU | Laptop CPU (Ryzen AI 9 HX 370, float32) |
-|---|---|---|---|---|
-| musicar-L-caption | 4 GB GPU in bf16, or about 6 GB of RAM | about 145 (`caption_v3` preset) | about 155 | |
-| musicar-S-caption | 3 GB GPU in bf16 | about 370 (`caption_v3` preset) | about 160 | |
-| musicar-L | 2 GB GPU (1.09 GiB peak) or about 3 GB of RAM | 127 | 156 | 14.3 |
-| musicar-S | 1 GB GPU | about 560 | 600 | about 50 |
-
-musicar-L was measured on the laptop before musicar 0.3.6 made single-note attention faster, and was not re-measured.
-The first caption on a fresh GPU worker takes about 8 s longer on the Space. Real time needs
-about 24 notes per second for multi-instrument music and about 8 for solo piano (the real continuations of the head-to-head). Nothing has been measured on a Raspberry Pi yet.
-
-## Layout
-
-Entry points at the root:
-
-- `train.py` — training (nanoGPT-style configs: `python train.py config/<group>/<run>.py --key=value`)
-- `generate.py` — sampling: MIDI + MP3, prompts from files, validation sets or caption retrieval; `--config` presets
-
-`musicar/` — the core package:
-
-| Folder | Contents |
-|---|---|
-| `model/` | `gpt.py` (transformer, embeddings, cascade heads, KV cache), `checkpoint.py` (paths, loading into a grown model, saving), `rejected.py` (tested-and-rejected options: MoE, future heads, ...) |
-| `training/` | `optim.py` (AdamW, AdamW8bit, Muon, LR schedule), `fp8.py` (torchao float8), `memory.py` (selective activation checkpointing, spilling to RAM), `configurator.py` (overrides for train.py) |
-| `data/` | `loader.py` (tokenization, memory-mapped token stores, the dataset, window conditions), `midi_io.py` (tokens → MIDI, MIDI → MP3) |
-| `text/` | `encoder.py` (the text encoders: CLaMP 3 text tower, LaBSE), `vocab.py` (EN + UK caption vocabulary), `captions.py` (per-file captions) |
-| `generation/` | `sampling.py` (KV-cache decoding, CUDA graph, density / instrument / EOS / guidance controls), `piece.py` (generate.py as a library: Generator, note stream), `repetition.py` (the DRY repetition penalty), `retrieval.py` (`--retrieve`), `caption_match.py` (the caption match score), `settings_router.py` (generation settings from the seed song) |
-| `serve/` | the app engine (`python -m musicar.serve`): `app.py` (/v1 HTTP API), `jobs.py` (queue, event streams), `tokens.py` (invite tokens: `python -m musicar.serve.tokens add / list / revoke`) |
-| `eval/` | evaluations used during training and by the `eval/` scripts |
-| `jobstatus.py` | progress files for the dashboard |
-
-Other folders:
-
-| Folder | Contents |
-|---|---|
-| `config/` | run configs: `pretrain/`, `pilots/`, `f1/`, `smoke.py` (stacks on any of them); `generate/` = generation presets (TOML); `serve/engine.toml` = the app engine's settings ([`config/README.md`](config/README.md)) |
-| `data/` | datasets, token stores and their metadata (see [`data/README.md`](data/README.md)) |
-| `data_prep/` | `sources/` (one script per dataset -> token stores), `stores/` (store operations), `census/` + `dedup/` + `retrain_dataset/` (data census, MinHash, the retrain dataset), `labels/` + `captions/` (label and caption tables), `audio/` (audio -> MIDI), `common/` (shared store / hash code); [`data_prep/README.md`](data_prep/README.md) |
-| `docs/` | experiment results (`experiments.md`), `head2head/` (raw comparison scores), `figures/` (the architecture and findings sheets, per-model diagrams, chart data), `model_cards/` (the Hugging Face model cards) |
-| `eval/` | `settings/` (sampling sweeps, settings search), `compare/` (seeded comparisons, text control, sample statistics, the head-to-head with other open models), `probes/` (hidden-state probes, label coverage) |
-| `tools/` | `status.py` (dashboard), `sweeps/` (training and decoding sweeps), `checkpoints/` (bf16 export, weight interpolation, checkpoint averaging) |
-| `cloud/` | rented-GPU pipeline: `setup/` (instance setup, preflight), `run/` (launch, auto-resume, stop), `sync/` (Hugging Face Hub checkpoints and data), `status/`, `campaigns/` (one folder per job on a rented machine, with its runbook) |
-| `bench/` | `hardware/` (training and inference throughput, GPU runners), `models/` (model-quality benchmark runs) |
-| `tests/` | CPU tests per package area: `python tests/run.py [filter]` (or `pytest tests/`) |
-| `web/` | the chat page (Next.js, deployed on Vercel); `lib/engine.ts` is its only engine client |
-| `legacy/` | earlier LSTM and transformer versions |
-
-`checkpoints/`, `logs/`, `samples/`, `results/` and the data caches are not tracked by git.
-
-## Setup
-
-```bash
-uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python -r requirements.txt
-uv pip install --python .venv/bin/python --no-deps -e .     # the musicar package
-```
-
-MP3 rendering needs `fluidsynth`, `ffmpeg` and a General MIDI soundfont (`fluid-soundfont-gm`).
-
-### The released models without the repo
-
-In the browser: the [musicar Space](https://huggingface.co/spaces/Dimitri-206265/musicar) (all four models on ZeroGPU, a few free GPU minutes a day) and the
-[Colab notebook](https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/main/notebooks/musicar_colab.ipynb) (a free GPU for longer sessions). From Python or the command line:
-
-```bash
-pip install "git+https://github.com/DmytroHilei/Music_generative_model"                 # inference only
-pip install "musicar[text] @ git+https://github.com/DmytroHilei/Music_generative_model"  # + the text encoder's packages
+pip install "musicar[text] @ git+https://github.com/DmytroHilei/Music_generative_model"
 ```
 
 ```python
 import musicar
-model = musicar.from_pretrained("musicar-S")   # musicar-L, musicar-S, musicar-L-caption, musicar-S-caption, user/repo
-musicar.generate(model, n_notes=1000, seed=0).write("x.mid")      # a pretty_midi.PrettyMIDI
-musicar.generate(model, prompt="song.mid", instruments=[0, 33, 128], num_samples=4, seed=1)   # a list of 4
-caption = musicar.from_pretrained("musicar-L-caption")
-musicar.generate(caption, text="a sad slow piano ballad", preset="caption_v3", length_seconds=60, n_notes=2048)
+
+model = musicar.from_pretrained("musicar-L-caption")   # from a caption
+midi = musicar.generate(model, text="a calm jazz piano trio in D minor",
+                        preset="caption_v3", length_seconds=60)
+midi.write("jazz.mid")
+
+model = musicar.from_pretrained("musicar-L")           # continues a MIDI file
+musicar.generate(model, prompt="song.mid", n_notes=1000).write("continued.mid")
 ```
 
-The weights come from the Hub (`model.safetensors` + `config.json`, cached by `huggingface_hub`). `generate()` takes
-`generate.py`'s sampling, prompt and length options as keywords (`cfg_scale=2.5`); device and dtype go to
-`from_pretrained`, `--config` is `preset=`, and the file options (`--output`, `--no-mp3`, `--soundfont`, `--threads`)
-are command-line only. Its defaults: a random seed (printed with the run; pass `seed=` to repeat a piece), the preset's
-length else 1000 notes, and `instruments="sample"`; `generate.py` keeps seed 42, 512 notes and piano unless
-`--sample-instruments`. The command line is installed as `musicar-generate` (= `generate.py`, all options; `--model` =
-`--checkpoint`), e.g. `musicar-generate --model musicar-S --max-new-tokens 1000 --output x.mid`; it renders an MP3 next
-to the MIDI when fluidsynth, ffmpeg and the soundfont are installed and skips it otherwise (`--no-mp3`). Extra `[text]`:
-the text encoder's packages for musicar-L-caption and `--text`. `[train]`, `[serve]` and `[all]` are for a clone of the repo (`pip install -e
-".[all]"`, the same packages as `requirements.txt`); `--retrieve` and `--val-prompt` read the repo's data.
+All options, the command line, speeds and the presets: [`docs/usage.md`](docs/usage.md).
 
-## Usage
+## Pretrained models
+
+| Model | Parameters | Starts from | Needs |
+|---|---|---|---|
+| [musicar-L-caption](https://huggingface.co/Dimitri-206265/musicar-L-caption) | 477M | a caption | 4 GB GPU |
+| [musicar-S-caption](https://huggingface.co/Dimitri-206265/musicar-S-caption) | 119M | a caption | 3 GB GPU |
+| [musicar-L](https://huggingface.co/Dimitri-206265/musicar-L) | 464M | a MIDI file, or nothing | 2 GB GPU |
+| [musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) | 108M | a MIDI file, or nothing | 1 GB GPU, or a CPU |
+
+All play 128 instruments and drums, and remember 2,048 notes. Training, limits and losses are in the
+[model cards](docs/model_cards).
+
+## Comparison with other open models
+
+**Text to MIDI**, 198 long captions from the MidiCaps test set, not used in training or tuning:
+
+| | **L-caption** | **S-caption** | MIDI-LLM | Text2midi | real files |
+|---|---|---|---|---|---|
+| Exact key | **80%** | 74% | 31% | 31% | 61% |
+| Tempo | **62%** | **62%** | 39% | 32% | 60% |
+| Named instruments | **69%** | **69%** | 66% | 43% | 83% |
+| Caption match | **83%** | 79% | 61% | 55% | 71% |
+
+Key and tempo are estimated from the notes, so real files don't reach 100% either. Caption match uses this project's own
+thresholds.
+
+**Continuing a MIDI file**, 96 prompts each: with several instruments, musicar-L is closer to the real continuation than AMT
+large and SkyTNT medium by CLaMP 3, but by note statistics it can't be ranked against AMT. On solo piano it's about level with
+Aria medium. Tables, method and limits: [`docs/comparison.md`](docs/comparison.md).
+
+## How it works
+
+<a href="docs/figures/architecture.png"><img src="docs/figures/architecture.png" width="380" alt="Diagram of musicar-L-caption (click for full size)"></a>
+
+Each position is one note: time since the previous note, instrument, pitch, duration and velocity, picked one after another. A
+caption goes through the CLaMP 3 text encoder and becomes a few vectors inside the note sequence. musicar-L was trained on 8.3B
+notes in about 41 hours on one rented RTX 5090; most experiments ran on an 8 GB laptop GPU.
+
+The parts in detail: [`docs/architecture.md`](docs/architecture.md). What worked and what didn't:
+[`docs/experiments.md`](docs/experiments.md).
+
+## Working with the code
 
 ```bash
-# train
-.venv/bin/python train.py config/pretrain/long_450m.py
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+uv pip install --python .venv/bin/python --no-deps -e .
 
-# sample with a preset
-.venv/bin/python generate.py --config caption_v3 \
-    --text "A melancholic pop rock song with drums, guitar and bass" \
-    --length-seconds 60 --output samples/out.mid
-
-# live dashboard of runs and jobs
-.venv/bin/python tools/status.py
-
-# whole-song structure metrics
-.venv/bin/python -m musicar.eval.structure_eval --checkpoints checkpoints/a
+.venv/bin/python train.py config/pretrain/long_450m.py    # train
+.venv/bin/python tests/run.py                             # test
 ```
 
-### Generation presets
-
-`generate.py --config NAME` loads `config/generate/NAME.toml`, a file of generate.py options (dashes or underscores),
-so the long sampling settings don't have to be typed each time. Presets stack (`--config a --config b`, the later one
-wins) and any flag given on the command line overrides them, e.g. `--config s50 --cfg-scale 2 --best-of 8`.
-`config/generate` is a link to `musicar/generation/presets/`, so the installed package has them too (`preset="caption_v3"`).
-
-| Preset | For |
-|---|---|
-| `caption_v3` | musicar-L-caption version 3 |
-| `caption_v2`, `f1` | versions 2 and 1 |
-| `caption`, `s50` | older pilots, not released |
-
-What each one sets: [`docs/musicar-L-caption.md`](docs/musicar-L-caption.md#all-generation-presets).
-
-```bash
-.venv/bin/python generate.py --config f1 --text "A melancholic pop rock song with drums, guitar and bass" \
-    --length-seconds 60 --output samples/f1.mid
-.venv/bin/python generate.py --config caption --text "..." --num-samples 4 --output samples/caption.mid
-.venv/bin/python generate.py --config s50 --text "..." --num-samples 4 --output samples/s50.mid
-```
-
-A new preset is one more `.toml` file in `config/generate/`; unknown option names and invalid values are refused.
+What is in each folder: [`docs/usage.md`](docs/usage.md#layout).
 
 ## Data and licenses
 
-The training corpora keep their own licenses (MAESTRO, GiantMIDI and Aria-MIDI are non-commercial).
+The models are under CC BY-NC-SA 4.0. The training corpora keep their own licenses (MAESTRO, GiantMIDI and Aria-MIDI are
+non-commercial).

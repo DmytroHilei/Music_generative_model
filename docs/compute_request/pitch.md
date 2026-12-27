@@ -25,7 +25,7 @@ Dmytro Hilei, bachelor student · [code](https://github.com/DmytroHilei/Music_ge
 | Runs on small hardware | 127 notes/s on an 8 GB laptop GPU, 1.1 GiB of memory, about 5× real time | |
 
 All comparisons use the same prompts for every system, each with its authors' sampling settings
-([tables and method](../../README.md#comparison-with-other-open-models)). Two limits of these results: on our own
+([tables and method](../comparison.md)). Two limits of these results: on our own
 density statistic AMT large and musicar-L are too close to rank, and on solo piano Aria medium is level or ahead on
 CLaMP 3.
 
