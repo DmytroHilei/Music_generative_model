@@ -18,7 +18,10 @@
 # goes on where it was. Nothing is uploaded.
 #   setsid systemd-inhibit --what=sleep:idle:handle-lid-switch --why="v3 release evals" \
 #     bash bench/models/v3_release_evals.sh >> logs/v3_release_evals.log 2>&1 < /dev/null &
-# env: STEPS (pair pos pick mc200 text te length), PICK, MEM (5G per step), CK_DIR (/data/musicar_checkpoints)
+# Another build under the same settings (steps mc200 text te length), scored next to v3 and version 2:
+#   NAME=v3b MODEL=/data/musicar_checkpoints/v3nh_pfinhl STEPS="mc200 text te length" bash bench/models/v3_release_evals.sh
+# env: NAME (v3: names checkpoints/<NAME>, the output folders and results/<NAME>_release), MODEL (linked as checkpoints/<NAME>),
+# STEPS (pair pos pick mc200 text te length), PICK, MEM (5G per step), CK_DIR (/data/musicar_checkpoints)
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 MAIN=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null | sed 's#/\.git$##')
@@ -29,7 +32,8 @@ CK_DIR=${CK_DIR:-/data/musicar_checkpoints}
 A=$CK_DIR/v3nh_pfinh          # ending A (healed 7,200-step run)
 B=$CK_DIR/v3nh_pfinhl         # ending B (healed 11,600-step run)
 HAIKU=$CK_DIR/r0_pfinh        # the first V3 build (Haiku captions), reference only
-O=results/v3_release
+NAME=${NAME:-v3}
+O=results/${NAME}_release
 H=results/head2head
 PY=$MAIN/.venv-cuda/bin/python
 export PYTHONPATH="$MAIN/logs/gen_search/textpkgs${PYTHONPATH:+:$PYTHONPATH}"
@@ -112,21 +116,25 @@ PY
   echo $PICK > $O/pick.txt
   step "checkpoints/v3 -> $(readlink checkpoints/v3)"
 fi
-[ -L checkpoints/v3 ] || { step "no checkpoints/v3 (run the pick step or set PICK)"; exit 1; }
+if [ -n "${MODEL:-}" ]; then
+  [ "$NAME" != v3 ] || { step "MODEL needs its own NAME (v3 is the picked ending)"; exit 1; }
+  need $MODEL; ln -sfn $MODEL checkpoints/$NAME; step "checkpoints/$NAME -> $(readlink checkpoints/$NAME)"
+fi
+[ -L checkpoints/$NAME ] || { step "no checkpoints/$NAME (run the pick step or set PICK)"; exit 1; }
 
 if has mc200; then
   gpu_free; step "shipped presets, MidiCaps first 200"
-  capped $PY eval/compare/head2head.py ours --system v3 --task midicaps --prompts 200 > $O/mc200_gen.log 2>&1
+  capped $PY eval/compare/head2head.py ours --system v3 --name $NAME --set checkpoint=checkpoints/$NAME --task midicaps --prompts 200 > $O/mc200_gen.log 2>&1
   step "generation: exit $?"
-  capped $PY eval/compare/h2h_midicaps.py score --first 200 --draws 2000 --stem v3_first200 > $O/mc200_score.log 2>&1
-  step "score: exit $?"; cp $H/midicaps/v3_first200.* $O/ 2>/dev/null
-  capped $PY - <<'PY' 2>&1 | grep -vi warn > $O/silences.md
-import json
+  capped $PY eval/compare/h2h_midicaps.py score --first 200 --draws 2000 --stem ${NAME}_first200 > $O/mc200_score.log 2>&1
+  step "score: exit $?"; cp $H/midicaps/${NAME}_first200.* $O/ 2>/dev/null
+  capped $PY - $NAME <<'PY' 2>&1 | grep -vi warn > $O/silences.md
+import json, sys
 from pathlib import Path
 import numpy as np, pretty_midi
 d = Path('results/head2head/midicaps')
 P = json.loads((d / 'prompts.json').read_text())['prompts'][:200]
-names = [('real', 'real files'), ('v3', 'v3, shipped presets'), ('caption_v2', 'v2, caption_v2 0.3.10'), ('midi_llm', 'MIDI-LLM'),
+names = [('real', 'real files'), (sys.argv[1], sys.argv[1] + ', shipped presets'), ('caption_v2', 'v2, caption_v2 0.3.10'), ('midi_llm', 'MIDI-LLM'),
          ('text2midi', 'Text2midi')]
 print('# Silences in the MidiCaps first 200 (pretty_midi note times, whole files)\n')
 print('| system | files | opening > 1 s | opening > 3 s | inside gap > 4 s | inside gap > 8 s | longest inside gap (median) |')
@@ -157,11 +165,11 @@ fi
 
 if has text; then
   gpu_free; step "text head-to-head, 28 captions x 16"
-  capped $PY eval/compare/head2head.py ours --system v3 --task text --samples 16 --batch 8 > $O/text_gen.log 2>&1
+  capped $PY eval/compare/head2head.py ours --system v3 --name $NAME --set checkpoint=checkpoints/$NAME --task text --samples 16 --batch 8 > $O/text_gen.log 2>&1
   step "generation: exit $?"
-  capped $PY eval/compare/head2head.py score --task text --out scores_text_v3 > $O/text_score.log 2>&1
-  step "score: exit $?"; cp $H/scores_text_v3.* $O/ 2>/dev/null
-  grep -E "^\| (system|v3|caption_v2|f1|midi_llm|text2midi) \|" $O/scores_text_v3.md 2>/dev/null | sed 's/^/    /' | tee -a $O/steps.log
+  capped $PY eval/compare/head2head.py score --task text --out scores_text_$NAME > $O/text_score.log 2>&1
+  step "score: exit $?"; cp $H/scores_text_$NAME.* $O/ 2>/dev/null
+  grep -E "^\| (system|v3|$NAME|caption_v2|f1|midi_llm|text2midi) \|" $O/scores_text_$NAME.md 2>/dev/null | sed 's/^/    /' | tee -a $O/steps.log
 fi
 
 if has te; then
@@ -169,21 +177,21 @@ if has te; then
   # apply at a fixed 512 notes
   V3S="cfg=4.0,cfg_notes=32,temperature=1.1,top_p=0.96,dry=1.0,dry_key=pitch_class,dry_allowed=16,runaway=40,push=5,tempo_lock=4,tempo_notes=64,tempo_beat=2,first_gap=1,max_gap=4"
   gpu_free; step "text_eval: shipped settings and guidance 2"
-  capped $PY eval/compare/text_eval.py --checkpoints checkpoints/v3 --out $O/text_eval --rows 16 --notes 512 --midi 2 \
+  capped $PY eval/compare/text_eval.py --checkpoints checkpoints/$NAME --out $O/text_eval --rows 16 --notes 512 --midi 2 \
     --setting "v3:$V3S" --setting "cfg2:cfg=2" > $O/text_eval.log 2>&1
   step "text_eval: exit $?"; head -20 $O/text_eval/summary.md 2>/dev/null | sed 's/^/    /' | tee -a $O/steps.log
 fi
 
 if has length; then
   gpu_free; step "length control at 30 / 60 / 120 s"
-  capped $PY eval/compare/length_follow.py --checkpoints checkpoints/v3 --lengths 30,60,120 --rows 32 --batch 16 \
+  capped $PY eval/compare/length_follow.py --checkpoints checkpoints/$NAME --lengths 30,60,120 --rows 32 --batch 16 \
     --out $O/length_follow > $O/length_follow.log 2>&1
   step "length: exit $?"; tail -12 $O/length_follow.log | sed 's/^/    /' | tee -a $O/steps.log
 fi
 
 if [ "${EVAL_CE:-0}" = 1 ]; then
   gpu_free; step "held-out loss at 2,048 notes"
-  capped $PY train.py config/f1/f1.py --eval_only=True --init_from=resume --out_dir=checkpoints/v3 > $O/ce.log 2>&1
+  capped $PY train.py config/f1/f1.py --eval_only=True --init_from=resume --out_dir=checkpoints/$NAME > $O/ce.log 2>&1
   step "ce: exit $?"; grep -iE "val|loss" $O/ce.log | tail -4 | sed 's/^/    /' | tee -a $O/steps.log
 fi
 step "done"
