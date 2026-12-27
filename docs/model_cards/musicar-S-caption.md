@@ -53,13 +53,16 @@ Needs musicar 0.4.5 and a GPU with 3 GB (a CPU works, slowly).
 Key and tempo are estimated from the notes, so real files don't reach 100% either. Caption match uses this project's own
 thresholds.
 
+**Held-out loss: 2.151** nats per note, or 2.306 with the instrument (musicar-L-caption: 1.935 and 2.069). Lower is better.
+Measured on captioned GigaMIDI files over 2,048-note windows. Many of those songs
+have another version in the training data, so expect a higher loss on new music.
+
 ## Training
 
 1. **Base:** [musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) version 2, taken before its final learning-rate cooldown.
 2. **Captions:** 12,500 steps of 65,536 notes in 512-note windows on GigaMIDI and Aria-MIDI, with the captions of musicar-L-caption
    version 3. The [CLaMP 3](https://arxiv.org/abs/2502.10362) text encoder is trained along (top 2 layers).
-3. **Healing pass over long context:** 300 steps in 8,192-note windows at a low learning rate (held-out loss over 2,048 notes: 2.228
-   before, 2.151 after, lower is better).
+3. **Healing pass over long context:** 300 steps in 8,192-note windows at a low learning rate (held-out loss 2.228 before, 2.151 after).
 
 Learning rate 10⁻⁴, 3·10⁻⁵ in step 3; about 3 hours on one RTX 5090.
 
