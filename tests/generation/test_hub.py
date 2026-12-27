@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -249,6 +250,34 @@ def test_tables_from_the_hub():
             assert musicar.from_pretrained('someone/tables', device='cpu').table_head is None
         finally:
             huggingface_hub.hf_hub_download, musicar.__version__ = original, version
+
+
+def test_table_encoder_from_the_bundle():
+    """The caption -> table head reads the original text tower: rebuilt from the bundled (trained) one and the original weights
+    of the trained layers, so the 2.5 GB C2 checkpoint is not downloaded; without either part there is nothing to rebuild."""
+    from safetensors.torch import save_file
+    from musicar.text import encoder as text_encoder
+    from musicar.text.table_head import ENCODER_FILE, head_encoder, original_tower
+    original = {'embeddings.word_embeddings.weight': torch.rand(4, 2), 'encoder.layer.0.w': torch.rand(2),
+                'encoder.layer.1.w': torch.rand(2)}
+    bundled = {**original, 'encoder.layer.1.w': torch.rand(2)}
+    with tempfile.TemporaryDirectory() as d:
+        ck = Path(d) / 'model.safetensors'
+        assert original_tower(ck, bundled) is None
+        save_file({'encoder.layer.1.w': original['encoder.layer.1.w']}, str(Path(d) / ENCODER_FILE))
+        got = original_tower(ck, bundled)
+        assert set(got) == set(original) and all(torch.equal(got[k], v) for k, v in original.items())
+        assert original_tower(ck, None) is None and original_tower(ck, {'encoder.layer.1.w': torch.rand(2)}) is None
+        save_file({'other': torch.rand(2)}, str(Path(d) / ENCODER_FILE))
+        expect_error(lambda: original_tower(ck, bundled), AssertionError)
+    seen, get = [], text_encoder.get_encoder
+    text_encoder.get_encoder = lambda name, state=None: seen.append((name, state))
+    try:
+        head_encoder(types.SimpleNamespace(encoder_name='clamp3', encoder_state=got))
+        head_encoder(types.SimpleNamespace(encoder_name='clamp3'))
+    finally:
+        text_encoder.get_encoder = get
+    assert seen[0] == ('clamp3', got) and seen[1] == ('clamp3', None)
 
 
 def test_piano_model():

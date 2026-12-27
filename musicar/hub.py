@@ -65,7 +65,7 @@ def resolve(name_or_path, revision=None):
     except (EntryNotFoundError, LocalEntryNotFoundError):
         pass
     if config.get('model_args', {}).get('n_tab'):  # attribute tables: the head that fills them from the caption
-        from musicar.text.table_head import HUB_FILE
+        from musicar.text.table_head import ENCODER_FILE, HUB_FILE
         try:
             hf_hub_download(repo, HUB_FILE, revision=revision)
         except LocalEntryNotFoundError as e:  # no connection: without the head the model follows captions worse
@@ -73,6 +73,11 @@ def resolve(name_or_path, revision=None):
                                     f"({str(e).strip().splitlines()[0]})") from e
         except EntryNotFoundError:
             pass  # a repo without one: Generator says that the tables stay 'unknown'
+        if config.get('text_encoder_bundled'):  # the head's own text encoder, as the difference to the bundled one
+            try:
+                hf_hub_download(repo, ENCODER_FILE, revision=revision)
+            except (EntryNotFoundError, LocalEntryNotFoundError):
+                pass  # the original CLaMP 3 checkpoint is downloaded instead
     return path
 
 

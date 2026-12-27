@@ -437,7 +437,8 @@ class Generator:
         self.table_head = None
         if getattr(self.config, 'n_tab', 0):
             from musicar.text.table_head import HUB_FILE, for_checkpoint
-            self.table_head = for_checkpoint(self.checkpoint, self.config.n_tab)
+            self.table_head = for_checkpoint(self.checkpoint, self.config.n_tab,
+                                             getattr(self.model, 'text_encoder_state', None))
             if self.table_head is None:
                 print(f"Tables: no {HUB_FILE} (or .pt) next to the checkpoint, so the tables stay 'unknown'")
 
@@ -843,10 +844,9 @@ def caption_tables(table_head, captions, device):
     """The (B, n_tab) table vectors of a batch of captions ('' = every table 'unknown'); None without a head."""
     if table_head is None:
         return None
-    from musicar.text.encoder import get_encoder
-    from musicar.text.table_head import table_from_captions
+    from musicar.text.table_head import head_encoder, table_from_captions
     head, names, widths = table_head
-    tab = table_from_captions(head, get_encoder(head.encoder_name), list(captions), names, widths)
+    tab = table_from_captions(head, head_encoder(head), list(captions), names, widths)
     tab[[i for i, t in enumerate(captions) if not t]] = 0.0
     return tab.to(device)
 
@@ -869,10 +869,9 @@ def table_input(table_head, prompt, device):
     None (every table 'unknown') without a head or a caption."""
     if table_head is None or not prompt:
         return None
-    from musicar.text.encoder import get_encoder
-    from musicar.text.table_head import describe, table_from_captions
+    from musicar.text.table_head import describe, head_encoder, table_from_captions
     head, names, widths = table_head
-    tab = table_from_captions(head, get_encoder(head.encoder_name), [prompt], names, widths)
+    tab = table_from_captions(head, head_encoder(head), [prompt], names, widths)
     print(f"Tables from the caption: {describe(tab[0], names, widths, head.genres)}")
     return tab.to(device)
 
