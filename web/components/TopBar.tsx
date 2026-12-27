@@ -10,7 +10,7 @@ import type { Key } from '@/lib/i18n';
 const LABEL: Record<string, Key> = { checking: 'checking the engine…', online: 'laptop engine online', busy: 'writing a piece…', offline: 'engine offline', mock: 'mock engine' };
 
 export default function TopBar({ title, line = false, onMenu }: { title?: string; line?: boolean; onMenu: () => void }) {
-  const { settings, setSettings, status, statusDetail, t } = useApp();
+  const { settings, setSettings, status, statusDetail, version, t } = useApp();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const model = MODELS.find((m) => m.id === settings.model) ?? MODELS[0];
@@ -32,7 +32,7 @@ export default function TopBar({ title, line = false, onMenu }: { title?: string
       <div className="topbar-right">
         <div className="picker" ref={box}>
           <button type="button" className="picker-btn" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {model.id}<span className="mono">{model.size}</span><Chevron />
+            {model.id}{model.captions && version ? ` ${version}` : ''}<span className="mono">{model.size}</span><Chevron />
           </button>
           {open && (
             <div className="picker-menu" role="listbox" aria-label={t('Model')}>
@@ -41,7 +41,7 @@ export default function TopBar({ title, line = false, onMenu }: { title?: string
                   className={`picker-opt${m.id === model.id ? ' on' : ''}`}
                   onClick={() => { setSettings({ model: m.id }); setOpen(false); }}>
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <span className="name">{m.id} <span className="mono muted" style={{ fontSize: 11, fontWeight: 400 }}>{m.size}</span></span>
+                    <span className="name">{m.id}{m.captions && version ? ` ${version}` : ''} <span className="mono muted" style={{ fontSize: 11, fontWeight: 400 }}>{m.size}</span></span>
                     <span className="desc">{m.available ? t(m.desc) : t('{desc}. Not on this engine yet.', { desc: t(m.desc) })}</span>
                   </span>
                   <span className="check" style={{ opacity: m.id === model.id ? 1 : 0 }}>✓</span>

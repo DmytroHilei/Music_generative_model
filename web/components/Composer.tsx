@@ -4,10 +4,10 @@
 // Chat: smaller, suggestions while empty, then checks of the caption fields the model knows. On a phone the chat box
 // folds to one line (prompt + send) while the person reads or swipes, and opens again when they tap into it.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Clock, Dice, Note, Up } from './Icons';
 import { LENGTHS, MODELS, PRESETS, useApp } from '@/lib/app';
-import { check, EXAMPLES, randomPrompt, SUGGESTIONS } from '@/lib/vocab';
+import { check, EXAMPLES, LEVELS, randomPrompt } from '@/lib/vocab';
 
 type Props = {
   variant: 'home' | 'chat';
@@ -30,7 +30,7 @@ function usePhone(): boolean {
 
 export default function Composer({ variant, text, setText, onSubmit, typeRef, startOpen = true }: Props) {
   const { settings, setSettings, lang, t } = useApp();
-  const examples = EXAMPLES[lang];
+  const examples = useMemo(() => [...EXAMPLES[lang].medium, ...EXAMPLES[lang].short], [lang]); // typed in the empty box
   const home = variant === 'home';
   const [ph, setPh] = useState('');
   const [turn, setTurn] = useState(0);
@@ -70,7 +70,7 @@ export default function Composer({ variant, text, setText, onSubmit, typeRef, st
     if (typing.current) window.clearInterval(typing.current);
     let i = 0;
     typing.current = window.setInterval(() => {
-      i += 2;
+      i += Math.max(2, Math.ceil(s.length / 60)); // about a second, however long
       setText(s.slice(0, i));
       if (i >= s.length && typing.current) {
         window.clearInterval(typing.current);
@@ -82,6 +82,14 @@ export default function Composer({ variant, text, setText, onSubmit, typeRef, st
   if (typeRef) typeRef.current = typeInto;
 
   useEffect(() => () => { if (typing.current) window.clearInterval(typing.current); }, []);
+
+  // the box grows with a long caption
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = '';
+    if (text && !collapsed && el.scrollHeight > el.clientHeight) el.style.height = `${Math.min(el.scrollHeight, home ? 300 : 170)}px`;
+  }, [text, collapsed, home]);
 
   // the empty home box types the examples one after another
   useEffect(() => {
@@ -143,7 +151,7 @@ export default function Composer({ variant, text, setText, onSubmit, typeRef, st
       {!home && empty && (
         <div className="hints">
           <span style={{ padding: '0 4px' }}>{t('Try')}</span>
-          {SUGGESTIONS[lang].map((s) => <button key={s} type="button" className="try" onClick={() => typeInto(s)}>{s}</button>)}
+          {LEVELS.map(({ id }) => EXAMPLES[lang][id][0]).map((s) => <button key={s} type="button" className="try" title={s} onClick={() => typeInto(s)}>{s}</button>)}
         </div>
       )}
       {checks && model.captions && (
@@ -167,13 +175,6 @@ export default function Composer({ variant, text, setText, onSubmit, typeRef, st
             <button key={p.id} type="button" aria-pressed={settings.preset === p.id} onClick={() => setSettings({ preset: p.id })}>{t(p.label)}</button>
           ))}
         </div>
-        {model.captions && (
-          <button type="button" className="ctl" aria-pressed={settings.opening}
-            onClick={() => setSettings({ opening: !settings.opening })}
-            title={t('Start from the first notes of a real song that fits the caption (same genre and mood); they are not in the result. Variation picks another song.')}>
-            {t('Real opening')}
-          </button>
-        )}
         <div className="grow" />
         {home && empty && <span className="tabhint"><kbd>Tab</kbd>{t('use this one')}</span>}
         {home ? (

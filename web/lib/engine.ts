@@ -13,12 +13,14 @@ export type Health = {
   uptime_s: number;
 };
 
+// the caption model's version from the engine's checkpoint name (checkpoints/caption_v3 -> 'v3'), '' = not in the name
+export const versionOf = (h: Health | null) => /_(v\d+)\/?$/.exec(h?.model ?? '')?.[1] ?? '';
+
 export type GenerateRequest = {
   prompt: string;
   length_s: number;
   seed: number | null;
   best_of: number;
-  opening?: boolean; // start from a caption-matched real opening (left out of the result)
   overrides: Record<string, number | string | boolean>;
 };
 

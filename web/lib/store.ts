@@ -10,7 +10,8 @@ export type Piece = {
   lengthS: number;
   preset: string;
   model: string;
-  opening?: boolean; // started from a caption-matched real opening (the engine's retrieval)
+  version?: string; // the model's version that wrote it ('v3'); pieces from before 2026-12-28 have none
+  opening?: boolean; // older pieces: started from a caption-matched real opening
   jobId?: string;
   seed?: number;
   position?: number;

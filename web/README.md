@@ -54,7 +54,7 @@ environment variables. The `/v1` forwarding in `next.config.ts` is for `next dev
 
 | path | what |
 |---|---|
-| `app/page.tsx` | home: prompt box (typing examples, Tab, dice), ingredient chips, sample cards |
+| `app/page.tsx` | home: prompt box (typing examples, Tab, dice), caption blocks, example captions of three lengths, sample cards |
 | `app/chat/[id]/page.tsx` | a chat: prompts and their pieces; `/chat/new` is an empty chat |
 | `lib/app.tsx` | settings, chats and the runner (generate → event stream → piece), kept across pages |
 | `lib/engine.ts` | the `/v1` client (fetch + streamed server-sent events) and the engine choice |
@@ -64,6 +64,6 @@ environment variables. The `/v1` forwarding in `next.config.ts` is for `next dev
 | `lib/render.ts` | MP3: offline render + LAME |
 | `lib/midi.ts` | MIDI file, written in the browser |
 | `scripts/assets.mjs` | worklet processor + soundfont into `public/` (runs before dev and build) |
-| `lib/vocab.ts` | caption vocabulary: random prompts, chips, composer checks |
+| `lib/vocab.ts` | the training captions' vocabulary: blocks, example captions, random prompts, composer checks |
 | `components/Roll.tsx` | the canvas piano roll (piece card and thumbnails) |
 | `scripts/listen_to_json.py` | `docs/listen` MIDI → `public/listen` (run from the repository root with `.venv/bin/python`) |
