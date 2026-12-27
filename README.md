@@ -81,8 +81,8 @@ Full results: [`docs/experiments.md`](docs/experiments.md).
 
 ![Captioned music model](docs/figures/architecture.png)
 
-The model sheet shows musicar-L-caption version 2 (version 3 adds the attribute tables, not drawn yet): 477M trainable parameters (the 464M base with full attention, the
-two caption adapters and the length tables) plus the CLaMP 3 text encoder. The sections are numbered in reading order:
+The model sheet shows musicar-L-caption version 3: 477M trainable parameters (the 464M base with full attention, the
+two caption adapters, the length and the attribute tables) plus the CLaMP 3 text encoder. The sections are numbered in reading order:
 
 - **1–4: the model.** Captions go through the CLaMP 3 text encoder (its top 2 layers trained with the model) and a
   small learned-query adapter, and become a few vectors inside the note sequence. Each note also gets the instrument
@@ -354,7 +354,7 @@ validation numbers are on different sets and cannot be compared across rows:
 | [musicar-S-piano](https://huggingface.co/Dimitri-206265/musicar-S-piano) | 107M | 512 notes, solo piano | Aria-MIDI 5.706 | [png](docs/figures/base_107m_piano.png) |
 
 - **musicar-L-caption:** musicar-L after the caption fine-tune: follows a caption in English or Ukrainian and a
-  length in seconds. Version 3 (RELEASE-DATE) is the default; version 2 loads with `revision="v2-clamp3"`, version 1
+  length in seconds. Version 3 (2026-12-27) is the default; version 2 loads with `revision="v2-clamp3"`, version 1
   (`checkpoints/f1_cap`) with `revision="v1-labse"`.
 - **musicar-L:** multi-instrument with window conditions; the base of musicar-L-caption.
 - **musicar-S:** the piano model grown to 129 instruments and RoPE; the base of the 107M caption pilots.

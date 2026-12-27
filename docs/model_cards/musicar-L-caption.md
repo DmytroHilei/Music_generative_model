@@ -32,7 +32,7 @@ one note at a time.
 |---|---|---|---|
 | 477M + the CLaMP 3 text encoder (278M, included) | 2,048 notes with the preset (last training stage: 8,192) | caption (EN / UK), length in seconds, optional MIDI prompt | CC BY-NC-SA 4.0 |
 
-**Version 3** (RELEASE-DATE): trained again from musicar-L on far more free-text captions, with four attribute tables
+**Version 3** (2026-12-27): trained again from musicar-L on far more free-text captions, with four attribute tables
 (genre, key, tempo, instruments) that are filled in from your caption. It matches the key, tempo and instruments a caption
 names more often than version 2. In a small blind listening test it was not liked better than version 2, so its gain is in
 following the caption. Versions 1 and 2 stay available, see [Versions](#versions).
@@ -357,7 +357,7 @@ notes per second.
 
 | Version | Date | Text encoder | What changed | Load |
 |---|---|---|---|---|
-| 3 | RELEASE-DATE | CLaMP 3, top 2 layers trained | Free-text captions for 265,555 files, attribute tables, 11,600-step caption phase | `from_pretrained("musicar-L-caption")` |
+| 3 | 2026-12-27 | CLaMP 3, top 2 layers trained | Free-text captions for 265,555 files, attribute tables, 11,600-step caption phase | `from_pretrained("musicar-L-caption")` |
 | 2 | 2026-12-10 | CLaMP 3, top 2 layers trained | Key names match transposed notes; 3,600-step caption phase | `from_pretrained("musicar-L-caption", revision="v2-clamp3")` |
 | 1 | 2026-10-28 | LaBSE, frozen | First release | `from_pretrained("musicar-L-caption", revision="v1-labse")` |
 
