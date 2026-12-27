@@ -1,79 +1,58 @@
 [
  {
-  "name": "slow_piano_1",
-  "prompt": "A slow, quiet solo piano piece in a minor key",
-  "instruments": "piano",
-  "n_notes": 71,
-  "duration_s": 15.7
+  "name": "cinematic",
+  "prompt": "An epic cinematic soundtrack in C minor at 120 BPM in 4/4 time, led by strings with brass, choir, timpani and drums. It begins quietly in the low register with a sparse texture. After about fifteen seconds the dynamics become loud and the texture thick, and busy drums drive the piece to a loud ending.",
+  "instruments": "strings · brass · choir · timpani · drums",
+  "n_notes": 850,
+  "duration_s": 70.3
  },
  {
-  "name": "slow_piano_2",
-  "prompt": "A slow, quiet solo piano piece in a minor key",
-  "instruments": "piano",
-  "n_notes": 206,
-  "duration_s": 54.1
+  "name": "baroque",
+  "prompt": "A solemn baroque piece in D minor, Adagio at 66 BPM in 3/4 time, led by harpsichord with violin, cello and recorder. It opens softly in the middle register with a thin texture. After about twenty seconds the texture thickens over the chords Dm, Gm, A7 and Dm, before a quiet, sparse ending.",
+  "instruments": "harpsichord · violin · cello · recorder",
+  "n_notes": 526,
+  "duration_s": 68.9
  },
  {
-  "name": "fast_rock_1",
-  "prompt": "A fast, energetic rock song with drums, electric guitar and bass",
-  "instruments": "guitars · bass · drums",
-  "n_notes": 1000,
-  "duration_s": 28.1
- },
- {
-  "name": "fast_rock_2",
-  "prompt": "A fast, energetic rock song with drums, electric guitar and bass",
-  "instruments": "guitars · bass · drums",
-  "n_notes": 1000,
-  "duration_s": 29.0
- },
- {
-  "name": "guitar_nodrums_1",
-  "prompt": "A calm acoustic guitar piece without drums, in a high register",
-  "instruments": "guitar",
-  "n_notes": 1000,
-  "duration_s": 372.7
- },
- {
-  "name": "guitar_nodrums_2",
-  "prompt": "A calm acoustic guitar piece without drums, in a high register",
-  "instruments": "guitar",
-  "n_notes": 167,
-  "duration_s": 104.0
- },
- {
-  "name": "jazz_band_1",
-  "prompt": "A lively jazz piece with piano, double bass and drums",
+  "name": "jazz",
+  "prompt": "A relaxing jazz piece in F major at a moderate 110 BPM in 4/4 time, led by piano with double bass and drums. The piano plays thick, soft chords in the middle register over Fmaj7, Dm7, Gm7 and C7. Later the rhythm becomes busier and the melody moves to the high register.",
   "instruments": "piano · double bass · drums",
-  "n_notes": 1000,
-  "duration_s": 61.1
+  "n_notes": 1293,
+  "duration_s": 64.5
  },
  {
-  "name": "jazz_band_2",
-  "prompt": "A lively jazz piece with piano, double bass and drums",
-  "instruments": "piano · double bass · drums",
-  "n_notes": 1000,
-  "duration_s": 30.7
+  "name": "pop_rock",
+  "prompt": "An energetic pop-rock track in E major at 140 BPM, driven by drums, electric bass and distorted guitar with a busy, thick texture.",
+  "instruments": "guitar · bass · drums",
+  "n_notes": 1611,
+  "duration_s": 67.3
  },
  {
-  "name": "uk_fast_drums_1",
-  "prompt": "Швидка весела пісня з барабанами та електрогітарою",
-  "instruments": "drums · bass · guitar",
-  "n_notes": 1000,
-  "duration_s": 34.6
+  "name": "folk",
+  "prompt": "A happy folk tune in D major in 3/4 time at a moderate tempo, led by accordion with acoustic guitar and double bass.",
+  "instruments": "accordion · guitar · double bass · banjo",
+  "n_notes": 1013,
+  "duration_s": 63.8
  },
  {
-  "name": "uk_slow_piano_1",
-  "prompt": "Повільна сумна мелодія для фортепіано",
+  "name": "uk_violin",
+  "prompt": "Ніжна романтична класична п'єса у фа мажорі: веде скрипка, з арфою та струнними; розріджена фактура й тиха динаміка.",
+  "instruments": "violin · harp · strings",
+  "n_notes": 1079,
+  "duration_s": 63.9
+ },
+ {
+  "name": "uk_piano",
+  "prompt": "Тиха, розріджена сольна п'єса для фортепіано в ре мінорі",
   "instruments": "piano",
-  "n_notes": 1000,
-  "duration_s": 132.4
+  "n_notes": 131,
+  "duration_s": 69.6
  },
  {
-  "name": "uk_slow_piano_2",
-  "prompt": "Повільна сумна мелодія для фортепіано",
-  "instruments": "piano",
-  "n_notes": 1000,
-  "duration_s": 90.0
+  "name": "uk_metal",
+  "prompt": "Гучна темна метал-композиція в мі мінорі, алегро, 160 уд/хв, розмір 4/4: ударні, гітара з дисторшном та бас-гітара. Щільна, насичена фактура в нижньому регістрі.",
+  "instruments": "guitar · bass · drums",
+  "n_notes": 994,
+  "duration_s": 70.2
  }
 ]
