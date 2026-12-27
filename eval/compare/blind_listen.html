@@ -39,7 +39,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 table{border-collapse:collapse;width:100%;margin:10px 0 28px;font-variant-numeric:tabular-nums}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
 .wide{overflow-x:auto}
-@media(max-width:560px){.clip{grid-template-columns:52px 1fr}.stuck{grid-column:2}.pick button{flex:1}}
+@media(hover:none){.keys{display:none}}
+@media(max-width:560px){#dots button{flex-basis:28px}.clip{grid-template-columns:52px 1fr}.stuck{grid-column:2}.pick button{flex:1}}
 </style>
 </head>
 <body>
@@ -108,7 +109,7 @@ function show(i) {
     el('p', { id: 'caption', className: t.caption.length < 60 ? 'short' : '', textContent: t.caption }), ...cards.map(c => c.box),
     pick('best', 'Which piece do you like best?'), pick('fits', 'Which one fits the caption best?'), note,
     el('nav', {}, el('button', { type: 'button', textContent: 'Back', disabled: i === 0, onclick: () => show(i - 1) }), el('button', { type: 'button', id: 'next', className: 'go', onclick: () => i === trials.length - 1 ? finish() : show(i + 1) })),
-    el('p', { className: 'hint', textContent: 'Keys 1, 2 and 3 play a piece, Space pauses, arrows change the caption. Tick "Sounds stuck" when a piece loops without going anywhere. Answers save as you click, so you can stop and come back.' }))
+    el('p', { className: 'hint' }, el('span', { className: 'keys', textContent: 'Keys 1, 2 and 3 play a piece, Space pauses, arrows change the caption. ' }), 'Tick "Sounds stuck" when a piece loops without going anywhere. Answers save as you click, so you can stop and come back.'))
   tick(); frame(); scrollTo(0, 0)
 }
 async function finish() {
