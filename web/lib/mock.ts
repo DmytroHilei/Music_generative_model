@@ -8,14 +8,15 @@ const NOTES_PER_S = 110; // one candidate on the laptop GPU (engine step 1 measu
 const BATCH = 16; // the engine sends notes every 16
 
 const PICKS: [string, RegExp][] = [
-  ['jazz_band_1', /jazz|джаз|swing/i],
-  ['fast_rock_1', /rock|рок|energetic|енергійн/i],
-  ['uk_fast_drums_1', /барабан|drum|весел|happy|fast|швидк/i],
-  ['guitar_nodrums_1', /guitar|гітар|folk|acoustic/i],
-  ['uk_slow_piano_1', /сумн|sad|фортепіано/i],
-  ['slow_piano_2', /piano|calm|quiet|slow|minor|повільн|тих/i],
+  ['jazz', /jazz|джаз|swing/i],
+  ['pop_rock', /rock|рок|energetic|енергійн/i],
+  ['uk_metal', /metal|метал/i],
+  ['folk', /folk|фолк|guitar|гітар|happy|весел/i],
+  ['cinematic', /cinematic|soundtrack|epic|саундтрек|епічн|drum|ударн/i],
+  ['baroque', /baroque|бароко|harpsichord|клавесин/i],
+  ['uk_piano', /piano|фортепіано|calm|quiet|slow|sad|повільн|тих|сумн/i],
 ];
-const FALLBACK = ['jazz_band_2', 'fast_rock_2', 'uk_slow_piano_2', 'guitar_nodrums_2'];
+const FALLBACK = ['uk_violin', 'baroque', 'cinematic', 'folk'];
 
 type MockJob = { req: GenerateRequest; file: string; seed: number };
 const jobs = new Map<string, MockJob>();

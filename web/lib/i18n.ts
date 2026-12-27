@@ -30,8 +30,8 @@ const UK = {
   'descriptive': 'описові',
   'rich': 'детальні',
   'Listen first': 'Спершу послухайте',
-  'Written by musicar-L v1 from the prompt alone. Use one as a starting point.':
-    'Написано musicar-L v1 лише за запитом. Візьміть будь-який за основу.',
+  'Written by musicar-L v3 from the prompt alone. Use one as a starting point.':
+    'Написано musicar-L v3 лише за запитом. Візьміть будь-який за основу.',
   'Use prompt': 'Взяти запит',
   'Play {prompt}': 'Відтворити {prompt}',
   'Stop': 'Стоп',
@@ -111,6 +111,17 @@ const UK = {
   'other': 'інше',
   'guitars': 'гітари',
   'double bass': 'контрабас',
+  'strings': 'струнні',
+  'brass': 'мідні духові',
+  'choir': 'хор',
+  'timpani': 'литаври',
+  'violin': 'скрипка',
+  'cello': 'віолончель',
+  'recorder': 'блокфлейта',
+  'harpsichord': 'клавесин',
+  'harp': 'арфа',
+  'accordion': 'акордеон',
+  'banjo': 'банджо',
 
   // sidebar, top bar
   'Chats': 'Чати',
