@@ -197,7 +197,7 @@ class PitchClassPenalty:
     def __init__(self, Bo, total, multiplier, base=1.15, allowed=16, device='cpu', cap=50.0):
         z = lambda *shape: torch.zeros(*shape, dtype=torch.long, device=device)  # noqa: E731
         self.key = z(Bo, total + 1)        # closed chords in columns 0 .. n - 1, the open one in column n
-        self.copy = z(Bo, total + 1)       # column j: length of the copy that ends at the latest closed chord and at j - 1
+        self.copy = z(Bo, total + 1)       # column j: length of the copy that ends at the latest closed chord and j - 1
         self.copy_next = z(Bo, total + 1)  # the same once the open chord is closed
         self.n, self.open_set, self.open_gap = z(Bo, 1), z(Bo, 1), z(Bo, 1)
         self.onset, self.last = z(Bo, 1), z(Bo, 1) - 1  # latest note's onset; the open chord's (-1 = none yet)
@@ -209,8 +209,8 @@ class PitchClassPenalty:
         self.classes[12] = 0               # the 13th class is never in a chord: what BOS and EOS read
         self.class_of = torch.tensor([p % 12 for p in range(PITCHES)] + [12, 12], device=device)
         m = torch.arange(total + 1, device=device)  # copy length -> penalty
-        self.value = torch.where(m >= allowed, float(multiplier) * float(base) ** (m - int(allowed)).clamp(max=200).float(),
-                                 0.0).clamp(max=float(cap))
+        value = float(multiplier) * float(base) ** (m - int(allowed)).clamp(max=200).float()
+        self.value = torch.where(m >= allowed, value, 0.0).clamp(max=float(cap))
         self.first = None if allowed > 0 else self.cols >= 1  # without a minimum length, chord 0 has to be left out
 
     def _gap(self, onset):

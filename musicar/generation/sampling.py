@@ -234,7 +234,9 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
     B, n0 = pitch.shape
     total = n0 + max_new_tokens
     # output buffers, filled in place (no growing torch.cat)
-    out = [torch.zeros(B, total, dtype=torch.long, device=device) for _ in range(4)]
+    n_prog = model.config.n_programs
+    notes = torch.zeros(5 if n_prog else 4, B, total, dtype=torch.long, device=device)
+    out = list(notes[:4])  # views: a new note is written to every stream in one copy
     for o, s in zip(out, (pitch, velocity, duration, delta_time)):
         o[:, :n0] = s
 
@@ -263,15 +265,24 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         peak = float(torch.log(torch.tensor(max(guard_gap / dt_seconds, 1.0))))
         guard_shape = torch.minimum(dt_shape, (2 * peak - dt_shape).clamp(min=0.0))
     dt_bins = torch.arange(model.config.delta_time_size, device=device)
+
+    def guard_step(bins, w):
+        """The guard's bias change after w notes that span `bins` delta-time bins."""
+        secs = bins.float() * dt_seconds
+        nps = torch.where(secs > 0, w / secs.clamp(min=1e-6), torch.full_like(secs, 1e3))
+        return 0.05 * torch.log(nps.clamp(min=1e-3) / guard)
+    if guard is not None:  # for the usual 64 notes: every possible span once, then one lookup per note
+        guard_steps = guard_step(torch.arange(64 * (model.config.delta_time_size - 1) + 1, device=device), 64)
+    dt_free = bool(dt_bias) or guard is None  # False: the delta-time bias is the guard's alone
     first_cap = None if first_gap is None else int(round(first_gap / dt_seconds))
-    gap_cap = None if max_gap is None else int(round(max_gap / dt_seconds))
+    too_long = None if max_gap is None else dt_bins > int(round(max_gap / dt_seconds))
     if first_cap is not None:  # rows starting from the start token (or a bare one-note prompt without special tokens)
         bos_rows = (out[0][:Bo, n0 - 1] == BOS_PITCH) if specials else torch.full((Bo,), n0 == 1, device=device)
     eos_hot = {}  # vocab size -> one-hot of EOS, built once (torch.tensor(..., device=...) per note waits for the GPU)
 
     def eos_onehot(size):
         if size not in eos_hot:
-            eos_hot[size] = F.one_hot(torch.tensor(EOS_PITCH, device=device), size)
+            eos_hot[size] = F.one_hot(torch.tensor(EOS_PITCH, device=device), size).float()
         return eos_hot[size]
     step_i = [0]
     if style is not None:
@@ -336,6 +347,8 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         length = torch.as_tensor(length_seconds, dtype=torch.float32, device=device).reshape(-1, 1).expand(Bo, 1)
         length = length.repeat(n_br, 1)
     length_levels = bool(n_remain) and length is not None
+    if length is not None:  # the asked rows' seconds before which EOS can't come, and from which it has to
+        eos_from, eos_at = eos_floor * length[:Bo], length_stop * length[:Bo]
 
     def remain_at(onset):
         """length levels of notes at these onsets (seconds, (B, n)): remain levels; (B, n, 2) with the progress
@@ -344,13 +357,12 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         if n_progress:
             level = torch.stack([level, progress_level(onset, length.expand_as(onset), n_progress)], -1)
         return level
-    n_prog = model.config.n_programs
     sample_programs = bool(n_prog) and program is None
     fixed_program = torch.full((B, 1), int(program), dtype=torch.long, device=device) \
         if n_prog and not sample_programs else None
     prog_out = None
     if n_prog:  # the instrument of every note, like the 4 note streams
-        prog_out = torch.zeros(B, total, dtype=torch.long, device=device)
+        prog_out = notes[4]
         if programs is not None:
             prog_out[:, :n0] = programs.repeat(n_br, 1)
         elif fixed_program is not None:
@@ -407,9 +419,9 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
     def held(n):
         """(sec_vecs, prog_mask) after the hold call at note n: the returned section caption for sections >= 1, the
         returned instruments as a per-row mask on top of allowed_programs."""
-        notes = [o[:Bo, :n].cpu() for o in out] + [
+        so_far = [o[:Bo, :n].cpu() for o in out] + [
             prog_out[:Bo, :n].cpu() if prog_out is not None else torch.zeros_like(out[0][:Bo, :n]).cpu()]
-        states, allowed = hold(notes)
+        states, allowed = hold(so_far)
         vecs, mask = sec_vecs, prog_mask
         if states is not None and S:
             st = torch.as_tensor(states, dtype=torch.float32, device=device).reshape(1, Bo, *states.shape[-2:])
@@ -462,13 +474,12 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             logits = logits + program_push * (short[:, None] @ push_groups.float())[:, 0].clamp(max=1.0)
         if name == 'pitch' and rep is not None:
             logits = rep.penalize(logits)
-        if name == 'pitch' and specials and eos_ramp and length is not None:  # running over: EOS ever more likely
-            over = (step_onset[:Bo] - length[:Bo]).clamp(min=0)  # (Bo, 1) seconds past the length
-            logits = logits + eos_ramp * over * eos_onehot(logits.size(-1))
-        if name == 'pitch' and specials and eos_floor and length is not None:  # too early: no EOS yet
-            early = step_onset[:Bo] < eos_floor * length[:Bo]  # (Bo, 1)
-            eos = eos_onehot(logits.size(-1)).bool()
-            logits = logits.masked_fill(early & eos, -float('Inf'))
+        if name == 'pitch' and specials and length is not None:
+            eos = logits[:, EOS_PITCH:EOS_PITCH + 1]  # a view: only EOS changes
+            if eos_ramp:  # running over: EOS ever more likely with the seconds past the length
+                eos += eos_ramp * (step_onset[:Bo] - length[:Bo]).clamp(min=0)
+            if eos_floor:  # too early: no EOS yet
+                eos.masked_fill_(step_onset[:Bo] < eos_from, -float('Inf'))
         p_eos = None
         if name == 'pitch' and specials and eos_t1 and step_i[0] >= min_new:
             p_eos = F.softmax(logits, dim=-1)[:, [EOS_PITCH]]  # the model's own chance of ending here
@@ -479,7 +490,8 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
                 logits[:, EOS_PITCH] = -float('Inf')
         if name == 'delta_time' and (dt_bias != 0.0 or target is not None or guard is not None):
             if guard is not None and target is None:  # dt_bias on log(bin), the guard's own push (>= 0) on the tent
-                logits = logits + dt_bias * dt_shape + (bias - dt_bias) * guard_shape
+                logits = logits + dt_bias * dt_shape + (bias - dt_bias) * guard_shape if dt_free else \
+                    logits + bias * guard_shape
             else:
                 logits = logits + bias * dt_shape
         if name == 'delta_time' and lock_bpm is not None and step_i[0] >= 1 and (
@@ -490,8 +502,8 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             if tempo_beat:
                 pen = pen + tempo_beat * lock_metric[near.remainder(tempo_div).long()]
             logits = torch.where(lock_on, keep_first(logits, pen), logits)
-        if name == 'delta_time' and gap_cap is not None:
-            logits = logits.masked_fill(dt_bins > gap_cap, -float('Inf'))
+        if name == 'delta_time' and too_long is not None:
+            logits = logits.masked_fill_(too_long, -float('Inf'))
         if name == 'delta_time' and first_cap is not None and step_i[0] == 0:
             logits = logits.masked_fill((dt_bins > first_cap) & bos_rows[:, None], -float('Inf'))
         if top_k is not None:
@@ -505,25 +517,25 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         if head_p is not None:
             sorted_p, order = torch.sort(probs, dim=-1, descending=True)
             drop = sorted_p.cumsum(-1) - sorted_p > head_p  # mass before this value already reaches head_p
-            probs = probs.scatter(-1, order, sorted_p.masked_fill(drop, 0.0))
+            probs = probs.scatter_(-1, order, sorted_p.masked_fill_(drop, 0.0))
         if p_eos is not None:
             probs[:, EOS_PITCH] = 0.0
             probs = probs / probs.sum(-1, keepdim=True).clamp(min=1e-12) * (1 - p_eos)
             probs[:, EOS_PITCH] = p_eos.squeeze(-1)
         if name == 'pitch' and specials and length_stop and length is not None:  # the hard limit
-            stop = step_onset[:Bo] >= length_stop * length[:Bo]
-            probs = torch.where(stop, eos_onehot(probs.size(-1)).to(probs.dtype), probs)
+            probs = torch.where(step_onset[:Bo] >= eos_at, eos_onehot(probs.size(-1)), probs)
         nxt, score = draw(probs)
         scores.append(score)
         if rep is not None and name in ('delta_time', 'program'):  # what the pitch penalty compares with
-            (rep.dt if name == 'delta_time' else rep.prog).copy_(nxt[:, 0])
-        nxt = nxt.repeat(n_br, 1)
+            setattr(rep, 'dt' if name == 'delta_time' else 'prog', nxt[:, 0])
+        if n_br > 1:
+            nxt = nxt.repeat(n_br, 1)
         if name == 'program':
             note_program[0] = nxt
         elif name == 'duration' and note_program[0] is not None:
             # drum notes are trained with duration 0 as input (and as the cascade condition: masked target -> 0);
             # the duration head never learned them, so a sampled value would feed the model unseen inputs
-            nxt = torch.where(note_program[0] == DRUM_PROGRAM, 0, nxt)
+            nxt = nxt * (note_program[0] != DRUM_PROGRAM)
         return nxt
 
     dtype = next(model.parameters()).dtype
@@ -575,8 +587,8 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
                             **kw)[:, [-1], :], w
 
     # the one-note step: static inputs -> static output, optionally captured as a CUDA graph
-    step_in = [torch.zeros(B, 1, dtype=torch.long, device=device) for _ in range(4)]
-    step_prog = torch.zeros(B, 1, dtype=torch.long, device=device) if n_prog else None  # the new note's instrument
+    step_note = torch.zeros(notes.size(0), B, 1, dtype=torch.long, device=device)
+    step_in, step_prog = list(step_note[:4]), step_note[4] if n_prog else None  # views; the new note's instrument
     step_style = style  # constant during generation, so the graph can read it directly
     # length control: the onset of the latest note (seconds) and the step's remain level, a static buffer
     step_onset = torch.zeros(B, 1, device=device)
@@ -607,13 +619,10 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
     if cuda_graph and device.type == 'cuda':
         graph, step_out = capture()  # writes slot 0; prefill below overwrites every slot it uses
 
-    def step(new, pos, prog=None, n=None):
-        """The note at window index pos (cache slot pos + prefix + inserted section vectors); n = the index of the
-        note it predicts (picks the 'xattn' section caption)."""
-        for buf, t in zip(step_in, new):
-            buf.copy_(t)
-        if step_prog is not None:
-            step_prog.copy_(prog)
+    def step(new, pos, n=None):
+        """The note new (streams and instrument, stacked) at window index pos (cache slot pos + prefix + inserted
+        section vectors); n = the index of the note it predicts (picks the 'xattn' section caption)."""
+        step_note.copy_(new)
         if step_sec is not None:
             step_sec[0].copy_(sec_vec(sec_now(n))[:, None])
         if length is not None:  # the new note's onset = the previous one's + its delta_time
@@ -636,10 +645,12 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
     for i in range(max_new_tokens):
         if i == drop_at:  # guidance is over: every per-row tensor keeps its conditional rows only
             guided, n_br, B, h = False, 1, Bo, h[:Bo].clone()
-            out, step_in = [o[:Bo] for o in out], [b[:Bo] for b in step_in]
-            prog_out, step_prog, fixed_program, style, text, tab, length, step_onset, step_remain = (
-                None if t is None else t[:Bo] for t in (prog_out, step_prog, fixed_program, style, text, tab, length,
-                                                        step_onset, step_remain))
+            notes, step_note = notes[:, :Bo], step_note[:, :Bo]
+            out, step_in = list(notes[:4]), list(step_note[:4])
+            prog_out, step_prog = (notes[4], step_note[4]) if n_prog else (None, None)
+            fixed_program, style, text, tab, length, step_onset, step_remain = (
+                None if t is None else t[:Bo]
+                for t in (fixed_program, style, text, tab, length, step_onset, step_remain))
             step_style = style
             cond = None if cond is None else tuple(c[:Bo] for c in cond)
             sec_vecs = None if sec_vecs is None else sec_vecs[:, :Bo]
@@ -651,15 +662,13 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
                 graph, step_out = capture()
         set_scale(n0 + i)
         nxt = model.cascade.sample(h, sample)
-        new = [nxt[name] for name in STREAM_ORDER]
+        new = [nxt[name] for name in STREAM_ORDER] + ([nxt.get('program', fixed_program)] if n_prog else [])
+        new = torch.stack(new)
         n = n0 + i
-        for o, t in zip(out, new):
-            o[:, n:n + 1] = t
-        if prog_out is not None:
-            prog_out[:, n:n + 1] = nxt['program'] if 'program' in nxt else fixed_program
+        notes[:, :, n:n + 1] = new
         if rep is not None:
-            rep.push(new[0][:Bo, 0], new[3][:Bo, 0], prog_out[:Bo, n] if prog_out is not None else rep.prog)
-        if lock_bpm is not None:  # the first new note is the grid's origin
+            rep.push(new[0][:Bo, 0], new[3][:Bo, 0], new[4][:Bo, 0] if n_prog else rep.prog)
+        if lock_bpm is not None and (not tempo_notes or i < tempo_notes):  # the first new note is the grid's origin
             lock_t.zero_() if i == 0 else lock_t.add_(new[3][:Bo].float() * dt_seconds)
         if push_groups is not None and i < push_notes:
             real = new[0][:Bo, 0] < BOS_PITCH if specials else torch.ones(Bo, dtype=torch.bool, device=device)
@@ -677,9 +686,8 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         if guard is not None and n - n0 >= 32:
             # runaway guard: the same controller on the asked rows' last 64 new notes, never below dt_bias
             w = min(n - n0, 64)
-            secs = out[3][:Bo, n - w:n].sum(dim=1, keepdim=True).float() * dt_seconds
-            nps = torch.where(secs > 0, w / secs.clamp(min=1e-6), torch.full_like(secs, 1e3))
-            bias.add_(0.05 * torch.log(nps.clamp(min=1e-3) / guard)).clamp_(float(dt_bias), 6.0)
+            bins = out[3][:Bo, n - w:n].sum(dim=1, keepdim=True)
+            bias.add_(guard_steps[bins] if w == 64 else guard_step(bins, w)).clamp_(float(dt_bias), 6.0)
         step_i[0] = i + 1
         if progress is not None:
             progress(i + 1)
@@ -699,7 +707,7 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         if i == max_new_tokens - 1:
             break
         if filled < L:
-            h = step(new, filled, None if prog_out is None else prog_out[:, n - 1:n], n)
+            h = step(new, filled, n)
             filled += 1
             if prefix_sec and n in sec_starts and sec_starts[n] == sec_now(n) and n > 0:
                 h = model.encode_chunk(sec_vec(sec_starts[n]), cache, k_pre + filled + extra[0])
