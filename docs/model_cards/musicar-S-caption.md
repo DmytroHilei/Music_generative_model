@@ -57,6 +57,15 @@ thresholds.
 Measured on captioned GigaMIDI files over 2,048-note windows. Many of those songs
 have another version in the training data, so expect a higher loss on new music.
 
+## Speed
+
+| | Notes per second |
+|---|---|
+| Laptop RTX 5060 | 370 |
+| Half an RTX Pro 6000 (the Space) | 160 |
+
+One piece at a time. Band music plays at about 24 notes per second, solo piano at about 8.
+
 ## Training
 
 1. **Base:** [musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) version 2, taken before its final learning-rate cooldown.

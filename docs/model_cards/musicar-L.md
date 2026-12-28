@@ -191,13 +191,18 @@ windows.
   carries transcription errors that the model learns as if they were music.
 - Output can reproduce passages from the training data.
 
-## Hardware
+## Hardware and speed
 
 A CUDA GPU with 2 GB in bf16 (Ampere or newer; 1.09 GiB peak); older GPUs such as Colab's T4 run in float32 with
-about 3 GB. A CPU works with about 3 GB of RAM. One piece at a time, a laptop RTX 5060 writes 127 notes per second
-(measured before musicar 0.3.6 made single-note attention faster; not re-measured), the Space's GPU 156, and a laptop
-CPU (Ryzen AI 9 HX 370, float32) 14.3. Real multi-instrument music runs at about 24 notes per second, so the GPU
-writes about 5× faster than the music plays and the CPU at about 0.6×.
+about 3 GB. A CPU works with about 3 GB of RAM.
+
+| | Notes per second |
+|---|---|
+| Laptop RTX 5060 | 127 (before musicar 0.3.6, which is faster) |
+| Half an RTX Pro 6000 (the Space) | 240 |
+| Laptop CPU (Ryzen AI 9 HX 370) | 14 |
+
+One piece at a time. Band music plays at about 24 notes per second, solo piano at about 8.
 
 ## Files
 
