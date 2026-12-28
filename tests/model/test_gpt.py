@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from helpers import batch, run, tiny  # noqa: E402
 from musicar.model import gpt  # noqa: E402
-from musicar.model.gpt import KVCache, apply_rope, one_query_attention, rope_tables  # noqa: E402
+from musicar.model.gpt import (KVCache, apply_rope, one_query_attention, rope_pair, rope_pair_table,  # noqa: E402
+                               rope_tables)
 
 VARIANTS = [dict(), dict(pos_emb='rope'), dict(pos_emb='rope', norm='rmsnorm', mlp='swiglu', qk_norm=True)]
 
@@ -231,6 +232,16 @@ def test_remain_input_zero_init_and_cache():
             cache.pos.fill_(i)
             h = m.encode(*(s[:, i:i + 1] for s in streams), cache=cache, remain=remain[:, i:i + 1])
             assert torch.allclose(h[:, 0], full[:, i], atol=1e-5), i
+
+
+def test_rope_pair_is_apply_rope():
+    """The one-note step's fused rotation of q and k: the same bits as apply_rope on each, in float32 and bf16."""
+    for dtype in (torch.float32, torch.bfloat16):
+        for pos in (0, 1, 777, 8191):
+            q, k = torch.randn(2, 3, 6, 1, 64).to(dtype)
+            cos, sin = rope_tables(torch.tensor([pos]), 64, 10000.0)
+            got = rope_pair(q, k, rope_pair_table(cos, sin).to(dtype))
+            assert all(torch.equal(a, apply_rope(x, cos, sin)) and a.dtype == dtype for a, x in zip(got, (q, k))), (dtype, pos)
 
 
 def test_rope_is_relative():

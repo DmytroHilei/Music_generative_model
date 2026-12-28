@@ -79,7 +79,7 @@ class RescaledQ(nn.Module):
             q, k = a.q_norm(q), a.k_norm(k)
         q = q * self.scale.view(1, -1, 1, 1)
         if rope is not None:
-            q, k = apply_rope(q, *rope), apply_rope(k, *rope)
+            q, k = apply_rope(q, *rope[:2]), apply_rope(k, *rope[:2])
         y = F.scaled_dot_product_attention(q, k, v, is_causal=True, enable_gqa=True)
         return a.c_proj(y.transpose(1, 2).reshape(B, T, C))
 
