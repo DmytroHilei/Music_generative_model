@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from helpers import batch, run, tiny  # noqa: E402
 from musicar.data.loader import BOS_PITCH, DRUM_PROGRAM, EOS_PITCH, progress_level, remain_level  # noqa: E402
-from musicar.generation.sampling import generate, keep_first, prompt_inputs, with_bos  # noqa: E402
+from musicar.generation.sampling import draw, generate, keep_first, prompt_inputs, with_bos  # noqa: E402
 from musicar.model.gpt import STREAM_ORDER  # noqa: E402
 
 KW = dict(cuda_graph=False)
@@ -339,6 +339,30 @@ def _prefix_model():
     torch.nn.init.normal_(m.transformer['text_prefix'].gate)
     torch.nn.init.normal_(m.transformer['text_prefix'].null)
     return m
+
+
+def test_draw_is_multinomial():
+    """draw: torch.multinomial's values for the same seed; invalid probabilities raise in generate."""
+    probs = torch.softmax(torch.randn(64, 130) * 3, -1)
+    probs[:, ::3] = 0
+    for seed in range(5):
+        torch.manual_seed(seed)
+        want = torch.multinomial(probs, 1)
+        torch.manual_seed(seed)
+        value, score = draw(probs)
+        assert torch.equal(value, want) and (score > 0).all()
+    m = tiny()
+    streams, _, _ = batch(B=2, T=4)
+    for bad in (float('nan'), -float('inf')):  # NaN logits; no value left
+        head = m.cascade.heads['pitch'].forward
+        m.cascade.heads['pitch'].forward = lambda z: torch.full_like(head(z), bad)
+        for kw in (dict(), dict(on_notes=lambda a, notes: None, notes_every=4)):
+            try:
+                generate(m, *streams, max_new_tokens=8, **KW, **kw)
+                raise AssertionError('invalid probabilities went through')
+            except RuntimeError as e:
+                assert 'invalid probabilities' in str(e)
+        m.cascade.heads['pitch'].forward = head
 
 
 def test_guidance_schedule():

@@ -69,6 +69,20 @@ def min_p_filter(logits, min_p):
     return logits.masked_fill(~keep, -float('Inf'))
 
 
+def draw(probs):
+    """One value per row of probs (B, V): (values (B, 1), scores (B, 1)). torch.multinomial's own draw for one sample,
+    with the same random numbers (argmax of p / Exp(1) noise), without its two checks: those take 9 of its 12 GPU
+    kernels. A score is > 0 unless the row had a NaN or no value left (valid_draws)."""
+    score, value = (probs / torch.empty_like(probs).exponential_()).max(dim=-1, keepdim=True)
+    return value, score
+
+
+def valid_draws(worst):
+    """Raise if a draw had invalid probabilities. worst: the lowest score so far (NaN stays NaN); waits for the GPU."""
+    if not bool(worst > 0):
+        raise RuntimeError('sampling: a head has invalid probabilities (NaN, or no value left to choose)')
+
+
 @torch.no_grad()
 def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, temperature=0.85, top_k=None,
              anchor=0, slide=None, progress=None, dt_bias=0.0, target_nps=None, dt_seconds=0.02,
@@ -412,6 +426,11 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             mask = mask if prog_mask is None else mask + prog_mask
         return vecs, mask
 
+    scores = [torch.ones(Bo, 1, device=device)]  # the draws' scores since the last look, after the lowest one before
+
+    def lowest_score():
+        scores[:] = [torch.cat(scores, 1).amin(1, keepdim=True)]  # amin keeps a NaN
+        return scores[0].amin()
     note_program = [None]  # the instrument just sampled for the note being decided (the cascade samples it first)
     base_scale = cfg_section if double else cfg_scale
     scale = [base_scale]  # the section (or only) guidance scale for the note being decided (cfg_boost schedule)
@@ -493,7 +512,8 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         if name == 'pitch' and specials and length_stop and length is not None:  # the hard limit
             stop = step_onset[:Bo] >= length_stop * length[:Bo]
             probs = torch.where(stop, eos_onehot(probs.size(-1)).to(probs.dtype), probs)
-        nxt = torch.multinomial(probs, num_samples=1)
+        nxt, score = draw(probs)
+        scores.append(score)
         if rep is not None and name in ('delta_time', 'program'):  # what the pitch penalty compares with
             (rep.dt if name == 'delta_time' else rep.prog).copy_(nxt[:, 0])
         nxt = nxt.repeat(n_br, 1)
@@ -664,6 +684,7 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             progress(i + 1)
         if on_notes is not None and ((i + 1) % notes_every == 0 or i == max_new_tokens - 1):
             prog = prog_out[:Bo, sent:n] if prog_out is not None else torch.zeros_like(out[0][:Bo, sent:n])
+            valid_draws(lowest_score())
             stop = on_notes(sent, [o[:Bo, sent:n].cpu() for o in out] + [prog.cpu()])
             sent = n
             if stop:
@@ -672,6 +693,8 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             ended |= new[0][:Bo, 0] == EOS_PITCH
             if (i + 1) % notes_every == 0 and bool(ended.all()):
                 break
+        if (i + 1) % notes_every == 0:
+            lowest_score()  # keeps the list short, without waiting for the GPU
         if i == max_new_tokens - 1:
             break
         if filled < L:
@@ -683,6 +706,7 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         else:
             h, filled = prefill(n)
 
+    valid_draws(lowest_score())
     result = tuple(o[:Bo] for o in out)
     if return_programs:
         result += (prog_out[:Bo] if prog_out is not None else torch.zeros_like(result[0]),)
