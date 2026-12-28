@@ -63,6 +63,23 @@ def apply_rope(x, cos, sin):
     return x * cos.to(x.dtype) + rotated * sin.to(x.dtype)
 
 
+def rope_pair_table(cos, sin):
+    """rope_pair's factors for one position: [cos, -sin | sin] twice (for q and k), (T, 4 * hs)."""
+    s1, s2 = sin.chunk(2, dim=-1)
+    return torch.cat([cos, -s1, s2, cos, -s1, s2], dim=-1)
+
+
+def rope_pair(q, k, table):
+    """apply_rope on q and k (same shape) at once, bit for bit the same result, in 3 GPU kernels instead of 14: in the
+    one-note step a kernel's launch costs more than its work. x cos + rotated sin with rotated = [-x2, x1] is the sum
+    of the halves of [x, x2, x1] * [cos, -sin, sin]."""
+    q1, q2 = q.chunk(2, dim=-1)
+    k1, k2 = k.chunk(2, dim=-1)
+    z = torch.cat([q, q2, q1, k, k2, k1], dim=-1) * table.to(q.dtype)
+    z = z.unflatten(-1, (2, 2, q.size(-1)))
+    return (z[..., 0, :] + z[..., 1, :]).unbind(-2)
+
+
 # torch.bmm(..., out_dtype=torch.float32): bf16 / fp16 inputs, float32 output (CUDA only; checked by schema, no CUDA call)
 BMM_FP32_OUT = 'dtype' in torch.ops.aten.bmm.overloads()
 
@@ -137,7 +154,8 @@ class CausalSelfAttention(nn.Module):
         cache (inference only): a KVCache with preallocated k/v buffers. x is either a prefill from position 0
         (T > 1, causal) or one new position at cache.pos that attends to positions <= cache.pos (T == 1).
         Shapes never change, so the one-position step can be captured in a CUDA graph.
-        rope: (cos, sin) tables of x's positions (pos_emb='rope'); keys are cached already rotated."""
+        rope: (cos, sin) tables of x's positions (pos_emb='rope'), in a one-note step also their rope_pair_table; keys
+        are cached already rotated."""
         B, T, C = x.size() # batch size, sequence length, embedding dimensionality (n_embd)
 
         # calculate query, key, values for all heads in batch and move head forward to be the batch dim
@@ -149,8 +167,10 @@ class CausalSelfAttention(nn.Module):
         v = v.view(B, T, nkv, hs).transpose(1, 2)
         if self.q_norm is not None:
             q, k = self.q_norm(q), self.k_norm(k)
-        if rope is not None:
-            q, k = apply_rope(q, *rope), apply_rope(k, *rope)
+        if rope is not None and len(rope) == 3 and nkv == self.n_head:
+            q, k = rope_pair(q, k, rope[2])
+        elif rope is not None:
+            q, k = apply_rope(q, *rope[:2]), apply_rope(k, *rope[:2])
         if self.kv_bits:
             from musicar.model.quant import quantize_symmetric
             k, v = quantize_symmetric(k, self.kv_bits), quantize_symmetric(v, self.kv_bits)
@@ -795,6 +815,8 @@ class GPT(nn.Module):
         rope = None
         if self.config.pos_emb == 'rope':
             rope = rope_tables(seq_pos, self.config.n_embd // self.config.n_head, self.config.rope_base)
+            if step:  # converted once here, not in every layer
+                rope = (*rope, rope_pair_table(*rope).to(self.transformer.music_embeddings.proj.weight.dtype))
         else:
             x = x + self.transformer.wpe(seq_pos)
         if self.config.n_programs:

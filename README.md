@@ -42,10 +42,10 @@ All play 128 instruments and drums, and remember 2,048 notes. Training, limits a
 
 | | Laptop RTX 5060 | Half an RTX Pro 6000 | Laptop CPU |
 |---|---|---|---|
-| musicar-L-caption | 170 | 155 | |
-| musicar-S-caption | 420 | 160 | |
-| musicar-L | 185 | 240 | 14 |
-| musicar-S | 560 | 550 | 50 |
+| musicar-L-caption | 180 | 155 | |
+| musicar-S-caption | 445 | 160 | |
+| musicar-L | 195 | 240 | 14 |
+| musicar-S | 550 | 550 | 50 |
 
 Band music plays at about 24 notes per second, solo piano at about 8. Empty = not measured.
 
