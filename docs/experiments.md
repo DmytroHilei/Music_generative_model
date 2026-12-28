@@ -100,7 +100,8 @@ Kept in [`musicar/model/rejected.py`](../musicar/rejected.py) with their results
   temperature 0.85 it made musicar-L copy half or more of its prompt in 14 of 84 continuations of 12 other files
   (none in a second pass at 0.9 without top-p); per-style settings found by a successive-halving search.
 - **Inference speed:** KV cache with a CUDA-graph one-note step: 630 notes/s at batch 1 (1.22× over eager), 9,700
-  notes/s at batch 128 on the laptop GPU.
+  notes/s at batch 128 on the laptop GPU. Fewer GPU kernels per note (2026-12-28, same GPU, batch 1): musicar-S 509 → 616,
+  musicar-S-caption 376 → 516, musicar-L 186 → 210, musicar-L-caption 147 → 194.
 
 ## 9. Systems work
 

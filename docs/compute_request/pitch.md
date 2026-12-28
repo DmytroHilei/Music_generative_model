@@ -22,7 +22,7 @@ Dmytro Hilei, bachelor student · [code](https://github.com/DmytroHilei/Music_ge
 | Follows short captions, in two languages (caption following F) | English **1.23**, Ukrainian **1.30** | MIDI-LLM (1.7B) 0.60 / 0.09, Text2midi 0.54 / 0.06 |
 | Plays the key and tempo a long caption names (198 held-out MidiCaps captions) | exact key **0.803**, tempo bin **0.621** | MIDI-LLM 0.313 / 0.389, Text2midi 0.308 / 0.323; ahead in all 2,000 paired draws |
 | Training outcome was forecast before the run | predicted 5.47–5.72, measured **5.706** (107M model) | |
-| Runs on small hardware | 127 notes/s on an 8 GB laptop GPU, 1.1 GiB of memory, about 5× real time | |
+| Runs on small hardware | 210 notes/s on an 8 GB laptop GPU, 1.1 GiB of memory, about 9× real time | |
 
 All comparisons use the same prompts for every system, each with its authors' sampling settings
 ([tables and method](../comparison.md)). Two limits of these results: on our own

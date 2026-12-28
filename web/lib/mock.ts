@@ -5,7 +5,7 @@
 import type { Engine, EngineEvent, GenerateRequest } from './engine';
 import type { Note } from './notes';
 
-const NOTES_PER_S = 110; // one candidate on the laptop GPU (engine step 1 measurement)
+const NOTES_PER_S = 190; // one candidate on the laptop GPU (the engine, 2026-12-28)
 const BATCH = 16; // the engine sends notes every 16
 
 const PICKS: [string, RegExp][] = [
