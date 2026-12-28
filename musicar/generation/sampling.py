@@ -513,8 +513,12 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
     # and the one-note step attends over fewer slots)
     # inserted section vectors: the caption in force + the arrivals in the sections a window touches
     sec_slots = model.config.section_slots * (1 + (1 + -(-L // S)) * -(-S // R)) if prefix_sec else 0
-    cache = KVCache(model.config.n_layer, B, model.config.kv_heads, min(L, total) + k_pre + sec_slots,
-                    C // model.config.n_head, device, dtype)
+    slots = min(L, total) + k_pre + sec_slots
+    if device.type == 'cuda' and 1800 < slots <= 2048:
+        # up to 2048 values PyTorch's softmax takes a kernel whose time grows with the length (6.8 us on an RTX 5060,
+        # 2.1 us above): a few empty slots cost less, down to about 1750
+        slots = 2052
+    cache = KVCache(model.config.n_layer, B, model.config.kv_heads, slots, C // model.config.n_head, device, dtype)
     extra = [0]  # cache slots taken by inserted section vectors
 
     def prefill(n):

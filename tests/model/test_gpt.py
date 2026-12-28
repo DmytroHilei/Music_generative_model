@@ -137,6 +137,8 @@ def test_one_query_attention_matches_sdpa():
         assert torch.allclose(one_query_attention(q, k, v, mask), ref, atol=1e-5), filled
         out = one_query_attention(q.bfloat16(), k.bfloat16(), v.bfloat16(), mask)
         assert out.dtype == torch.bfloat16 and torch.allclose(out.float(), ref, atol=3e-2), filled
+        bias = torch.zeros(1, 1, 1, S).masked_fill(~mask, float('-inf'))  # KVCache.bias: the same bits as the mask
+        assert torch.equal(one_query_attention(q.bfloat16(), k.bfloat16(), v.bfloat16(), bias), out), filled
 
 
 def test_one_note_step_on_gpu():

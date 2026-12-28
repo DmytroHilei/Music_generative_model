@@ -89,15 +89,21 @@ def one_query_attention(q, k, v, mask):
     float32 scores, masked softmax in float32, then p v. SDPA's memory-efficient kernel with a mask over the whole
     cache is latency-bound here (few thread blocks per row: 3.7-4.4 ms of a 7.8 ms trunk step on an RTX 5060, no
     faster on an RTX 5090); the matmuls read the cache at bandwidth. Error vs exact attention on real inputs 1.9e-3
-    (SDPA 1.7e-3; bf16 scores would give 7.5e-3). q: (B, nh, 1, hs), k / v: (B, nh, S, hs), mask: bool,
-    broadcastable to (B, nh, 1, S), at least one slot True. Returns (B, nh, 1, hs) in v's dtype."""
+    (SDPA 1.7e-3; bf16 scores would give 7.5e-3). q: (B, nh, 1, hs), k / v: (B, nh, S, hs), mask: broadcastable to
+    (B, nh, 1, S), bool with at least one slot True, or the same as float32 (0 = attend, -inf = not: KVCache.bias),
+    which scales and masks the scores in one GPU kernel instead of three, with the same bits. Returns (B, nh, 1, hs)
+    in v's dtype."""
     B, H, _, D = q.shape
     q2, k2 = q.to(k.dtype).reshape(B * H, 1, D), k.reshape(B * H, -1, D).transpose(1, 2)
     if q.is_cuda and BMM_FP32_OUT and k.dtype in (torch.bfloat16, torch.float16):
         s = torch.bmm(q2, k2, out_dtype=torch.float32)
     else:  # CPU / float32: the same math on float32 copies
         s = torch.bmm(q2.float(), k2.float())
-    s = (s.view(B, H, 1, -1) * D ** -0.5).masked_fill(~mask, float('-inf'))
+    s = s.view(B, H, 1, -1)
+    if mask.dtype == torch.bool:
+        s = (s * D ** -0.5).masked_fill(~mask, float('-inf'))
+    else:
+        s = torch.add(mask, s, alpha=D ** -0.5)
     return torch.matmul(torch.softmax(s, dim=-1).to(v.dtype), v)
 
 
@@ -195,7 +201,7 @@ class CausalSelfAttention(nn.Module):
 
         # causal self-attention (fused SDPA kernels: flash / cuDNN / memory-efficient)
         if step and nkv == self.n_head and q.is_cuda and BMM_FP32_OUT:
-            y = one_query_attention(q, k, v, mask)  # the one-note step on a GPU: matmuls, not SDPA (see there)
+            y = one_query_attention(q, k, v, cache.bias)  # the one-note step on a GPU: matmuls, not SDPA (see there)
         elif T == 1 and nkv != self.n_head:
             # GQA one-note step: each group's query heads attend as query rows of their KV head, so the cache is read
             # once (with a mask, SDPA's enable_gqa path expands K / V to n_head heads: 107M at B = 64, 4 KV heads,
@@ -589,7 +595,8 @@ def section_query_index(pos, n_query, k_pre):
 
 class KVCache:
     """Preallocated keys/values for all layers (inference). pos = position of the next single-note step (a device
-    tensor, so a captured CUDA graph reads it at replay time); mask = which cache slots that step may attend to."""
+    tensor, so a captured CUDA graph reads it at replay time); mask = which cache slots that step may attend to, bias =
+    the same as float32 to add to the scores (0 / -inf)."""
 
     def __init__(self, n_layer, batch, n_head, block_size, head_size, device, dtype):
         shape = (n_layer, batch, n_head, block_size, head_size)
@@ -598,6 +605,7 @@ class KVCache:
         self.pos = torch.zeros(1, dtype=torch.long, device=device)
         self.slots = torch.arange(block_size, device=device)
         self.mask = torch.zeros(1, 1, 1, block_size, dtype=torch.bool, device=device)
+        self.bias = torch.zeros(1, 1, 1, block_size, dtype=torch.float32, device=device)
         self.chunk_start = None  # set by GPT.encode_chunk: append a chunk at this slot
         self.lin = {}            # layer -> state of a linear attention layer (musicar.model.linear_attn.GatedDeltaNet)
 
@@ -809,6 +817,7 @@ class GPT(nn.Module):
         if step:
             seq_pos = cache.pos
             cache.mask.copy_((cache.slots <= cache.pos).view(1, 1, 1, -1))
+            cache.bias.fill_(float('-inf')).masked_fill_(cache.mask, 0.0)
         else:
             seq_pos = torch.arange(0, t, dtype=torch.long, device=device)
         x = self.transformer.music_embeddings(pitch, velocity, duration, delta_time)
