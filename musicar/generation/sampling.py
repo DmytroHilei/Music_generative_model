@@ -8,7 +8,7 @@ import torch
 from torch.nn import functional as F
 
 from musicar.data.loader import BOS_PITCH, DRUM_PROGRAM, EOS_PITCH, progress_level, remain_level, window_conditions
-from musicar.generation.repetition import RepeatPenalty
+from musicar.generation.repetition import PitchClassPenalty, RepeatPenalty
 from musicar.model.gpt import CASCADE_ORDER_PROGRAMS, KVCache, STREAM_ORDER
 
 # one side stream per device for the CUDA-graph warm-up and capture: cuBLAS keeps a workspace for every
@@ -357,7 +357,8 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
             prog_out[:, :n0] = fixed_program
     rep = None
     if dry_multiplier > 0:
-        rep = RepeatPenalty(Bo, total, dry_multiplier, dry_base, dry_allowed, device, key=dry_key)
+        args = (Bo, total, dry_multiplier, dry_base, dry_allowed, device)
+        rep = PitchClassPenalty(*args) if dry_key == 'pitch_class' else RepeatPenalty(*args, key=dry_key)
         rep.prime(out[0][:Bo, :n0], out[3][:Bo, :n0],
                   prog_out[:Bo, :n0] if prog_out is not None else torch.zeros_like(out[0][:Bo, :n0]))
         if fixed_program is not None:

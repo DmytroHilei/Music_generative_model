@@ -185,3 +185,71 @@ class RepeatPenalty:
             pen = torch.zeros_like(logits).scatter_reduce(1, (codes.clamp(min=0) % PITCHES).flatten(1),
                                                           torch.where(fresh, value, 0.0).flatten(1), 'amax')
         return logits - pen
+
+
+class PitchClassPenalty:
+    """RepeatPenalty with key 'pitch_class', the same penalties with fewer and smaller GPU kernels (generation runs them
+    for every note, and a kernel's launch costs more than its work). A chord is one integer, gap * 4096 + its pitch
+    classes as 12 bits, so comparing chords, 'the played notes are all in it' and 'the classes it would add' are bit
+    operations instead of comparisons of note lists (RepeatPenalty looks at the first 8 classes of the chord being
+    played, this at all of them)."""
+
+    def __init__(self, Bo, total, multiplier, base=1.15, allowed=16, device='cpu', cap=50.0):
+        z = lambda *shape: torch.zeros(*shape, dtype=torch.long, device=device)  # noqa: E731
+        self.key = z(Bo, total + 1)        # closed chords in columns 0 .. n - 1, the open one in column n
+        self.copy = z(Bo, total + 1)       # column j: length of the copy that ends at the latest closed chord and at j - 1
+        self.copy_next = z(Bo, total + 1)  # the same once the open chord is closed
+        self.n, self.open_set, self.open_gap = z(Bo, 1), z(Bo, 1), z(Bo, 1)
+        self.onset, self.last = z(Bo, 1), z(Bo, 1) - 1  # latest note's onset; the open chord's (-1 = none yet)
+        self.dt, self.prog = z(Bo), z(Bo)  # the note being sampled: its delta time and instrument
+        self.cols = torch.arange(total + 1, device=device)[None]
+        self.zero = z(Bo, 1)
+        self.bits = torch.tensor([1 << p % 12 for p in range(PITCHES)] + [0, 0], device=device)  # BOS / EOS: no bit
+        self.classes = 1 << torch.arange(13, device=device)
+        self.classes[12] = 0               # the 13th class is never in a chord: what BOS and EOS read
+        self.class_of = torch.tensor([p % 12 for p in range(PITCHES)] + [12, 12], device=device)
+        m = torch.arange(total + 1, device=device)  # copy length -> penalty
+        self.value = torch.where(m >= allowed, float(multiplier) * float(base) ** (m - int(allowed)).clamp(max=200).float(),
+                                 0.0).clamp(max=float(cap))
+        self.first = None if allowed > 0 else self.cols >= 1  # without a minimum length, chord 0 has to be left out
+
+    def _gap(self, onset):
+        return (onset - self.last.clamp(min=0)).clamp(max=TIME_BINS - 1)
+
+    def push(self, pitch, delta_time, program):
+        """Append one note per row ((Bo,) tensors): drums and special tokens only move the clock."""
+        self.onset = self.onset + delta_time[:, None]
+        bit = self.bits[pitch[:, None]] * (program[:, None] != DRUM_PROGRAM)
+        new = (bit > 0) & (self.onset != self.last)
+        close = new & (self.open_set > 0)
+        self.copy = torch.where(close, self.copy_next, self.copy)
+        self.n = self.n + close
+        self.open_gap = torch.where(new, self._gap(self.onset), self.open_gap)
+        self.last = torch.where(new, self.onset, self.last)
+        self.open_set = self.open_set * ~new | bit
+        chord = torch.add(self.open_set, self.open_gap, alpha=4096)
+        self.key.scatter_(1, self.n, chord)
+        run = (self.copy + 1) * ((self.key == chord) & (self.cols < self.n))
+        self.copy_next = torch.cat([self.zero, run[:, :-1]], 1)
+
+    def prime(self, pitch, delta_time, programs):
+        """The prompt, (Bo, T) tensors, note by note."""
+        for t in range(pitch.size(1)):
+            self.push(pitch[:, t], delta_time[:, t], programs[:, t])
+
+    def penalize(self, logits):
+        """logits (Bo, V) of the pitch head for the note whose delta time (self.dt) and instrument (self.prog) are
+        decided: lowered on the pitches that would continue a copy of >= allowed chords."""
+        onset = self.onset + self.dt[:, None]
+        joins = onset == self.last  # the note adds to the open chord; else it closes it, and the copy includes it
+        copy = torch.where(joins, self.copy, self.copy_next)
+        played = self.open_set * joins
+        want = torch.add(played, torch.where(joins, self.open_gap, self._gap(onset)), alpha=4096)
+        # chords that can be continued: before the open one (or up to it), the same gap, and every played class in them
+        fits = (((self.key ^ want) & (played | -4096)) == 0) & (self.cols < self.n + ~joins)
+        if self.first is not None:
+            fits &= self.first
+        value = self.value[copy] * fits
+        pen = (value[:, :, None] * ((self.key[:, :, None] & self.classes) != 0)).amax(1)  # (Bo, 13)
+        pen = pen * ((played & self.classes) == 0) * (self.prog[:, None] != DRUM_PROGRAM)
+        return logits - pen[:, self.class_of[:logits.size(1)]]
