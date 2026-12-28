@@ -198,7 +198,7 @@ about 3 GB. A CPU works with about 3 GB of RAM.
 
 | | Notes per second |
 |---|---|
-| Laptop RTX 5060 | 127 (before musicar 0.3.6, which is faster) |
+| Laptop RTX 5060 | 185 |
 | Half an RTX Pro 6000 (the Space) | 240 |
 | Laptop CPU (Ryzen AI 9 HX 370) | 14 |
 

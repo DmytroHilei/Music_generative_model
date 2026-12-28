@@ -166,7 +166,9 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
     cfg_notes / cfg_end / cfg_linear: a guidance schedule over the generated notes (guidance_scale): the (section)
       scale is cfg_scale for the first cfg_notes new notes and cfg_end (default 1 = off) after; cfg_linear: a line
       from cfg_scale to cfg_end over cfg_notes notes (anneal, or warm-up with cfg_end > cfg_scale). Guidance runs
-      when either end of the schedule is not 1. cfg_boost adds to the scheduled scale.
+      when either end of the schedule is not 1. cfg_boost adds to the scheduled scale. With cfg_end 1 (and no
+      cfg_boost / cfg_section) the unconditional rows leave the batch after cfg_notes notes: at scale 1 the mix is
+      the conditional rows alone.
     min_p: values below min_p x the most likely one are dropped (after temperature and top_k, before top_p; Aria uses
       0.035). A truncation that adapts to how peaked the distribution is, unlike top_p.
     length_seconds: the length of the piece in seconds (a float, or one per row), counted from the first prompt note.
@@ -206,6 +208,10 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
     guided = double or ((cfg_scale != 1.0 or cfg_boost or (cfg_notes and cfg_end != 1.0)) and
                         (style is not None or text is not None or sections is not None))
     n_br = 3 if double else 2 if guided else 1  # batch copies: conditional, (file only,) unconditional
+    # the new note from which guidance is off for good, so the unconditional rows are dropped there (None = never;
+    # linear attention layers keep a running state that recording the step again would advance)
+    drop_at = cfg_notes if (guided and not double and cfg_notes and cfg_end == 1.0 and not cfg_boost
+                            and not model.config.linear_attn) else None
     assert not (guided and target_nps is not None), "guidance with a density target isn't supported"
     if programs is not None:  # prompt drum notes as in training: duration 0 (MIDI-tokenized prompts keep theirs)
         duration = torch.where(programs == DRUM_PROGRAM, 0, duration)
@@ -553,8 +559,10 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         if length_levels else None
     # 'xattn' sections: the caption of the note being predicted, copied in before every step
     step_sec = (sec_vecs[0][:, None].clone(), None) if S and not prefix_sec else None
-    graph = None
-    if cuda_graph and device.type == 'cuda':
+
+    def capture():
+        """The one-note step for the current rows as a CUDA graph: (graph, its output). Runs the step, which leaves junk
+        in the cache slot at cache.pos: a slot the next prefill or step overwrites."""
         if str(device) not in _SIDE_STREAMS:
             _SIDE_STREAMS[str(device)] = torch.cuda.Stream(device)
         stream = _SIDE_STREAMS[str(device)]
@@ -568,7 +576,11 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
         with torch.cuda.graph(graph):
             step_out = model.encode(*step_in, style=step_style, program=step_prog, cache=cache, cond=cond, text=text, tab=tab,
                                     sections=step_sec, remain=step_remain)
-        # the warm-up and capture wrote junk into slot 0; prefill below overwrites every slot it uses
+        return graph, step_out
+
+    graph = step_out = None
+    if cuda_graph and device.type == 'cuda':
+        graph, step_out = capture()  # writes slot 0; prefill below overwrites every slot it uses
 
     def step(new, pos, prog=None, n=None):
         """The note at window index pos (cache slot pos + prefix + inserted section vectors); n = the index of the
@@ -597,6 +609,21 @@ def generate(model, pitch, velocity, duration, delta_time, max_new_tokens, tempe
     # stop_at_end: which asked rows have an EOS (on the GPU; read every notes_every notes)
     ended = torch.zeros(Bo, dtype=torch.bool, device=device) if stop_at_end and specials and on_notes is None else None
     for i in range(max_new_tokens):
+        if i == drop_at:  # guidance is over: every per-row tensor keeps its conditional rows only
+            guided, n_br, B, h = False, 1, Bo, h[:Bo].clone()
+            out, step_in = [o[:Bo] for o in out], [b[:Bo] for b in step_in]
+            prog_out, step_prog, fixed_program, style, text, tab, length, step_onset, step_remain = (
+                None if t is None else t[:Bo] for t in (prog_out, step_prog, fixed_program, style, text, tab, length,
+                                                        step_onset, step_remain))
+            step_style = style
+            cond = None if cond is None else tuple(c[:Bo] for c in cond)
+            sec_vecs = None if sec_vecs is None else sec_vecs[:, :Bo]
+            step_sec = None if step_sec is None else (step_sec[0][:Bo], None)
+            cache.k, cache.v = cache.k[:, :Bo], cache.v[:, :Bo]
+            if graph is not None:  # the recorded step has the old batch size: record it again, at the next free slot
+                cache.pos.fill_(min(filled + k_pre + extra[0], cache.k.size(3) - 1))
+                graph = step_out = None
+                graph, step_out = capture()
         set_scale(n0 + i)
         nxt = model.cascade.sample(h, sample)
         new = [nxt[name] for name in STREAM_ORDER]
