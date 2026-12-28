@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from helpers import run, tiny  # noqa: E402
 from musicar.data.loader import DRUM_PROGRAM  # noqa: E402
-from musicar.generation.repetition import RepeatPenalty, chords, copies, copy_share  # noqa: E402
+from musicar.generation.repetition import PitchClassPenalty, RepeatPenalty, chords, copies, copy_share  # noqa: E402
 from musicar.generation.sampling import generate  # noqa: E402
 
 
@@ -83,6 +83,40 @@ def test_penalty_matches_brute_force():
                 rp.prog.fill_(prog_c)
                 got = set((rp.penalize(torch.zeros(1, 130)) < 0)[0].nonzero().flatten().tolist())
                 assert got == brute_penalized(seq, dt_c, prog_c, allowed, key), (trial, key, dt_c, prog_c)
+
+
+def test_pitch_class_penalty_is_repeat_penalty():
+    """PitchClassPenalty = RepeatPenalty with key 'pitch_class', to the bit: random looping songs in rows of different
+    lengths (drums, BOS / EOS in them), every step, all timings; and the definition by brute force."""
+    rng, hits, steps = np.random.default_rng(1), 0, 0
+    for trial in range(25):
+        songs = [random_song(rng) for _ in range(3)]
+        if trial % 5 == 0:
+            songs[0] = [(128, 0, 0)] + songs[0] + [(129, 1, 0)] + songs[0]
+        T = min(map(len, songs))
+        pitch, dt, prog = (torch.tensor([[x[k] for x in s[:T]] for s in songs]) for k in range(3))
+        allowed = trial % 6
+        old = RepeatPenalty(3, 200, 1.0, 1.15, allowed, key='pitch_class')
+        new = PitchClassPenalty(3, 200, 1.0, 1.15, allowed)
+        logits = torch.randn(3, 130)
+        for t in range(T):
+            old.push(pitch[:, t], dt[:, t], prog[:, t])
+            new.push(pitch[:, t], dt[:, t], prog[:, t])
+            for dt_c in ((0, 1, 2, 3) if t > T - 6 else (t % 4,)):
+                for rp in (old, new):
+                    rp.dt, rp.prog = torch.full((3,), dt_c), torch.tensor([0, 33, DRUM_PROGRAM if t % 3 == 0 else 0])
+                want = old.penalize(logits)
+                assert torch.equal(want, new.penalize(logits)), (trial, t, dt_c)
+                hits, steps = hits + int((want != logits).any()), steps + 1
+    assert hits > 200, f'{hits} of {steps} steps had a penalty'
+    for trial in range(30):
+        seq, allowed = random_song(rng), int(rng.integers(1, 6))
+        rp = PitchClassPenalty(1, 400, 1.0, 2.0, allowed)
+        rp.prime(*(torch.tensor([[x[k] for x in seq]]) for k in range(3)))
+        for dt_c in range(4):
+            rp.dt.fill_(dt_c)
+            got = set((rp.penalize(torch.zeros(1, 130)) < 0)[0].nonzero().flatten().tolist())
+            assert got == brute_penalized(seq, dt_c, 0, allowed, 'pitch_class'), (trial, dt_c)
 
 
 def test_penalty_grows_with_the_copy():

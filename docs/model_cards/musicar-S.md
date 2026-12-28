@@ -49,7 +49,7 @@ Many held-out songs have another version of the same song in the training data, 
 
 | | Notes per second |
 |---|---|
-| Laptop RTX 5060 | 580 |
+| Laptop RTX 5060 | 615 |
 | Half an RTX Pro 6000 (the Space) | 550 |
 | Laptop CPU (Ryzen AI 9 HX 370) | 50 |
 

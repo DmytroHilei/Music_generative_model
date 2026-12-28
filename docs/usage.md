@@ -55,10 +55,10 @@ Measured, one piece at a time, in notes per second:
 
 | Model | Minimum | Laptop RTX 5060 | The Space's GPU (half an RTX Pro 6000) | Laptop CPU (Ryzen AI 9 HX 370, float32) |
 |---|---|---|---|---|
-| musicar-L-caption | 4 GB GPU in bf16, or about 6 GB of RAM | about 185 (`caption_v3` preset) | about 155 | |
-| musicar-S-caption | 3 GB GPU in bf16 | about 455 (`caption_v3` preset) | about 160 | |
-| musicar-L | 2 GB GPU (1.09 GiB peak) or about 3 GB of RAM | about 205 | about 240 | 14.3 |
-| musicar-S | 1 GB GPU | about 580 | about 550 | about 50 |
+| musicar-L-caption | 4 GB GPU in bf16, or about 6 GB of RAM | about 195 (`caption_v3` preset) | about 155 | |
+| musicar-S-caption | 3 GB GPU in bf16 | about 520 (`caption_v3` preset) | about 160 | |
+| musicar-L | 2 GB GPU (1.09 GiB peak) or about 3 GB of RAM | about 210 | about 240 | 14.3 |
+| musicar-S | 1 GB GPU | about 615 | about 550 | about 50 |
 
 The Space's caption speeds were measured while guidance still ran both copies for the whole piece, so they are lower than now possible.
 The first caption on a fresh GPU worker takes about 8 s longer on the Space. Real time needs

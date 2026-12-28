@@ -65,7 +65,7 @@ have another version in the training data, so expect a higher loss on new music.
 
 | | Notes per second |
 |---|---|
-| Laptop RTX 5060 | 185 |
+| Laptop RTX 5060 | 195 |
 | Half an RTX Pro 6000 (the Space) | 155 |
 
 One piece at a time. Band music plays at about 24 notes per second, solo piano at about 8.
