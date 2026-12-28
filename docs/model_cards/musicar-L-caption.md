@@ -47,15 +47,18 @@ Needs musicar 0.4.5 and a GPU with 4 GB (a CPU works, slowly).
 
 198 long captions from the MidiCaps test set, not used in training or tuning; one piece per caption, first 40 s.
 
-| | **v3** | v2 | MIDI-LLM | Text2midi | real files |
-|---|---|---|---|---|---|
-| Exact key | **80%** | 60% | 31% | 31% | 61% |
-| Tempo | **62%** | 41% | 39% | 32% | 60% |
-| Named instruments | **69%** | 64% | 66% | 43% | 83% |
-| Caption match | **83%** | 76% | 61% | 55% | 71% |
+| | **v3** | v2 | v1 | MIDI-LLM | Text2midi | real files |
+|---|---|---|---|---|---|---|
+| Exact key | **80%** | 60% | 4% | 31% | 31% | 61% |
+| Tempo | **62%** | 41% | 25% | 39% | 32% | 60% |
+| Named instruments | **69%** | 64% | 41% | 66% | 43% | 83% |
+| Caption match | **83%** | 76% | 55% | 61% | 55% | 71% |
+| Notes per second, at release | 145 | 145 | 95 | | | |
+| Notes per second, musicar 0.4.8 | **195** | **195** | 165 | | | |
 
 Key and tempo are estimated from the notes, so real files don't reach 100% either. Caption match uses this project's own
-thresholds.
+thresholds. Speed: one piece at a time on a laptop RTX 5060; not measured for the other systems. Version 2 is in musicar 0.3.10; its first
+release (0.3.5) wrote 95.
 
 **Held-out loss: 1.935** nats per note, or 2.069 with the instrument (v2: 1.914; musicar-S-caption: 2.151 and 2.306). Lower is
 better. Measured on captioned GigaMIDI files over 2,048-note windows. Many of those songs

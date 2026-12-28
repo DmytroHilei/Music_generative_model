@@ -42,9 +42,11 @@ Shares in the text are of 2,000 paired bootstrap draws.
 | | Caption match | 0.857 | 0.912 | **0.943** | +0.031 ▲ | |
 | | Verbatim copies | 0.031 | 0.011 | **0.147** | +0.136 ▲ | 0.120 |
 | | Instruments per piece | 9.5 | 2.6 | 2.5 | −0.1 | |
-| Speed (laptop RTX 5060) | Notes per second | ~90 | 146 | 195 | | |
+| Speed (laptop RTX 5060) | Notes per second, at release | 95 | 145 | 145 | | |
+| | Notes per second, musicar 0.4.8 | 165 | 195 | 195 | | |
 
-The speeds of versions 1 and 2 are from older code: version 3 also wrote 146 before the speedups of 2026-12-28.
+Speeds: one piece at a time, each version with its own preset. Version 1 is slower because its preset keeps guidance on for the
+whole piece, versions 2 and 3 for the first 32 notes. In its first release (0.3.5) version 2 used that preset too and wrote 95.
 
 On MidiCaps captions version 3 is ahead of version 2 on key, tempo and caption match in every draw and on instrument recall in
 96%. Its pieces are sparser than the real files. On short captions the two follow about equally well.

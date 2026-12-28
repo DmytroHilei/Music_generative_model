@@ -202,6 +202,12 @@ about 3 GB. A CPU works with about 3 GB of RAM.
 | Half an RTX Pro 6000 (the Space) | 240 |
 | Laptop CPU (Ryzen AI 9 HX 370) | 14 |
 
+On the laptop RTX 5060 by musicar version:
+
+| up to 0.3.5 | 0.3.6 to 0.4.7 | 0.4.8 |
+|---|---|---|
+| 125 | 185 | **210** |
+
 One piece at a time. Band music plays at about 24 notes per second, solo piano at about 8.
 
 ## Files

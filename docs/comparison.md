@@ -126,14 +126,19 @@ over the first 200 Aria leads (99% on contrast).
 **Text to MIDI.** 198 long captions from the [MidiCaps](https://arxiv.org/abs/2406.02255) test set, not used in training or tuning; one piece
 per caption, first 40 s, key and tempo estimated from the notes ([`eval/compare/h2h_midicaps.py`](../eval/compare/h2h_midicaps.py)):
 
-| | **v3** | v2 | MIDI-LLM | Text2midi | real files |
-|---|---|---|---|---|---|
-| Exact key | **80%** | 60% | 31% | 31% | 61% |
-| Tempo | **62%** | 41% | 39% | 32% | 60% |
-| Named instruments | **69%** | 64% | 66% | 43% | 83% |
-| Caption match | **83%** | 76% | 61% | 55% | 71% |
+| | **v3** | v2 | v1 | MIDI-LLM | Text2midi | real files |
+|---|---|---|---|---|---|---|
+| Exact key | **80%** | 60% | 4% | 31% | 31% | 61% |
+| Tempo | **62%** | 41% | 25% | 39% | 32% | 60% |
+| Named instruments | **69%** | 64% | 41% | 66% | 43% | 83% |
+| Caption match | **83%** | 76% | 55% | 61% | 55% | 71% |
+| Notes per second, at release | 145 | 145 | 95 | | | |
+| Notes per second, musicar 0.4.8 | **195** | **195** | 165 | | | |
 
-Short captions, Ukrainian, earlier versions and the sampling ablations: [`docs/musicar-L-caption.md`](musicar-L-caption.md).
+Speed: one piece at a time on a laptop RTX 5060; not measured for the other systems. Version 2 is in musicar 0.3.10; its first
+release (0.3.5) wrote 95.
+
+Short captions, Ukrainian and the sampling ablations: [`docs/musicar-L-caption.md`](musicar-L-caption.md).
 
 Raw scores: [`docs/head2head/`](head2head/README.md).
 

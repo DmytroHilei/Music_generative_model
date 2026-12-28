@@ -60,6 +60,16 @@ Measured, one piece at a time, in notes per second:
 | musicar-L | 2 GB GPU (1.09 GiB peak) or about 3 GB of RAM | about 210 | about 240 | 14.3 |
 | musicar-S | 1 GB GPU | about 615 | about 550 | about 50 |
 
+By musicar version, on the laptop RTX 5060 (each caption model with its own preset):
+
+| musicar | musicar-L | musicar-L-caption |
+|---|---|---|
+| before 0.3.5 | 125 | 95 (version 1) |
+| 0.3.5 | 125 | 95 (version 2) |
+| 0.3.10 | 185 | 145 (version 2) |
+| 0.4.7 | 185 | 145 (version 3) |
+| 0.4.8 | 210 | 195 (version 3) |
+
 The Space's caption speeds were measured while guidance still ran both copies for the whole piece, so they are lower than now possible.
 The first caption on a fresh GPU worker takes about 8 s longer on the Space. Real time needs
 about 24 notes per second for multi-instrument music and about 8 for solo piano (the real continuations of the head-to-head). Nothing has been measured on a Raspberry Pi yet.
