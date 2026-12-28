@@ -38,6 +38,17 @@ All options, the command line, speeds and the presets: [`docs/usage.md`](docs/us
 All play 128 instruments and drums, and remember 2,048 notes. Training, limits and losses are in the
 [model cards](docs/model_cards).
 
+**Speed**, in notes per second, one piece at a time:
+
+| | Laptop RTX 5060 | Half an RTX Pro 6000 | Laptop CPU |
+|---|---|---|---|
+| musicar-L-caption | 145 | 155 | |
+| musicar-S-caption | 370 | 160 | |
+| musicar-L | 127* | 240 | 14 |
+| musicar-S | 560 | 550 | 50 |
+
+Band music plays at about 24 notes per second, solo piano at about 8. Empty = not measured. *Measured with an older, slower version.
+
 ## Comparison with other open models
 
 **Text to MIDI**, 198 long captions from the MidiCaps test set, not used in training or tuning:

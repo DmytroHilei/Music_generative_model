@@ -45,6 +45,16 @@ Version 2's lead over version 1 on band music is clear; its lead over musicar-L 
 musicar-L is ahead. Held-out loss in nats per note, 2,048-note windows: GigaMIDI 1.830 (musicar-L 1.679, lower is better), Aria-MIDI 5.598.
 Many held-out songs have another version of the same song in the training data, so the GigaMIDI losses are lower than on new music.
 
+## Speed
+
+| | Notes per second |
+|---|---|
+| Laptop RTX 5060 | 560 |
+| Half an RTX Pro 6000 (the Space) | 550 |
+| Laptop CPU (Ryzen AI 9 HX 370) | 50 |
+
+One piece at a time. Band music plays at about 24 notes per second, solo piano at about 8.
+
 ## Training
 
 From scratch on 2.9 billion notes: 75% GigaMIDI, 25% Aria-MIDI, transposed by up to ±5 semitones. 89,000 steps of 32,768 notes in 2,048-note windows;
