@@ -385,6 +385,49 @@ def test_cfg_schedule_and_min_p_in_generate():
     assert all(torch.equal(a, b) for a, b in zip(minp, plain)), 'min_p 1 keeps only the top value'
 
 
+def test_guidance_rows_dropped():
+    """Once the schedule ends at scale 1 the unconditional rows leave the batch, and the notes stay those of both rows
+    run to the end (cfg_end a hair above 1 keeps them): caption prefix, section captions in both modes, style,
+    instruments, length, refilled windows. Guidance that never ends, or a cfg_section, keeps every row."""
+    prefix = dict(pos_emb='rope', text_dim=8, text_prefix=3)
+    sec = dict(prefix, section_len=8, section_slots=2)
+    states = torch.randn(1, 3, 8)
+    cases = {
+        'prefix': (prefix, dict(text=states)),
+        'refill': (dict(prefix, block_size=16), dict(text=states, slide=4)),
+        'length': (dict(prefix, n_remain=33, n_programs=129, pitch_size=130),
+                   dict(text=states, length_seconds=20.0, program=None, return_programs=True, stop_at_end=True)),
+        'sections': (sec, dict(text=states, sections=torch.randn(3, 1, 4, 8))),
+        'xattn': (dict(sec, section_mode='xattn'), dict(text=states, sections=torch.randn(3, 1, 4, 8))),
+        'style': (dict(n_styles=4), dict(style=[1, 2]))}
+    for name, (model_kw, kw) in cases.items():
+        m = tiny(**model_kw)
+        for k, p in m.named_parameters():  # the zero-init conditioning paths must matter
+            if any(w in k for w in ('gate', 'null', 'style', 'cond_remain')):
+                torch.nn.init.normal_(p, std=0.5)
+        streams, _, _ = batch(B=2, T=4)
+        rows, encode = [], m.encode
+
+        def spy(pitch, *a, **k):
+            rows.append(pitch.size(0))
+            return encode(pitch, *a, **k)
+        m.encode = spy
+
+        def go(**extra):
+            rows.clear()
+            torch.manual_seed(3)
+            return generate(m, *streams, max_new_tokens=30, temperature=1.0, **{'cfg_scale': 3.0, 'cfg_notes': 6, **kw},
+                            **extra, **KW), list(rows)
+        got, used = go()
+        both, kept = go(cfg_end=1.0 + 1e-9)
+        assert all(torch.equal(a, b) for a, b in zip(got, both)), name
+        assert set(kept) == {4} and used[:7] == [4] * 7 and set(used[7:]) == {2}, (name, used)  # prefill + 6 notes
+        assert set(go(cfg_end=2.0)[1]) == {4}, name
+    m, streams = tiny(**sec), batch(B=1, T=4)[0]
+    generate(m, *streams, max_new_tokens=12, text=states, sections=torch.randn(2, 1, 4, 8), cfg_scale=2.0, cfg_section=3.0,
+             cfg_notes=4, **KW)
+
+
 if __name__ == '__main__':
     run(globals())
 
