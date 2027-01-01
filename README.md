@@ -9,7 +9,7 @@ musicar writes MIDI one note at a time. It continues a MIDI file, or writes a pi
 ## Quick start
 
 ```bash
-pip install "musicar[text] @ git+https://github.com/DmytroHilei/Music_generative_model"
+pip install "musicar[text]"
 ```
 
 ```python
@@ -24,7 +24,7 @@ model = musicar.from_pretrained("musicar-L")           # continues a MIDI file
 musicar.generate(model, prompt="song.mid", n_notes=1000).write("continued.mid")
 ```
 
-All options, the command line, speeds and the presets: [`docs/usage.md`](docs/usage.md).
+All options, the command line, speeds and the presets: [`docs/usage.md`](https://github.com/DmytroHilei/Music_generative_model/blob/main/docs/usage.md).
 
 ## Pretrained models
 
@@ -36,7 +36,7 @@ All options, the command line, speeds and the presets: [`docs/usage.md`](docs/us
 | [musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) | 108M | a MIDI file, or nothing | 1 GB GPU, or a CPU |
 
 All play 128 instruments and drums, and remember 2,048 notes. Training, limits and losses are in the
-[model cards](docs/model_cards).
+[model cards](https://github.com/DmytroHilei/Music_generative_model/tree/main/docs/model_cards).
 
 **Speed**, in notes per second, one piece at a time:
 
@@ -65,18 +65,18 @@ thresholds.
 
 **Continuing a MIDI file**, 96 prompts each: with several instruments, musicar-L is closer to the real continuation than AMT
 large and SkyTNT medium by CLaMP 3, but by note statistics it can't be ranked against AMT. On solo piano it's about level with
-Aria medium. Tables, method and limits: [`docs/comparison.md`](docs/comparison.md).
+Aria medium. Tables, method and limits: [`docs/comparison.md`](https://github.com/DmytroHilei/Music_generative_model/blob/main/docs/comparison.md).
 
 ## How it works
 
-<a href="docs/figures/architecture.png"><img src="docs/figures/architecture.png" width="380" alt="Diagram of musicar-L-caption (click for full size)"></a>
+<a href="https://github.com/DmytroHilei/Music_generative_model/blob/main/docs/figures/architecture.png"><img src="https://raw.githubusercontent.com/DmytroHilei/Music_generative_model/main/docs/figures/architecture.png" width="380" alt="Diagram of musicar-L-caption (click for full size)"></a>
 
 Each position is one note: time since the previous note, instrument, pitch, duration and velocity, picked one after another. A
 caption goes through the CLaMP 3 text encoder and becomes a few vectors inside the note sequence. musicar-L was trained on 8.3B
 notes in about 41 hours on one rented RTX 5090; most experiments ran on an 8 GB laptop GPU.
 
-The parts in detail: [`docs/architecture.md`](docs/architecture.md). What worked and what didn't:
-[`docs/experiments.md`](docs/experiments.md).
+The parts in detail: [`docs/architecture.md`](https://github.com/DmytroHilei/Music_generative_model/blob/main/docs/architecture.md). What worked and what didn't:
+[`docs/experiments.md`](https://github.com/DmytroHilei/Music_generative_model/blob/main/docs/experiments.md).
 
 ## Working with the code
 
@@ -89,10 +89,10 @@ uv pip install --python .venv/bin/python --no-deps -e .
 .venv/bin/python tests/run.py                             # test
 ```
 
-What is in each folder: [`docs/usage.md`](docs/usage.md#layout).
+What is in each folder: [`docs/usage.md`](https://github.com/DmytroHilei/Music_generative_model/blob/main/docs/usage.md#layout).
 
 ## Licenses
 
-The code is under the [MIT license](LICENSE), with [parts from other projects](THIRD_PARTY_LICENSES.md). The models are under
+The code is under the [MIT license](https://github.com/DmytroHilei/Music_generative_model/blob/main/LICENSE), with [parts from other projects](https://github.com/DmytroHilei/Music_generative_model/blob/main/THIRD_PARTY_LICENSES.md). The models are under
 CC BY-NC-SA 4.0. The music samples and the training data are not covered by either: they keep their own terms (MAESTRO, GiantMIDI
 and Aria-MIDI are non-commercial).

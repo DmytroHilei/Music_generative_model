@@ -302,14 +302,14 @@ def config_keys(s):
 @test('package')
 def package(s):
     """The wheel pip / uv build from this checkout (what 'pip install git+...' installs; built from a copy of
-    pyproject.toml + the license files + musicar/ with the venv's setuptools): the generation presets, the license
+    pyproject.toml + README.md + the license files + musicar/ with the venv's setuptools): the generation presets, the license
     files and the musicar-generate script in it, and only the inference packages required (pandas, wandb, transformers, ... in the extras)."""
     uv = shutil.which('uv')
     if not uv:
         raise Skip('no uv on PATH')
     src, out = s.work / 'package', s.work / 'dist'
     shutil.copytree(ROOT / 'musicar', src / 'musicar', ignore=shutil.ignore_patterns('__pycache__'))
-    for name in ('pyproject.toml', 'LICENSE', 'THIRD_PARTY_LICENSES.md'):
+    for name in ('pyproject.toml', 'README.md', 'LICENSE', 'THIRD_PARTY_LICENSES.md'):
         shutil.copy(ROOT / name, src)
     s.run([uv, 'build', '--wheel', '--no-build-isolation', '--python', PY, '--out-dir', out, src])
     with zipfile.ZipFile(next(out.glob('musicar-*.whl'))) as z:

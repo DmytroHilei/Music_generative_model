@@ -6,11 +6,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "musicar"
 dynamic = ["version"]
-description = "Autoregressive symbolic-music transformer: piano / multi-instrument pretraining, Ukrainian fine-tunes"
+description = "Writes MIDI one note at a time: continues a MIDI file, or writes a piece from a caption in English or Ukrainian"
+readme = "README.md"  # the PyPI page: links and images in it need full URLs
 requires-python = ">=3.10"
 license = "MIT"  # the code; the models are CC BY-NC-SA 4.0
 license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md"]
 authors = [{ name = "Dmytro Hilei" }]
+keywords = ["midi", "music-generation", "symbolic-music", "text-to-midi", "transformer"]
 # inference only: load a released model (Hugging Face Hub) or a checkpoint and generate MIDI
 dependencies = [
     "torch>=2.7",
@@ -22,6 +24,12 @@ dependencies = [
     "safetensors",
     "tomli>=1.1; python_version < '3.11'",
 ]
+
+[project.urls]
+Repository = "https://github.com/DmytroHilei/Music_generative_model"
+Documentation = "https://github.com/DmytroHilei/Music_generative_model/blob/main/docs/usage.md"
+Issues = "https://github.com/DmytroHilei/Music_generative_model/issues"
+Models = "https://huggingface.co/Dimitri-206265"
 
 [project.optional-dependencies]
 # text encoders (CLaMP 3, LaBSE): musicar-L-caption, --text, --retrieve, section captions

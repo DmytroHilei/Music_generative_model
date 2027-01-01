@@ -7,7 +7,7 @@
     musicar.generate(model, n_notes=500, seed=0).write('x.mid')
 """
 
-__version__ = '0.4.8'  # pyproject.toml reads it; config.json's requires_musicar is checked against it
+__version__ = '0.4.9'  # pyproject.toml reads it; config.json's requires_musicar is checked against it
 __all__ = ['from_pretrained', 'generate', 'Generator']
 
 
