@@ -80,8 +80,8 @@ In the browser: the [musicar Space](https://huggingface.co/spaces/Dimitri-206265
 [Colab notebook](https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/main/notebooks/musicar_colab.ipynb) (a free GPU for longer sessions). From Python or the command line:
 
 ```bash
-pip install "git+https://github.com/DmytroHilei/Music_generative_model"                 # inference only
-pip install "musicar[text] @ git+https://github.com/DmytroHilei/Music_generative_model"  # + the text encoder's packages
+pip install musicar              # inference only
+pip install "musicar[text]"  # + the text encoder's packages
 ```
 
 ```python

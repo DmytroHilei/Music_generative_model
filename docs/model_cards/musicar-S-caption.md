@@ -27,7 +27,7 @@ Writes multi-instrument MIDI from a caption in English or Ukrainian, and ends ne
 119M parameters: a quarter of [musicar-L-caption](https://huggingface.co/Dimitri-206265/musicar-L-caption), 2.5 times as fast on a laptop GPU.
 
 ```bash
-pip install -U "musicar[text] @ git+https://github.com/DmytroHilei/Music_generative_model"
+pip install -U "musicar[text]"
 ```
 
 ```python

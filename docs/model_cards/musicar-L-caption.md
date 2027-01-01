@@ -31,7 +31,7 @@ Writes multi-instrument MIDI from a caption in English or Ukrainian, and ends ne
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/DmytroHilei/Music_generative_model/blob/main/notebooks/musicar_colab.ipynb)
 
 ```bash
-pip install -U "musicar[text] @ git+https://github.com/DmytroHilei/Music_generative_model"
+pip install -U "musicar[text]"
 ```
 
 ```python

@@ -76,7 +76,7 @@ def check_package_version(meta, path):
     need = meta.get('requires_musicar')
     if need and version_tuple(musicar.__version__) < version_tuple(need):
         raise RuntimeError(f'{path}: this model needs musicar >= {need} (this is {musicar.__version__}); upgrade with '
-                           'pip install -U "musicar[text] @ git+https://github.com/DmytroHilei/Music_generative_model"')
+                           'pip install -U "musicar[text]"')
 
 
 def load_expanded(model, state_dict):

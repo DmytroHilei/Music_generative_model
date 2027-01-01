@@ -20,7 +20,7 @@ tags:
 Continues piano or band MIDI, or starts a piece on its own. 108M parameters, one note at a time, no text input.
 
 ```bash
-pip install -U "git+https://github.com/DmytroHilei/Music_generative_model"
+pip install -U musicar
 ```
 
 ```python

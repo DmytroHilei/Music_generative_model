@@ -35,7 +35,7 @@ in the browser, or [![Open In Colab](https://colab.research.google.com/assets/co
 on a free GPU.
 
 ```bash
-pip install -U "git+https://github.com/DmytroHilei/Music_generative_model"
+pip install -U musicar
 ```
 
 ```python
