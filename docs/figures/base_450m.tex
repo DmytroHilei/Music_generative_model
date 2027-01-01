@@ -1,5 +1,6 @@
 % Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
-% musicar-L (464M): the pretrained multi-instrument model, without captions. Same look as the poster
+% The two pretrained multi-instrument models without captions: musicar-L (464M, this file) and musicar-S version 2
+% (108M, base_108m.tex sets the sizes and the pretraining panel below and inputs this file). Same look as the poster
 % architecture.tex (its preamble is figstyle.tex): teal = model structure, grey boxes = linear layers and embedding
 % tables, dashed frame = a module drawn open in place, dotted frame or box = a zoom into the dotted part. Sections are
 % numbered in reading order.
@@ -7,8 +8,24 @@
 % 16,275,456, embeddings 1,985,472) and the training config from checkpoints/long_450m_final/model_bf16.pt; recipe from
 % config/pretrain/long_450m.py; final eval line from checkpoints/long_450m_final/train_tail.log (agents.md 2026-10-05);
 % curve from curves/base_450m.dat (python docs/figures/curves_data.py parses the run log).
-% Build (in docs/figures): pdflatex base_450m.tex
+% musicar-S: 108,044,416 = trunk 99,114,496, heads 7,901,184, embeddings 1,028,736 (the model of config/pretrain/cap108.py).
+% Build (in docs/figures): pdflatex base_450m.tex ; pdflatex base_108m.tex
 % PNG / SVG: pdftoppm -r 200 -png -singlefile base_450m.pdf base_450m ; pdftocairo -svg base_450m.pdf base_450m.svg
+% The PNGs are diagram.png in the Hugging Face repositories of the two models.
+\providecommand{\modelName}{musicar-L}
+\providecommand{\modelSize}{464M}
+\providecommand{\dM}{1152}         % n_embd
+\providecommand{\dQ}{288}          % n_embd / 4: one attribute's input embedding
+\providecommand{\dF}{3072}         % SwiGLU hidden size
+\providecommand{\dK}{3456}         % 3 n_embd: Q, K, V in one Linear
+\providecommand{\nH}{18}           % attention heads (64 wide each)
+\providecommand{\nL}{28}           % blocks
+\providecommand{\pAll}{464.24M}
+\providecommand{\pTrunk}{445.98M}
+\providecommand{\pHeads}{16.28M}
+\providecommand{\pEmb}{1.99M}
+\providecommand{\notesSeen}{8.3B}
+\providecommand{\embLab}{0.5}        % where the width stands along the arrows of the input embedding (2)
 \documentclass[border=8pt]{standalone}
 \input{figstyle}
 
@@ -16,6 +33,37 @@
   rollnote/.style={draw=black, fill=white, line width=0.5pt, rounded corners=1pt},
   dim/.style={{Stealth[length=1.3mm]}-{Stealth[length=1.3mm]}, line width=0.45pt},
 }
+
+% pretraining panel (section 7); base_108m.tex has its own curve, rows and text
+\providecommand{\curvePlot}{%
+\begin{tikzpicture}
+\begin{axis}[cplot, xmin=0, xmax=8.3, ymin=1.6, ymax=2.9, xtick={0,2,4,6,8}, ytick={1.6,1.8,2.0,2.2,2.4,2.6,2.8},
+    xlabel={notes seen (billions)}, ylabel={val CE (nats / note)}]
+  \fill[tealF!55] (axis cs:6.636, 1.6) rectangle (axis cs:8.3, 2.9);
+  \node[anchor=north, font=\scriptsize, text=black!75, align=center] at (axis cs:7.47, 2.88) {WSD\\cooldown};
+  \addplot[tealT, line width=1.6pt] table[x=notes, y=ce] {curves/base_450m.dat};
+  \fill[tealT] (axis cs:8.2956, 1.679) circle (2.2pt);
+  \node[anchor=west, font=\scriptsize, text=black!85] at (axis cs:8.4, 1.679) {1.679};
+  \node[anchor=south west, font=\scriptsize, text=black!85] at (axis cs:0.25, 2.807) {2.807 at 0.13B};
+\end{axis}
+\end{tikzpicture}}
+\providecommand{\curveTitle}{Clean GigaMIDI validation (8.3B notes)}
+\providecommand{\curveText}{Every 2,000 steps (65,536 notes per step): the sum of the $\Delta t$, pitch, duration and velocity cross-entropies on
+  GigaMIDI validation files whose notes do not occur in its training split. Constant LR, then the ${1-\sqrt{\cdot}}$~cooldown in the
+  last 20\%. One run.}
+\providecommand{\trainRows}{%
+\rowcolor{white}Data & GigaMIDI 0.4, Aria-MIDI 0.3, Discover MIDI 0.3 (sampling weights)\\
+Notes seen & 8.3B ($\approx$1.8 epochs on average; Aria-MIDI $\approx$4.5)\\
+\rowcolor{white}Steps, batch & 126,582 steps $\times$ 65,536 notes (32 windows of 2,048 notes)\\
+Optimizer & Muon (Moonlight scaling) for the weight matrices of the blocks, AdamW for the rest; one LR $10^{-3}$, weight decay 0.1\\
+\rowcolor{white}Schedule & WSD: 1,000 warmup steps, constant LR, then ${1-\sqrt{\cdot}}$ decay to 0 over the last 20\%\\
+Loss & sum of the five cross-entropies, teacher forcing; no dropout, no label smoothing\\
+\rowcolor{white}Augmentation & random transposition by up to $\pm$5 semitones (drums unchanged)\\
+Conditions & instrument set and density replaced by ``none'' in 15\% of the windows\\
+\rowcolor{white}Precision & bf16 with fp8 matmuls, torch.compile; the checkpoint holds bf16 weights\\
+Hardware & one rented RTX 5090, $\approx$41 h\\
+\rowcolor{white}Result & clean GigaMIDI validation \textbf{1.679} nats / note = $\Delta t$ 0.170 + pitch 0.367 + dur.\ 0.644 + vel.\ 0.497
+  (the instrument head, 0.117, apart); 1.681 with both conditions ``none''\\}
 
 \begin{document}%
 %% ================= 1: one note = one compound token =================
@@ -57,22 +105,22 @@ dur. & 512 & note length (20 ms steps)\\
 \newsavebox{\embZoom}%
 \sbox{\embZoom}{\begin{tikzpicture}
   \foreach \n/\v [count=\i] in {pitch/130, vel./32, dur./512, $\Delta t$/512} {
-    \node[gbox, minimum width=10.6mm, font=\scriptsize, inner sep=2pt] (e\i) at (1.22*\i-0.62, 0) {\n\\[-3pt] {\tiny\textcolor{black!75}{$\v\times288$}}};
-    \draw[arr] (e\i.north) -- node[right, font=\tiny, inner sep=1pt] {288} (1.22*\i-0.62, 0.69);
+    \node[gbox, minimum width=10.6mm, font=\scriptsize, inner sep=2pt] (e\i) at (1.22*\i-0.62, 0) {\n\\[-3pt] {\tiny\textcolor{black!75}{$\v\times\dQ$}}};
+    \draw[arr] (e\i.north) -- node[right, font=\tiny, inner sep=1pt, pos=\embLab] {\dQ} (1.22*\i-0.62, 0.69);
   }
-  \node[gbox, minimum width=47mm, font=\scriptsize] (cat) at (2.44, 0.97) {concat ($4\times288 = 1152$), Linear $1152\to1152$};
+  \node[gbox, minimum width=47mm, font=\scriptsize] (cat) at (2.44, 0.97) {concat ($4\times\dQ = \dM$), Linear $\dM\to\dM$};
   \def\sx{4.35}
   \node[sum] (s1) at (\sx, 2.25) {$+$};
   \node[sum] (s2) at (\sx, 3.2) {$+$};
   \node[sum] (s3) at (\sx, 4.15) {$+$};
   \draw[arr] (\sx, 1.25) -- (s1);
-  \node[font=\scriptsize, anchor=east, inner sep=2pt] at (\sx, 1.6) {note vector $T\times1152$};
+  \node[font=\scriptsize, anchor=east, inner sep=2pt] at (\sx, 1.6) {note vector $T\times\dM$};
   \draw[arr] (s1) -- (s2);
   \draw[arr] (s2) -- (s3);
-  \draw[arr] (s3) -- (\sx, 4.8) node[above left, font=\scriptsize, inner sep=1pt, xshift=1.5mm] {to block 1: $T\times1152$};
-  \node[gbox, font=\scriptsize, text width=33mm, inner sep=2pt] (b1) at (1.83, 2.25) {instrument of this note\\[-2pt] table $129\times1152$};
-  \node[gbox, font=\scriptsize, text width=33mm, inner sep=2pt] (b2) at (1.83, 3.2) {window: instrument set\\[-2pt] multi-hot, Linear $129\to1152$};
-  \node[gbox, font=\scriptsize, text width=33mm, inner sep=2pt] (b3) at (1.83, 4.15) {window: notes per second\\[-2pt] level, table $16\times1152$};
+  \draw[arr] (s3) -- (\sx, 4.8) node[above left, font=\scriptsize, inner sep=1pt, xshift=1.5mm] {to block 1: $T\times\dM$};
+  \node[gbox, font=\scriptsize, text width=33mm, inner sep=2pt] (b1) at (1.83, 2.25) {instrument of this note\\[-2pt] table $129\times\dM$};
+  \node[gbox, font=\scriptsize, text width=33mm, inner sep=2pt] (b2) at (1.83, 3.2) {window: instrument set\\[-2pt] multi-hot, Linear $129\to\dM$};
+  \node[gbox, font=\scriptsize, text width=33mm, inner sep=2pt] (b3) at (1.83, 4.15) {window: notes per second\\[-2pt] level, table $16\times\dM$};
   \draw[arr] (b1) -- (s1);
   \draw[arr] (b2) -- (s2);
   \draw[arr] (b3) -- (s3);
@@ -112,54 +160,33 @@ dur. & 512 & note length (20 ms steps)\\
 \begin{tabularx}{14.2cm}{@{\hspace{7pt}}>{\raggedright}p{2.9cm}>{\raggedright}p{4.3cm}>{\raggedright\arraybackslash}X@{\hspace{7pt}}}
 \rowcolor{tealF}\textcolor{tealT}{\textbf{Tensor}} & \textcolor{tealT}{\textbf{Training: one window}} & \textcolor{tealT}{\textbf{Generation: one new note}}\\
 \rowcolor{white}input & $T\times4$ indices, $T$ instruments; per window a 129 multi-hot and a density level & the newest note: 4 indices, 1 instrument; the window's conditions\\
-note vector + conditions & $T\times1152$ & $1\times1152$\\
-\rowcolor{white}each of the 28 blocks & $T\times1152$ in and out; causal attention over the $T$ positions & $1\times1152$ in and out; attention reads the KV cache\\
-KV cache & none & per block K and V, each $18\times2{,}048\times64$ (heads $\times$ positions $\times$ 64), filled up to the newest note\\
-\rowcolor{white}final norm: $h_t$ & $T\times1152$ & $1\times1152$\\
-head $i$: in $z_{i-1}$ & $T\times1152$ & $1\times1152$\\
+note vector + conditions & $T\times\dM$ & $1\times\dM$\\
+\rowcolor{white}each of the \nL{} blocks & $T\times\dM$ in and out; causal attention over the $T$ positions & $1\times\dM$ in and out; attention reads the KV cache\\
+KV cache & none & per block K and V, each $\nH\times2{,}048\times64$ (heads $\times$ positions $\times$ 64), filled up to the newest note\\
+\rowcolor{white}final norm: $h_t$ & $T\times\dM$ & $1\times\dM$\\
+head $i$: in $z_{i-1}$ & $T\times\dM$ & $1\times\dM$\\
 \rowcolor{white}head $i$: logits & $T\times V_i$ & $1\times V_i$, then sample $a_i$\\
-$+\,E_i(a_i)$ & $T\times1152$, the true values & $1\times1152$, the sampled value\\
+$+\,E_i(a_i)$ & $T\times\dM$, the true values & $1\times\dM$, the sampled value\\
 \rowcolor{white}the five heads & at once & one after another\\
 \end{tabularx}}%
 
 %% ================= 7: pretraining =================
 \newsavebox{\curveBase}%
-\sbox{\curveBase}{\begin{tikzpicture}
-\begin{axis}[cplot, xmin=0, xmax=8.3, ymin=1.6, ymax=2.9, xtick={0,2,4,6,8}, ytick={1.6,1.8,2.0,2.2,2.4,2.6,2.8},
-    xlabel={notes seen (billions)}, ylabel={val CE (nats / note)}]
-  \fill[tealF!55] (axis cs:6.636, 1.6) rectangle (axis cs:8.3, 2.9);
-  \node[anchor=north, font=\scriptsize, text=black!75, align=center] at (axis cs:7.47, 2.88) {WSD\\cooldown};
-  \addplot[tealT, line width=1.6pt] table[x=notes, y=ce] {curves/base_450m.dat};
-  \fill[tealT] (axis cs:8.2956, 1.679) circle (2.2pt);
-  \node[anchor=west, font=\scriptsize, text=black!85] at (axis cs:8.4, 1.679) {1.679};
-  \node[anchor=south west, font=\scriptsize, text=black!85] at (axis cs:0.25, 2.807) {2.807 at 0.13B};
-\end{axis}
-\end{tikzpicture}}%
+\sbox{\curveBase}{\curvePlot}%
 
 \newsavebox{\trainBox}%
 \sbox{\trainBox}{\footnotesize\renewcommand{\arraystretch}{1.22}%
 \begin{tabularx}{14.55cm}{@{\hspace{7pt}}>{\raggedright}p{2.3cm}>{\raggedright\arraybackslash}X@{\hspace{7pt}}}
 \rowcolor{tealF}\textcolor{tealT}{\textbf{Setting}} & \textcolor{tealT}{\textbf{Base pretraining (done)}}\\
-\rowcolor{white}Data & GigaMIDI 0.4, Aria-MIDI 0.3, Discover MIDI 0.3 (sampling weights)\\
-Notes seen & 8.3B ($\approx$1.8 epochs on average; Aria-MIDI $\approx$4.5)\\
-\rowcolor{white}Steps, batch & 126,582 steps $\times$ 65,536 notes (32 windows of 2,048 notes)\\
-Optimizer & Muon (Moonlight scaling) for the weight matrices of the blocks, AdamW for the rest; one LR $10^{-3}$, weight decay 0.1\\
-\rowcolor{white}Schedule & WSD: 1,000 warmup steps, constant LR, then ${1-\sqrt{\cdot}}$ decay to 0 over the last 20\%\\
-Loss & sum of the five cross-entropies, teacher forcing; no dropout, no label smoothing\\
-\rowcolor{white}Augmentation & random transposition by up to $\pm$5 semitones (drums unchanged)\\
-Conditions & instrument set and density replaced by ``none'' in 15\% of the windows\\
-\rowcolor{white}Precision & bf16 with fp8 matmuls, torch.compile; the checkpoint holds bf16 weights\\
-Hardware & one rented RTX 5090, $\approx$41 h\\
-\rowcolor{white}Result & clean GigaMIDI validation \textbf{1.679} nats / note = $\Delta t$ 0.170 + pitch 0.367 + dur.\ 0.644 + vel.\ 0.497
-  (the instrument head, 0.117, apart); 1.681 with both conditions ``none''\\
+\trainRows
 \end{tabularx}}%
 
 \begin{tikzpicture}
 
 %% ================= title =================
-\node[font=\fontsize{20}{22}\selectfont\bfseries, text=tealT] at (-0.2, 19.95) {musicar-L (464M)};
-\node[font=\footnotesize, text=black!85] at (-0.2, 19.3) {Pretrained multi-instrument MIDI model without text captions: 464.24M parameters (trunk 445.98M,
-  cascade heads 16.28M, embeddings 1.99M), trained on 8.3B notes.};
+\node[font=\fontsize{20}{22}\selectfont\bfseries, text=tealT] at (-0.2, 19.95) {\modelName{} (\modelSize)};
+\node[font=\footnotesize, text=black!85] at (-0.2, 19.3) {Pretrained multi-instrument MIDI model without text captions: \pAll{} parameters (trunk \pTrunk,
+  cascade heads \pHeads, embeddings \pEmb), trained on \notesSeen{} notes.};
 \node[font=\scriptsize, text=black!75] at (-0.2, 18.75) {How to read: numbers give the reading order; teal = the model's structure; grey boxes = linear layers
   and embedding tables; dashed frame = a module drawn open in place; dotted frame or box = a zoom into the dotted part.};
 \node[font=\scriptsize, text=black!75] at (-0.2, 18.35) {Shapes leave out the batch: $T$ = notes (up to 2,048 in a training window), $V$ = values of a head;
@@ -177,29 +204,29 @@ Hardware & one rented RTX 5090, $\approx$41 h\\
 \draw[arr] (inp) -- node[right, font=\scriptsize, inner sep=2pt] {$T\times4$ indices: pitch, vel., dur., $\Delta t$} (0, 0.67);
 
 % embedding + conditions
-\node[gbox, densely dotted, line width=1.1pt] (emb) at (0, 0.95) {Note embedding {\scriptsize ($4\times288$, concat, Linear)}};
+\node[gbox, densely dotted, line width=1.1pt] (emb) at (0, 0.95) {Note embedding {\scriptsize ($4\times\dQ$, concat, Linear)}};
 \node[sum] (s0) at (0, 1.85) {$+$};
 \node[gbox, densely dotted, line width=1.1pt, font=\scriptsize] (cond) at (-2.5, 1.9) {Instrument (per note)\\[-2pt] + instr. set, density\\[-2pt] (per window)};
 \draw[arr] (-3.0, -0.37) -- node[left, font=\scriptsize, inner sep=2pt] {instr. ($T$)} (-3.0, 0 |- cond.south);
-\draw[arr] (emb) -- node[right, font=\scriptsize, inner sep=2pt] {$T\times1152$} (s0);
-\draw[arr] (cond.east |- s0) -- node[above, font=\scriptsize, inner sep=1.5pt] {$T\times1152$} (s0);
+\draw[arr] (emb) -- node[right, font=\scriptsize, inner sep=2pt] {$T\times\dM$} (s0);
+\draw[arr] (cond.east |- s0) -- node[above, font=\scriptsize, inner sep=1.5pt] {$T\times\dM$} (s0);
 \node[tok] at (1.35, 1.85) {};
-\node[note, anchor=west] at (1.55, 1.85) {note vector (1152)};
+\node[note, anchor=west] at (1.55, 1.85) {note vector (\dM)};
 
 % the sequence: one vector per note
 \foreach \k in {-8,...,8} { \node[tok] at (0.32*\k, 2.75) {}; }
 \node[font=\scriptsize] at (2.95, 2.75) {$\cdots$};
 \node[text=black!75, font=\tiny, anchor=south] at (-2.56, 2.9) {note 1};
 \node[text=black!75, font=\tiny, anchor=south] at (2.95, 2.9) {2,048};
-\draw[arr] (s0) -- node[right, font=\scriptsize, inner sep=2pt] {$T\times1152$} (0, 2.6);
+\draw[arr] (s0) -- node[right, font=\scriptsize, inner sep=2pt] {$T\times\dM$} (0, 2.6);
 
 % transformer block
 \node[box, minimum width=26mm] (ln1) at (0, 4.3) {RMSNorm 1};
-\node[box, minimum width=36mm, minimum height=8mm] (att) at (0, 5.75) {Causal self-attention\\[-2pt] {\scriptsize 18 heads $\times$ 64, full attention}\\[-3pt]
-  {\scriptsize Q, K, V each $1152\to18\times64$}\\[-3pt] {\scriptsize (one fused Linear $1152\to3456$)}\\[-3pt] {\scriptsize QK-norm, RoPE; output $1152\to1152$}};
+\node[box, minimum width=36mm, minimum height=8mm] (att) at (0, 5.75) {Causal self-attention\\[-2pt] {\scriptsize \nH{} heads $\times$ 64, full attention}\\[-3pt]
+  {\scriptsize Q, K, V each $\dM\to\nH\times64$}\\[-3pt] {\scriptsize (one fused Linear $\dM\to\dK$)}\\[-3pt] {\scriptsize QK-norm, RoPE; output $\dM\to\dM$}};
 \node[sum] (a1) at (0, 7.45) {$+$};
 \node[box, minimum width=26mm] (ln2) at (0, 8.6) {RMSNorm 2};
-\node[box, minimum width=36mm, minimum height=8mm] (ffn) at (0, 9.7) {SwiGLU feed-forward\\[-2pt] {\scriptsize $1152\to3072$ (gate and up) $\to1152$}};
+\node[box, minimum width=36mm, minimum height=8mm] (ffn) at (0, 9.7) {SwiGLU feed-forward\\[-2pt] {\scriptsize $\dM\to\dF$ (gate and up) $\to\dM$}};
 \node[sum] (a2) at (0, 11.05) {$+$};
 \draw[sub] (-2.3, 3.75) rectangle (2.3, 6.8);
 \node[sublab, anchor=south west] at (-2.3, 6.8) {Attn sublayer};
@@ -207,31 +234,31 @@ Hardware & one rented RTX 5090, $\approx$41 h\\
 \node[sublab, anchor=south west] at (-2.3, 10.4) {FFN sublayer};
 \draw[arr] (0, 2.9) -- (ln1);
 \draw[arr] (ln1) -- (att);
-\draw[arr] (att) -- node[right, font=\scriptsize, inner sep=2pt, pos=0.75] {$T\times1152$} (a1);
+\draw[arr] (att) -- node[right, font=\scriptsize, inner sep=2pt, pos=0.75] {$T\times\dM$} (a1);
 \draw[arr] (a1) -- (ln2);
 \draw[arr] (ln2) -- (ffn);
-\draw[arr] (ffn) -- node[right, font=\scriptsize, inner sep=2pt, pos=0.75] {$T\times1152$} (a2);
+\draw[arr] (ffn) -- node[right, font=\scriptsize, inner sep=2pt, pos=0.75] {$T\times\dM$} (a2);
 \draw[arr, rounded corners=4pt] (0, 3.55) -- (3.1, 3.55) |- (a1.east);
 \draw[arr, rounded corners=4pt] (0, 7.85) -- (3.1, 7.85) |- (a2.east);
 \fill (0, 3.55) circle (1.4pt);
 \fill (0, 7.85) circle (1.4pt);
-% what the residual connections add: the block input x and the sublayer output, both T x 1152
-\node[font=\scriptsize, rotate=90, inner sep=1pt] at (3.3, 5.5) {residual $x$: $T\times1152$};
-\node[font=\scriptsize, rotate=90, inner sep=1pt] at (3.3, 9.45) {residual $x$: $T\times1152$};
-\node[font=\scriptsize, anchor=east, inner sep=2pt, align=right, yshift=1.3mm] at (a1.west) {$x + \mathrm{Attn}(\mathrm{RMSNorm}_1(x))$\\$T\times1152$};
-\node[font=\scriptsize, anchor=east, inner sep=2pt, align=right, yshift=1.3mm] at (a2.west) {$x + \mathrm{FFN}(\mathrm{RMSNorm}_2(x))$\\$T\times1152$};
+% what the residual connections add: the block input x and the sublayer output, both T x \dM
+\node[font=\scriptsize, rotate=90, inner sep=1pt] at (3.3, 5.5) {residual $x$: $T\times\dM$};
+\node[font=\scriptsize, rotate=90, inner sep=1pt] at (3.3, 9.45) {residual $x$: $T\times\dM$};
+\node[font=\scriptsize, anchor=east, inner sep=2pt, align=right, yshift=1.3mm] at (a1.west) {$x + \mathrm{Attn}(\mathrm{RMSNorm}_1(x))$\\$T\times\dM$};
+\node[font=\scriptsize, anchor=east, inner sep=2pt, align=right, yshift=1.3mm] at (a2.west) {$x + \mathrm{FFN}(\mathrm{RMSNorm}_2(x))$\\$T\times\dM$};
 
 % repeat brace
 \draw[decorate, decoration={brace, amplitude=7pt}, line width=1.2pt, draw=black] (-4.45, 3.3) -- (-4.45, 11.6);
-\node[font=\fontsize{15}{17}\selectfont\bfseries, text=tealT, anchor=east] at (-4.75, 7.45) {28 $\times$};
-\node[font=\scriptsize, text=tealT, anchor=north east] at (-4.75, 7.0) {445.98M};
-\node[sublab, anchor=north east] at (3.45, 11.45) {width 1152};
+\node[font=\fontsize{15}{17}\selectfont\bfseries, text=tealT, anchor=east] at (-4.75, 7.45) {\nL{} $\times$};
+\node[font=\scriptsize, text=tealT, anchor=north east] at (-4.75, 7.0) {\pTrunk};
+\node[sublab, anchor=north east] at (3.45, 11.45) {width \dM};
 
 % final norm + cascade heads: a running state z (z_0 = h_t) read by each head, plus the embedding of each decided value
-\node[box, minimum width=34mm] (lnf) at (0, 12.15) {Final RMSNorm {\scriptsize ($T\times1152$)}};
+\node[box, minimum width=34mm] (lnf) at (0, 12.15) {Final RMSNorm {\scriptsize ($T\times\dM$)}};
 \draw[arr] (a2) -- (lnf);
 \draw[sub] (-4.05, 12.6) rectangle (4.05, 15.55);
-\node[sublab, anchor=south east] at (4.0, 12.63) {Cascade heads {\scriptsize\mdseries (16.28M)}};
+\node[sublab, anchor=south east] at (4.0, 12.63) {Cascade heads {\scriptsize\mdseries (\pHeads)}};
 \def\ry{13.25}
 \foreach \x/\n/\v [count=\i] in {-3.1/$\Delta t$/512, -1.55/instr./129, 0/pitch/130, 1.55/dur./512, 3.1/vel./32} {
   \node[head] (h\i) at (\x, 13.95) {\n\\[-3pt] {\tiny $V{=}\v$}};
@@ -247,7 +274,7 @@ Hardware & one rented RTX 5090, $\approx$41 h\\
 % the state rail, entered from the side of the final norm
 \draw[line width=0.9pt, rounded corners=4pt] (lnf.west) -- (-3.85, 12.15) -- (-3.85, \ry) -- (-3.1, \ry);
 \node[font=\scriptsize, anchor=south, inner sep=1pt] at (-3.48, \ry) {$h_t$};
-\node[font=\scriptsize, anchor=south west, inner sep=1pt] at (-3.75, 12.66) {$h_t$, $z_i$: $T\times1152$; $E_i$: $V_i\times1152$};
+\node[font=\scriptsize, anchor=south west, inner sep=1pt] at (-3.75, 12.66) {$h_t$, $z_i$: $T\times\dM$; $E_i$: $V_i\times\dM$};
 \draw[arr] (-3.1, \ry) -- (c1.west);
 \foreach \a/\b in {c1/c2, c2/c3, c3/c4} { \draw[arr] (\a.east) -- (\b.west); }
 \draw[line width=0.9pt] (c4.east) -- (3.1, \ry);
@@ -285,8 +312,8 @@ The instr.\ head predicts the next note's instrument (128 General MIDI programs 
 conditions} are added at every position, measured on the window's own notes (density: 15 levels + ``none''). In
 training both are replaced by ``none'' in 15\% of the windows, so ``none'' (unconditional) stays usable; in generation
 they come from the user or the prompt. The instrument table and both conditions start at zero. All are added
-element-wise, each 1152 wide, so the sum stays \mbox{$T\times1152$}.};
-\node[ptitle] at (embz.north west) {\sect{2}{Input embedding {\mdseries\footnotesize (1.99M)}}};
+element-wise, each \dM{} wide, so the sum stays \mbox{$T\times\dM$}.};
+\node[ptitle] at (embz.north west) {\sect{2}{Input embedding {\mdseries\footnotesize (\pEmb)}}};
 \draw[zline] (embz.east |- cond) -- (cond.west);
 \draw[zline] (embz.east |- emb) -- (emb.west);
 
@@ -294,13 +321,13 @@ element-wise, each 1152 wide, so the sum stays \mbox{$T\times1152$}.};
 \draw[zoom] (5.4, 12.45) rectangle (11.6, 17.25);
 \node[ptitle] at (5.4, 17.35) {\sect{4}{One cascade head {\mdseries\footnotesize (one per dotted box)}}};
 \def\hx{8.3}
-\node[box] (rz) at (\hx, 13.0) {$z_{i-1}$ {\scriptsize (1152)}};
-\node[gbox, minimum width=40mm] (r1) at (\hx, 14.05) {LayerNorm, Linear $1152\to1152$\\[-2pt] GELU, Linear $1152\to1152$};
+\node[box] (rz) at (\hx, 13.0) {$z_{i-1}$ {\scriptsize (\dM)}};
+\node[gbox, minimum width=40mm] (r1) at (\hx, 14.05) {LayerNorm, Linear $\dM\to\dM$\\[-2pt] GELU, Linear $\dM\to\dM$};
 \node[sum] (rs) at (\hx, 15.08) {$+$};
-\node[gbox, minimum width=40mm] (ro) at (\hx, 15.98) {LayerNorm, Linear $1152\to V$};
+\node[gbox, minimum width=40mm] (ro) at (\hx, 15.98) {LayerNorm, Linear $\dM\to V$};
 \draw[arr] (rz) -- (r1);
-\draw[arr] (r1) -- node[left, font=\scriptsize, inner sep=2pt] {1152} (rs);
-\draw[arr] (rs) -- node[left, font=\scriptsize, inner sep=2pt] {1152} (ro);
+\draw[arr] (r1) -- node[left, font=\scriptsize, inner sep=2pt] {\dM} (rs);
+\draw[arr] (rs) -- node[left, font=\scriptsize, inner sep=2pt] {\dM} (ro);
 \draw[arr] (ro) -- (\hx, 16.57) node[above, font=\scriptsize, inner sep=1pt] {logits over the $V$ values};
 \fill (\hx, 13.38) circle (1.4pt);
 \draw[arr, rounded corners=4pt] (\hx, 13.38) -- (10.75, 13.38) |- (rs.east);
@@ -308,7 +335,7 @@ element-wise, each 1152 wide, so the sum stays \mbox{$T\times1152$}.};
 \textbf{Why a cascade.} One position predicts all five values of the next note. Head $i$ reads the running state\\[2pt]
 \hspace*{0.5cm}$z_0 = h_t,\quad z_i = z_{i-1} + E_i(a_i)$,\\[2pt]
 the trunk state $h_t$ plus the embeddings $E$ of the values already chosen
-(tables $512$, $129$, $130$, $512\times1152$; the last head needs none). So the note's probability follows the
+(tables $512$, $129$, $130$, $512\times\dM$; the last head needs none). So the note's probability follows the
 chain rule:\\[2pt]
 \hspace*{0.5cm}$p(\Delta t)\,p(\text{instr.}\mid\Delta t)\,p(\text{pitch}\mid\Delta t,\text{instr.})\cdots$\\[3pt]
 Each head has its own weights. $a_i$ is the true value in training (teacher forcing) and the sampled value in
@@ -350,11 +377,9 @@ reads it (5).};
 %% ================= 7: pretraining (bottom strip) =================
 \path let \p1 = (Shs) in coordinate (C) at (-12.0, \y1 - 1.0cm);
 \node[anchor=north west, text width=7.6cm, font=\scriptsize, text=black!85, align=left, inner sep=10pt] (cv) at (C) {%
-  {\footnotesize\bfseries Clean GigaMIDI validation (8.3B notes)}\\[3pt]
+  {\footnotesize\bfseries \curveTitle}\\[3pt]
   \usebox{\curveBase}\\[2pt]
-  Every 2,000 steps (65,536 notes per step): the sum of the $\Delta t$, pitch, duration and velocity cross-entropies on
-  GigaMIDI validation files whose notes do not occur in its training split. Constant LR, then the ${1-\sqrt{\cdot}}$~cooldown in the
-  last 20\%. One run.};
+  \curveText};
 \node[anchor=north west, inner sep=0pt] (tab) at ($(cv.north east)+(0.35, -0.35)$) {\usebox{\trainBox}};
 \path let \p1 = (cv.south), \p2 = (tab.south), \n1 = {min(\y1, \y2 - 10pt)} in coordinate (Cs) at (11.6, \n1);
 \begin{scope}[on background layer]

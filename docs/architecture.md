@@ -57,10 +57,10 @@ two caption adapters, the length and the attribute tables) plus the CLaMP 3 text
   cascade heads pick Δt, instrument, pitch, duration and velocity one after another, each seeing the values already
   chosen.
 - **5: the sequence:** where the file and section caption vectors go, and the length levels of each note.
-- **6: generation** with the defaults of `config/generate/f1.toml` (version 1's preset; `caption_v2` and `caption_v3` differ, see
-  [Generation presets](usage.md#generation-presets)): classifier-free guidance 2.5 and the DRY
-  repetition penalty per head, the instrument choice (allowed set, lock-instruments), the length and the end (EOS
-  floor, ramp and stop), and keep-style (the opening's own description holds the rest of the piece).
+- **6: generation** with the `caption_v3` preset (the other presets differ, see [Generation presets](usage.md#generation-presets)): what the
+  caption and the length turn into, classifier-free guidance 4 on the first 32 notes, and the rules of each head: runaway guard, tempo
+  lock and gap caps on Δt; the caption's limits, the instrument lock and the push on the instrument; the DRY repetition penalty and the
+  end (EOS floor, ramp and stop) on the pitch.
 - **7–8: glossary and references.**
 
 ## What was found and tested

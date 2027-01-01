@@ -55,6 +55,12 @@ Many held-out songs have another version of the same song in the training data, 
 
 One piece at a time. Band music plays at about 24 notes per second, solo piano at about 8.
 
+## Architecture
+
+musicar-L's architecture at 14 blocks of width 768, 12 heads: trunk 99.1M parameters, output heads 7.9M, embeddings 1.0M.
+
+[![Architecture of musicar-S](https://huggingface.co/Dimitri-206265/musicar-S/resolve/main/diagram.png)](https://huggingface.co/Dimitri-206265/musicar-S/resolve/main/diagram.png)
+
 ## Training
 
 From scratch on 2.9 billion notes: 75% GigaMIDI, 25% Aria-MIDI, transposed by up to ±5 semitones. 89,000 steps of 32,768 notes in 2,048-note windows;

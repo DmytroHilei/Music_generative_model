@@ -1,0 +1,15 @@
+% Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
+% musicar-S-caption version 1 (119M): the poster of musicar-L-caption (architecture.tex, which has the sources and the
+% build line) at 14 blocks of width 768.
+\newcommand{\modelName}{musicar-S-caption}
+\newcommand{\modelSize}{119M}
+\newcommand{\dM}{768}
+\newcommand{\dQ}{192}
+\newcommand{\dF}{2048}
+\newcommand{\nH}{12}
+\newcommand{\nL}{14}
+\newcommand{\nX}{12}
+\newcommand{\partSizes}{trunk 99.1M, cascade heads 7.9M, two caption adapters 11.1M, embeddings, length and attribute tables 1.2M}
+\newcommand{\history}{Version 1 = musicar-S (108M, before its cooldown) + caption training: 12,500 steps in 512-note
+  windows, then 300 in 8,192-note windows.}
+\input{architecture}

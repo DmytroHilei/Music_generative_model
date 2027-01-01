@@ -1,18 +1,33 @@
 % Copyright (c) 2026 Dmytro Hilei | SPDX-License-Identifier: MIT
-% Captioned music model (477M, version 3: full attention, caption, section, length and attribute-table inputs), drawn in the style of
-% Sebastian Raschka's LLM architecture gallery. The model only: why each part is there, the training and the
-% comparisons are on the second sheet, findings.tex ("What was found and tested").
+% The two caption models: musicar-L-caption version 3 (477M, this file) and musicar-S-caption version 1 (119M,
+% architecture_s.tex sets the sizes below and inputs this file). Full attention, caption, section, length and
+% attribute-table inputs, drawn in the style of Sebastian Raschka's LLM architecture gallery. The model and its
+% generation only: why each part is there, the training and the comparisons are on findings.tex.
 % Colours: pink = captions only, teal = model structure (repeated block, sublayer labels, section numbers); grey = linear
 % layers and embedding tables. Dotted frames / dotted boxes = zooms, dashed frames = modules drawn expanded in place,
 % solid frames = text panels. Sections are numbered in reading order.
-% Sources: shapes and parameter counts from musicar/model/gpt.py and the f1_cap checkpoint (config/f1/f1.py: n_kv_head 0
-% = full attention, n_remain 33, n_progress 17, text_prefix 16, section_slots 4, section_repeat 64); length levels from
-% musicar/data/loader.py (remain_level, progress_level) + train.py (remain_jitter, remain_dropout); generation from
-% musicar/generation/sampling.py (guidance, DRY, eos_floor / eos_ramp / length_stop, allowed_programs, hold) +
-% musicar/generation/piece.py (style_hold) + musicar/text/captions.py (hold_caption) with the defaults of
-% config/generate/f1.toml.
-% Build: pdflatex architecture.tex  (TinyTeX: export PATH=$HOME/.local/bin:$PATH; needs colortbl, mathastext)
-% SVG / PNG: pdftocairo -svg architecture.pdf architecture.svg ; pdftocairo -png -r 200 -singlefile architecture.pdf architecture
+% Sources: shapes and parameter counts from musicar/model/gpt.py, instantiated with the config of the released models
+% (L: 477,152,448 = trunk 445,976,192, heads 16,275,456, adapters 12,642,304, embeddings and tables 2,258,496;
+% S: 119,286,656 = 99,114,496 + 7,901,184 + 11,060,224 + 1,210,752); config/f1/f1.py (n_remain 33, n_progress 17,
+% text_prefix 16, section_slots 4, section_repeat 64); length levels from musicar/data/loader.py (remain_level,
+% progress_level) + train.py (remain_jitter, remain_dropout); tables from musicar/text/table_head.py; generation from
+% musicar/generation/sampling.py, piece.py (steering, style_hold) and repetition.py with the settings of
+% musicar/generation/presets/caption_v3.toml; positions per window from section_events (loader.py).
+% Build: pdflatex architecture.tex ; pdflatex architecture_s.tex  (needs colortbl, mathastext)
+% SVG / PNG: pdftocairo -svg architecture.pdf architecture.svg ; pdftoppm -r 200 -png -singlefile architecture.pdf architecture
+% The PNGs are diagram.png in the Hugging Face repositories of the two models.
+\providecommand{\modelName}{musicar-L-caption}
+\providecommand{\modelSize}{477M}
+\providecommand{\dM}{1152}         % n_embd
+\providecommand{\dQ}{288}          % n_embd / 4: one attribute's input embedding
+\providecommand{\dF}{3072}         % SwiGLU hidden size
+\providecommand{\nH}{18}           % attention heads (64 wide each)
+\providecommand{\nL}{28}           % blocks
+\providecommand{\nX}{16}           % cross-attention heads of the caption adapters (TextPrefix, a divisor of 768)
+\providecommand{\partSizes}{trunk 446M, cascade heads 16.3M, two caption adapters 12.6M, embeddings, length and attribute
+  tables 2.3M}
+\providecommand{\history}{Version 3 = musicar-L (464M) + caption training: 11,600 steps in 512-note windows, then 300 steps in
+  8,192-note windows.}
 \documentclass[border=8pt]{standalone}
 \usepackage[T1]{fontenc}
 \usepackage[scaled=0.92]{helvet}
@@ -71,11 +86,11 @@
 \newsavebox{\embBox}
 \sbox{\embBox}{\begin{tikzpicture}
   \foreach \n/\v [count=\i] in {pitch/130, vel./32, dur./512, $\Delta t$/512} {
-    \node[gbox, minimum width=12mm, font=\scriptsize] (e\i) at (1.45*\i, 0) {\n\\[-2pt] \textcolor{black!70}{$\v\times288$}};
-    \draw[arr] (e\i.north) -- node[right, font=\tiny, inner sep=1pt] {288} (1.45*\i, 0.62);
+    \node[gbox, minimum width=12mm, font=\scriptsize] (e\i) at (1.45*\i, 0) {\n\\[-2pt] \textcolor{black!70}{$\v\times\dQ$}};
+    \draw[arr] (e\i.north) -- node[right, font=\tiny, inner sep=1pt, pos=0.35] {\dQ} (1.45*\i, 0.82);
   }
-  \node[gbox, minimum width=56mm] (cat) at (3.625, 0.9) {concat ($4\times288 = 1152$), Linear $1152\to1152$};
-  \draw[arr] (cat.north) -- (3.625, 1.55) node[above, font=\scriptsize] {note vector: 1152 per note, $T\times1152$};
+  \node[gbox, minimum width=56mm] (cat) at (3.625, 1.1) {concat ($4\times\dQ = \dM$), Linear $\dM\to\dM$};
+  \draw[arr] (cat.north) -- (3.625, 1.75) node[above, font=\scriptsize] {note vector: \dM{} per note, $T\times\dM$};
 \end{tikzpicture}}%
 
 % the sequence, zoomed: file caption, a section caption at its first note and again every 64 notes, the next section's
@@ -126,16 +141,39 @@
 
 \newsavebox{\genBox}
 \sbox{\genBox}{\begin{tikzpicture}
-  %% row A: one note, five heads, guided
-  \node[rowtitle] at (-1.0, 1.55) {Each note: five heads, each one guided};
+  \tikzset{rule/.style={box, font=\scriptsize, align=left, anchor=north}}
+  %% row A: what goes in
+  \node[rowtitle] at (-1.0, 1.35) {The inputs: a caption and a length};
+  \node[pbox, text width=22mm, minimum height=19.5mm] (gc) at (0.25, 0) {caption\\[-1pt] {\scriptsize \capt{a calm jazz piano trio in D minor}}};
+  \node[box, text width=56mm, minimum height=5.6mm, font=\scriptsize] (g1) at (5.05, 0.69) {CLaMP 3 + file adapter (1)};
+  \node[box, text width=56mm, minimum height=5.6mm, font=\scriptsize] (g2) at (5.05, 0) {classifier on the frozen CLaMP 3 vector: genre, key};
+  \node[box, text width=56mm, minimum height=5.6mm, font=\scriptsize] (g3) at (5.05, -0.69) {parser of the words: tempo, instruments};
+  \node[pbox, text width=39mm, font=\scriptsize] (o1) at (10.85, 0.69) {16 vectors in front of the notes (5)};
+  \node[gbox, text width=39mm, minimum height=12.5mm, font=\scriptsize] (o2) at (10.85, -0.345) {attribute tables, 187 numbers, added to every note vector (2)};
+  \node[box, text width=21mm, font=\scriptsize] (gl) at (14.15, 0.69) {length $L$ (s)};
+  \node[gbox, text width=36mm, minimum height=12.5mm, font=\scriptsize] (o3) at (15.3, -0.345) {two levels per note: seconds left ($L$ minus onset), share played (onset$\,/\,L$) (2)};
+  \draw[parr] (gc.east |- g1) -- (g1);
+  \draw[parr] (gc.east |- g2) -- (g2);
+  \draw[parr] (gc.east |- g3) -- (g3);
+  \draw[parr] (g1) -- (o1);
+  \draw[arr] (g2.east) -- (g2.east -| o2.west);
+  \draw[arr] (g3.east) -- (g3.east -| o2.west);
+  \draw[arr] (gl.south) -- (gl.south |- o3.north);
+  \node[note, anchor=north west, text width=18.2cm] at (-1.0, -1.1) {Instrument set and density stay ``none'', as in training with a
+    caption. The preset gives no section captions: their slots hold the 4 null vectors. The piece starts from BOS.};
+
+  %% row B: one note, five heads, guided
+  \node[rowtitle] at (-1.0, -2.1) {Each note: one trunk step, then five heads};
+  \begin{scope}[yshift=-3.6cm]
   \node[box, minimum height=13mm, text width=19mm] (kv) at (0, 0) {KV cache\\[-1pt] {\scriptsize notes so far + caption vectors}};
-  \node[box, minimum height=13mm, text width=23mm] (m) at (2.85, 0) {trunk\\[-1pt] {\scriptsize once per note; two batch rows: captions / null vectors}};
-  \node[box, minimum height=13mm, text width=13mm, densely dotted, line width=1.1pt] (cas) at (5.35, 0) {cascade head $i$\\[-1pt] {\scriptsize reads $z_{i-1}$}};
-  \node[pbox, font=\scriptsize] (lc) at (6.95, 0.38) {$\ell_\text{caption}$};
-  \node[box, font=\scriptsize] (ln) at (6.95, -0.38) {$\ell_\text{none}$};
-  \node[box, font=\scriptsize, minimum height=13mm] (cfg) at (9.15, 0) {$\ell_\text{none} + 2.5\,(\ell_\text{caption} - \ell_\text{none})$};
-  \node[box, minimum height=13mm, text width=33mm, font=\scriptsize] (dry) at (12.95, 0) {\textbf{DRY} \rcite{9}, pitch head, chords as pitch-class sets: every pitch of a class that would continue a copy of $m \ge 16$ chords loses $\min(50,\,3 \cdot 1.15^{\,m-16})$};
-  \node[box, minimum height=13mm, text width=17mm] (smp) at (16.25, 0) {sample $a_i$\\[-1pt] {\scriptsize temperature 1.1}};
+  \node[box, minimum height=13mm, text width=24mm] (m) at (2.85, 0) {trunk\\[-1pt] {\scriptsize notes 1--32: two rows, caption / null; then one}};
+  \node[box, minimum height=13mm, text width=13mm, densely dotted, line width=1.1pt] (cas) at (5.45, 0) {cascade head $i$\\[-1pt] {\scriptsize reads $z_{i-1}$}};
+  \node[pbox, font=\scriptsize] (lc) at (7.05, 0.38) {$\ell_\text{caption}$};
+  \node[box, font=\scriptsize] (ln) at (7.05, -0.38) {$\ell_\text{none}$};
+  \node[box, font=\scriptsize, minimum height=13mm, align=left] (cfg) at (9.85, 0) {\textbf{guidance} \rcite{8}, notes 1--32:\\
+    $\ell_\text{none} + 4\,(\ell_\text{caption} - \ell_\text{none})$\\ after note 32: $\ell_\text{caption}$ alone};
+  \node[box, minimum height=13mm, text width=20mm, font=\scriptsize] (dry) at (13.1, 0) {\textbf{rules} of head $i$ on the logits (below)};
+  \node[box, minimum height=13mm, text width=20mm] (smp) at (16.05, 0) {sample $a_i$\\[-1pt] {\scriptsize temperature 1.1, top-p 0.96}};
   \draw[arr] (kv) -- (m);
   \draw[arr] (m) -- node[above, font=\scriptsize, inner sep=3pt] {$h_t$} (cas);
   \draw[arr] (cas.east |- lc) -- (lc);
@@ -144,58 +182,44 @@
   \draw[arr] (ln) -- (cfg.west |- ln);
   \draw[arr] (cfg) -- (dry);
   \draw[arr] (dry) -- (smp);
-  \draw[arr, rounded corners=5pt] (smp.north) -- ++(0, 0.35) -| node[pos=0.25, above, font=\scriptsize] {next head: $z_i = z_{i-1} + E_i(a_i)$, five heads per note (no new trunk step)} (cas.north);
-  \draw[arr, dashed, rounded corners=5pt] (smp.south) -- ++(0, -0.35) -| node[pos=0.25, below, font=\scriptsize] {after the 5th head: the note is appended, one trunk step} (kv.south);
-  \node[note, anchor=north west, text width=18.2cm] at (-1.0, -1.55) {Classifier-free guidance \rcite{8}: every
-    step runs the batch twice as wide, once with the captions and once with the null vectors; both halves are fed the
-    same sampled note. Caption vectors enter the cache as in training (5). Past 2,048 notes the window slides by a
-    quarter and the caption vectors are rebuilt in front of it.};
+  \draw[arr, rounded corners=5pt] (smp.north) -- ++(0, 0.3) -| node[pos=0.25, above, font=\scriptsize, inner sep=2pt] {next head: $z_i = z_{i-1} + E_i(a_i)$, five heads per note (no new trunk step)} (cas.north);
+  \draw[arr, dashed, rounded corners=5pt] (smp.south) -- ++(0, -0.3) -| node[pos=0.25, below, font=\scriptsize, inner sep=2pt] {after the 5th head: the note is appended, one trunk step} (kv.south);
+  \node[note, anchor=north west, text width=18.2cm] at (-1.0, -1.45) {While guidance is on, the null row has the null vectors
+    and all-zero attribute tables, and both rows are fed the same sampled note; after note 32 the null row is dropped. Past 2,048 notes
+    the window slides by a quarter and the caption vectors are rebuilt in front of it.};
+  \end{scope}
 
-  %% row B: instrument choice (head 2)
-  \node[rowtitle] at (-1.0, -2.95) {Choosing the instrument: head 2 of every note};
-  \node[box, text width=24mm, font=\scriptsize] (ib) at (0.25, -3.62) {\textbf{band:} instrument set at every position (a list, the prompt's, or none)};
-  \node[pbox, text width=24mm, font=\scriptsize] (ic) at (0.25, -4.69) {caption names instruments: \capt{drums enter}};
-  \node[box, minimum height=13mm, text width=15mm, densely dotted, line width=1.1pt] (ih) at (2.85, -4.155) {instr. head\\[-1pt] {\scriptsize reads $z_1$ (trunk + $\Delta t$), 129 logits after guidance}};
-  \node[box, minimum height=13mm, text width=58mm, font=\scriptsize] (im) at (7.55, -4.155) {\textbf{mask:} only the allowed instruments: a list, the prompt's, and by default the caption's limits
-    (\capt{solo piano}, \capt{no drums}, ...);
-    \textbf{lock-instruments:} from note 257 the opening's instruments with $\ge$ 4 notes and $\ge$ 2\% of its notes,
-    + the families the caption names that have not played yet};
-  \node[box, minimum height=13mm, text width=10mm] (is) at (11.85, -4.155) {sample\\ $a_2$};
-  \node[box, minimum height=13mm, text width=36mm, font=\scriptsize] (iz) at (15.05, -4.155) {$z_2 = z_1 + E_2(a_2)$: pitch, dur., vel.
-    are chosen for this instrument; drums get duration 0. Next step: the instrument table at the input (2)};
-  \node[box, dashed, text width=58mm, font=\scriptsize] (if) at (7.55, -5.8) {or one fixed instrument (default piano): the head is not sampled};
-  \draw[arr, rounded corners=3pt] (ib.east) -- ++(0.2, 0) |- ([yshift=2mm]ih.west);
-  \draw[parr, rounded corners=3pt] (ic.east) -- ++(0.2, 0) |- ([yshift=-2mm]ih.west);
-  \draw[arr] (ih) -- (im);
-  \draw[arr] (im) -- (is);
-  \draw[arr] (is) -- (iz);
-  \draw[arr, dashed, rounded corners=4pt] (ih.south) |- (if.west);
-  \draw[arr, dashed, rounded corners=4pt] (if.east) -| (is.south);
-
-  %% row C: length and the end of the piece
-  \node[rowtitle] at (-1.0, -6.75) {Length and the end: the requested length $L$ (seconds)};
-  \node[box, text width=19mm, minimum height=13mm] (len) at (0, -7.85) {length $L$\\[-1pt] {\scriptsize from the user (or none)}};
-  \node[gbox, text width=36mm, minimum height=13mm, font=\scriptsize] (lv) at (3.85, -7.85) {each new note: seconds left $L - $ onset and share played onset$\,/\,L$ $\to$ two levels, added to its note vector (2, 5)};
-  \node[box, minimum height=13mm, text width=26mm, font=\scriptsize] (eh) at (7.95, -7.85) {pitch head: value 129 = \textbf{EOS}, the end of the piece};
-  \node[box, minimum height=13mm, text width=60mm, font=\scriptsize, align=left] (er) at (13.35, -7.85) {%
-    before $0.85\,L$: EOS blocked (floor)\\
-    past $L$: EOS logit $+\,0.5$ per second over (ramp)\\
-    at $1.2\,L$: EOS forced, the row fades out (stop)};
-  \draw[arr] (len) -- (lv);
-  \draw[arr] (lv) -- (eh);
-  \draw[arr] (eh) -- (er);
-
-  %% row D: style hold
-  \node[rowtitle] at (-1.0, -9.2) {Keep-style: the opening's own description holds the rest of the piece};
-  \node[box, text width=24mm, minimum height=13mm] (op) at (0.3, -10.3) {BOS + 255 notes\\[-1pt] {\scriptsize written with the requested captions}};
-  \node[pbox, text width=44mm, minimum height=13mm, font=\scriptsize] (hc) at (4.6, -10.3) {their description, in the
-    section-caption words: loudness, pace, register, up to 3 instruments (no \capt{busy} / \capt{dense} above 25 notes / s)};
-  \node[box, text width=24mm, minimum height=13mm, font=\scriptsize] (ha) at (8.85, -10.3) {Text encoder + section caption adapter (1)};
-  \node[pbox, text width=56mm, minimum height=13mm, font=\scriptsize] (hs) at (13.35, -10.3) {the section caption of every
-    later section: once, at note 257; with lock-instruments, the same moment fixes the instrument mask (row above)};
-  \draw[arr] (op) -- (hc);
-  \draw[parr] (hc) -- (ha);
-  \draw[parr] (ha) -- (hs);
+  %% row C: the rules of each head
+  \node[rowtitle] at (-1.0, -6.25) {The rules of each head, in the order the heads run};
+  \begin{scope}[yshift=-6.95cm]
+  \node[head, minimum width=52mm, minimum height=6mm] (r1) at (1.6, 0) {$\Delta t$};
+  \node[head, minimum width=52mm, minimum height=6mm] (r2) at (7.15, 0) {instr.};
+  \node[head, minimum width=52mm, minimum height=6mm] (r3) at (12.7, 0) {pitch};
+  \node[head, minimum width=10.5mm, minimum height=6mm] (r4) at (16.13, 0) {dur.};
+  \node[head, minimum width=6.5mm, minimum height=6mm] (r5) at (17.2, 0) {vel.};
+  \draw[arr] (r1) -- (r2);
+  \draw[arr] (r2) -- (r3);
+  \draw[arr] (r3) -- (r4);
+  \draw[arr] (r4) -- (r5);
+  \node[rule, text width=50mm] (a1) at (1.6, -0.5) {\textbf{runaway guard}, after note 32: last 64 notes above 40 notes / s
+    $\to$ a growing bias to longer gaps, strongest at 1 s};
+  \node[rule, text width=50mm] (a2) at ([yshift=-1.5mm]a1.south) {\textbf{tempo lock}, notes 2--64, if the caption gives a tempo: an
+    onset off its 16th grid loses up to 4, one off the beat up to 2 more; chord notes ($\Delta t = 0$) keep their probability};
+  \node[rule, text width=50mm] (a3) at ([yshift=-1.5mm]a2.south) {\textbf{gaps:} at most 1 s before the first note, 4 s later};
+  \node[rule, text width=50mm] (b1) at (7.15, -0.5) {\textbf{caption's limits:} \capt{solo piano}, \capt{no drums}: the
+    instruments it rules out are masked};
+  \node[rule, text width=50mm] (b2) at ([yshift=-1.5mm]b1.south) {\textbf{lock}, after note 255: only the opening's instruments
+    ($\ge$ 4 notes and $\ge$ 2\% of its notes) and named families that have not played yet};
+  \node[rule, text width=50mm] (b3) at ([yshift=-1.5mm]b2.south) {\textbf{push}, notes 1--128: $+5$ for every family the caption names,
+    until it has 4 notes};
+  \node[rule, text width=50mm] (c1) at (12.7, -0.5) {\textbf{DRY} \rcite{9}, on chords as pitch-class sets: a pitch that would
+    continue a copy of $m \ge 16$ chords loses $\min(50,\, 1.15^{\,m-16})$};
+  \node[rule, text width=50mm] (c2) at ([yshift=-1.5mm]c1.south) {\textbf{the end} (value 129 = EOS):\\
+    before $0.85\,L$: blocked\\
+    past $L$: $+1$ per second over\\
+    at $1.2\,L$: forced, the piece fades out};
+  \node[rule, text width=18.5mm, anchor=north west] (d1) at ([xshift=-5.25mm]16.13, -0.5) {none; drums get duration 0};
+  \end{scope}
 \end{tikzpicture}}%
 
 \newsavebox{\glossBox}
@@ -209,8 +233,9 @@ vel. & velocity: how hard the note is played (32 levels) & CLaMP 3 \rcite{1} & t
 compound token & one sequence position = one whole note & CFG \rcite{8} & classifier-free guidance: push logits away from the caption-free prediction\\
 caption vector & a caption-adapter output placed in the sequence; no target of its own, but the last vector of a section caption predicts the next note & DRY \rcite{9} & ``don't repeat yourself'' sampler: penalises continuing a passage that copies an earlier one\\
 null vectors & learned stand-ins for ``no caption'' & BOS / EOS & start / end of piece: pitch values 128 / 129\\
-teacher forcing & training feeds the true earlier values, not samples & KV cache & keys and values of earlier positions kept between steps (18 heads per layer)\\
+teacher forcing & training feeds the true earlier values, not samples & KV cache & keys and values of earlier positions kept between steps (\nH{} heads per layer)\\
 multi-hot & a 0/1 vector with a 1 for every instrument present & level & a bin of a continuous input with its own learned vector\\
+logits $\ell$ & a head's scores for its $V$ values, before the softmax & top-p & sample only from the most likely values that together reach probability $p$\\
 \end{tabular}}%
 
 \newsavebox{\refBox}
@@ -231,16 +256,13 @@ multi-hot & a 0/1 vector with a 1 for every instrument present & level & a bin o
 \begin{tikzpicture}
 
 %% ================= title + status =================
-\node[font=\fontsize{20}{22}\selectfont\bfseries, text=tealT] at (1.8, 20.05) {Captioned music model (477M)};
-\node[font=\footnotesize, text=black!85] at (1.8, 19.4) {477M trainable parameters: trunk 446M, cascade heads 16M, two caption adapters 13M, embeddings,
-  length and attribute tables 2M. The CLaMP 3 text encoder (278M, top 2 layers trained) is not counted.};
-\node[font=\footnotesize\bfseries, text=tealT, align=center] at (1.8, 18.68) {Status: trained. musicar-L-caption v3: 11,600 caption steps from musicar-L with CLaMP 3
-  and attribute tables (0.76B notes, one RTX 5090), then 300 steps at 8,192 notes.\\ Why each part is there, the training and
-  the comparison with other open models: the second sheet, \textit{What was found and tested}. Infilling comes in a later fine-tune.};
-\node[font=\scriptsize, text=black!75, text width=\panelW, align=center, anchor=north] at (1.8, 18.28) {How to read: numbers give the reading order; \textcolor{pinkL}{pink} = captions; grey boxes = linear layers
+\node[font=\fontsize{20}{22}\selectfont\bfseries, text=tealT] at (1.8, 19.75) {\modelName{} (\modelSize)};
+\node[font=\footnotesize, text=black!85] at (1.8, 19.1) {Writes multi-instrument MIDI from a caption and a length. \modelSize{} parameters: \partSizes.};
+\node[font=\footnotesize, text=black!85] at (1.8, 18.68) {\history{} The CLaMP 3 text encoder (278M, top 2 layers trained along) is not counted.};
+\node[font=\scriptsize, text=black!75, text width=\panelW, align=center, anchor=north] at (1.8, 18.42) {How to read: numbers give the reading order; \textcolor{pinkL}{pink} = captions; grey boxes = linear layers
   and embedding tables; dashed frame = a module drawn open in place; dotted frame or box = a zoom (white panel) into the dotted part.\\
-  Shapes leave out the batch: $T$ = notes (2,048 in a training window), $S$ = all positions, notes and caption vectors (2,212),
-  $L$ = caption tokens, $K$ = vectors per caption (16 file, 4 section), $V$ = values of a head; $a \times b$ = $a$ vectors of width $b$.};
+  Shapes leave out the batch: $T$ = notes, $S$ = all positions, notes and caption vectors, $N$ = caption tokens,
+  $K$ = vectors per caption (16 file, 4 section), $V$ = values of a head; $a{\times}b$ = $a$ vectors of width $b$.};
 
 %% ================= 3: main column =================
 \node[ptitle] at (-4.3, 17.05) {\sect{3}{Music model}};
@@ -251,16 +273,16 @@ multi-hot & a 0/1 vector with a 1 for every instrument present & level & a bin o
 
 % input
 \node[box] (inp) at (0, -0.65) {Note tokens {\scriptsize (one position = one note: $\Delta t$, instr., pitch, dur., vel.)}};
-\node[font=\footnotesize, text=black!85] at (0, -1.35) {e.g. 2,048 notes + file caption \capt{loud rock, fast}};
+\node[font=\footnotesize, text=black!85] at (0, -1.35) {e.g. 512 notes + file caption \capt{loud rock, fast}};
 \draw[arr] (inp) -- node[right, font=\scriptsize, inner sep=2pt] {$T\times4$ indices: pitch, vel., dur., $\Delta t$} (0, 0.67);
 
 % embedding + conditions
-\node[gbox, densely dotted, line width=1.1pt] (emb) at (0, 0.95) {Note embedding {\scriptsize ($4\times288$, concat, Linear)}};
+\node[gbox, densely dotted, line width=1.1pt] (emb) at (0, 0.95) {Note embedding {\scriptsize ($4\times\dQ$, concat, Linear)}};
 \node[sum] (s0) at (0, 1.85) {$+$};
 \node[gbox, densely dotted, line width=1.1pt, font=\scriptsize] (cond) at (-2.45, 1.95) {Instrument + length\\[-2pt] (per note)\\[-2pt] + instr. set, density,\\[-2pt] attributes (window)};
 \draw[arr] (-3.05, -0.37) -- node[left, font=\scriptsize, inner sep=2pt] {instr. ($T$)} (-3.05, 0 |- cond.south);
-\draw[arr] (emb) -- node[right, font=\scriptsize, inner sep=2pt] {$T\times1152$} (s0);
-\draw[arr] (cond.east |- s0) -- node[above, font=\scriptsize, inner sep=1.5pt] {$T\times1152$} (s0);
+\draw[arr] (emb) -- node[right, font=\scriptsize, inner sep=2pt] {$T\times\dM$} (s0);
+\draw[arr] (cond.east |- s0) -- node[above, font=\scriptsize, inner sep=1.5pt] {$T\times\dM$} (s0);
 % legend
 \node[ptok] at (1.35, 2.28) {};
 \node[note, anchor=north west, inner sep=1pt] at (1.55, 2.41) {caption vector (RoPE\\position, no target)};
@@ -283,15 +305,15 @@ multi-hot & a 0/1 vector with a 1 for every instrument present & level & a bin o
 \node[text=black!75, font=\tiny, anchor=south] at (-0.58, 3.0) {again};
 \node[text=black!75, font=\tiny, anchor=south] at (1.84, 3.0) {next sect.};
 \draw[densely dotted, line width=1.1pt, rounded corners=3pt] (-4.15, 2.6) rectangle (3.75, 3.3);
-\draw[arr] (s0) -- node[right, font=\scriptsize, inner sep=2pt] {$T\times1152$} (0, 2.6);
-\node[font=\scriptsize, anchor=west, inner sep=2pt] at (0, 3.52) {$S\times1152$};
+\draw[arr] (s0) -- node[right, font=\scriptsize, inner sep=2pt] {$T\times\dM$} (0, 2.6);
+\node[font=\scriptsize, anchor=west, inner sep=2pt] at (0, 3.52) {$S\times\dM$};
 
 % transformer block
 \node[box, minimum width=26mm] (ln1) at (0, 4.42) {RMSNorm 1};
-\node[box, minimum width=36mm, minimum height=8mm] (att) at (0, 5.66) {Causal self-attention\\[-2pt] {\scriptsize 18 heads, RoPE, QK-norm}\\[-3pt] {\scriptsize Q, K, V each $1152\to18\times64$}\\[-3pt] {\scriptsize heads concat $18{\times}64$, Linear $1152\to1152$}};
+\node[box, minimum width=36mm, minimum height=8mm] (att) at (0, 5.66) {Causal self-attention\\[-2pt] {\scriptsize \nH{} heads, RoPE, QK-norm}\\[-3pt] {\scriptsize Q, K, V each $\dM\to\nH\times64$}\\[-3pt] {\scriptsize heads concat $\nH{\times}64$, Linear $\dM\to\dM$}};
 \node[sum] (a1) at (0, 7.0) {$+$};
 \node[box, minimum width=26mm] (ln2) at (0, 8.1) {RMSNorm 2};
-\node[box, minimum width=36mm, minimum height=8mm] (ffn) at (0, 9.2) {SwiGLU feed-forward\\[-2pt] {\scriptsize $1152\to3072\to1152$}};
+\node[box, minimum width=36mm, minimum height=8mm] (ffn) at (0, 9.2) {SwiGLU feed-forward\\[-2pt] {\scriptsize $\dM\to\dF\to\dM$}};
 \node[sum] (a2) at (0, 10.65) {$+$};
 \draw[sub] (-2.3, 4.05) rectangle (2.3, 6.38);
 \node[sublab, anchor=south west] at (-2.3, 6.38) {Attn sublayer};
@@ -299,29 +321,29 @@ multi-hot & a 0/1 vector with a 1 for every instrument present & level & a bin o
 \node[sublab, anchor=south west] at (-2.3, 9.85) {FFN sublayer};
 \draw[arr] (0, 3.3) -- (ln1);
 \draw[arr] (ln1) -- (att);
-\draw[arr] (att) -- node[right, font=\scriptsize, inner sep=2pt, pos=0.45] {$S\times1152$} (a1);
+\draw[arr] (att) -- node[right, font=\scriptsize, inner sep=2pt, pos=0.45] {$S\times\dM$} (a1);
 \draw[arr] (a1) -- (ln2);
 \draw[arr] (ln2) -- (ffn);
-\draw[arr] (ffn) -- node[right, font=\scriptsize, inner sep=2pt, pos=0.55] {$S\times1152$} (a2);
+\draw[arr] (ffn) -- node[right, font=\scriptsize, inner sep=2pt, pos=0.55] {$S\times\dM$} (a2);
 \draw[arr, rounded corners=4pt] (0, 3.75) -- (3.1, 3.75) |- (a1.east);
 \draw[arr, rounded corners=4pt] (0, 7.42) -- (3.1, 7.42) |- (a2.east);
 \fill (0, 3.75) circle (1.4pt);
 \fill (0, 7.42) circle (1.4pt);
-% what the residual connections add: the block input x and the sublayer output, both S x 1152
-\node[font=\scriptsize, rotate=90, inner sep=1pt] at (3.3, 5.35) {residual $x$: $S\times1152$};
-\node[font=\scriptsize, rotate=90, inner sep=1pt] at (3.3, 8.95) {residual $x$: $S\times1152$};
-\node[font=\scriptsize, anchor=east, inner sep=2pt, align=right, yshift=1.3mm] at (a1.west) {$x + \mathrm{Attn}(\mathrm{RMSNorm}_1(x))$\\$S\times1152$};
-\node[font=\scriptsize, anchor=east, inner sep=2pt, align=right, yshift=1.3mm] at (a2.west) {$x + \mathrm{FFN}(\mathrm{RMSNorm}_2(x))$\\$S\times1152$};
+% what the residual connections add: the block input x and the sublayer output, both S x \dM
+\node[font=\scriptsize, rotate=90, inner sep=1pt] at (3.3, 5.35) {residual $x$: $S\times\dM$};
+\node[font=\scriptsize, rotate=90, inner sep=1pt] at (3.3, 8.95) {residual $x$: $S\times\dM$};
+\node[font=\scriptsize, anchor=east, inner sep=2pt, align=right, yshift=1.3mm] at (a1.west) {$x + \mathrm{Attn}(\mathrm{RMSNorm}_1(x))$\\$S\times\dM$};
+\node[font=\scriptsize, anchor=east, inner sep=2pt, align=right, yshift=1.3mm] at (a2.west) {$x + \mathrm{FFN}(\mathrm{RMSNorm}_2(x))$\\$S\times\dM$};
 
 % repeat brace
 \draw[decorate, decoration={brace, amplitude=7pt}, line width=1.2pt, draw=black] (-4.45, 3.45) -- (-4.45, 11.35);
-\node[font=\fontsize{15}{17}\selectfont\bfseries, text=tealT, anchor=east] at (-4.75, 7.4) {28 $\times$};
-\node[sublab, anchor=north east] at (3.45, 11.2) {width 1152};
+\node[font=\fontsize{15}{17}\selectfont\bfseries, text=tealT, anchor=east] at (-4.75, 7.4) {\nL{} $\times$};
+\node[sublab, anchor=north east] at (3.45, 11.2) {width \dM};
 
 % final norm + cascade heads: a running state z (z_0 = h_t, read at the slot just before the next note: the note itself,
 % or the last vector of a section caption inserted before it) read by each head, plus the embedding of each decided value
 \node[box, minimum width=34mm] (lnf) at (0, 11.88) {Gather $S \to T$ rows, then Final RMSNorm\\[-3pt]
-  {\scriptsize per note, the row just before the next note (5): $T\times1152$}};
+  {\scriptsize per note, the row just before the next note (5): $T\times\dM$}};
 \draw[arr] (a2) -- (lnf);
 \draw[sub] (-4.05, 12.3) rectangle (4.05, 15.25);
 \node[sublab, anchor=south east] at (4.0, 12.33) {Cascade heads};
@@ -340,7 +362,7 @@ multi-hot & a 0/1 vector with a 1 for every instrument present & level & a bin o
 % the state rail, entered from the side of the final norm
 \draw[line width=0.9pt, rounded corners=4pt] (lnf.west) -- (-3.85, 11.9) -- (-3.85, \ry) -- (-3.1, \ry);
 \node[font=\scriptsize, anchor=south, inner sep=1pt] at (-3.48, \ry) {$h_t$};
-\node[font=\scriptsize, anchor=south west, inner sep=1pt] at (-3.75, 12.36) {$h_t$, $z_i$: $T\times1152$ (all notes in parallel); $E_i$: $V_i\times1152$};
+\node[font=\scriptsize, anchor=south west, inner sep=1pt] at (-3.75, 12.36) {$h_t$, $z_i$: $T\times\dM$ (all notes in parallel); $E_i$: $V_i\times\dM$};
 \draw[arr] (-3.1, \ry) -- (c1.west);
 \foreach \a/\b in {c1/c2, c2/c3, c3/c4} { \draw[arr] (\a.east) -- (\b.west); }
 \draw[line width=0.9pt] (c4.east) -- (3.1, \ry);
@@ -361,13 +383,13 @@ multi-hot & a 0/1 vector with a 1 for every instrument present & level & a bin o
 %% ================= 4: cascade head zoom + note (right, top) =================
 \draw[zoom] (5.4, 12.2) rectangle (10.6, 16.95);
 \node[ptitle] at (5.4, 17.05) {\sect{4}{One cascade head (the 5 dotted boxes, own weights)}};
-\node[box] (rz) at (7.8, 12.72) {$z_{i-1}$ {\scriptsize (1152)}};
-\node[gbox, minimum width=40mm] (r1) at (7.8, 13.77) {LayerNorm, Linear $1152\to1152$\\[-2pt] GELU, Linear $1152\to1152$};
+\node[box] (rz) at (7.8, 12.72) {$z_{i-1}$ {\scriptsize (\dM)}};
+\node[gbox, minimum width=40mm] (r1) at (7.8, 13.77) {LayerNorm, Linear $\dM\to\dM$\\[-2pt] GELU, Linear $\dM\to\dM$};
 \node[sum] (rs) at (7.8, 14.77) {$+$};
-\node[gbox, minimum width=40mm] (ro) at (7.8, 15.65) {LayerNorm, Linear $1152\to V$};
+\node[gbox, minimum width=40mm] (ro) at (7.8, 15.65) {LayerNorm, Linear $\dM\to V$};
 \draw[arr] (rz) -- (r1);
-\draw[arr] (r1) -- node[left, font=\scriptsize, inner sep=2pt] {1152} (rs);
-\draw[arr] (rs) -- node[left, font=\scriptsize, inner sep=2pt] {1152} (ro);
+\draw[arr] (r1) -- node[left, font=\scriptsize, inner sep=2pt] {\dM} (rs);
+\draw[arr] (rs) -- node[left, font=\scriptsize, inner sep=2pt] {\dM} (ro);
 \draw[arr] (ro) -- (7.8, 16.3) node[above, font=\scriptsize, inner sep=1pt] {logits over the $V$ values};
 \fill (7.8, 13.18) circle (1.4pt);
 \draw[arr, rounded corners=4pt] (7.8, 13.18) -- (10.2, 13.18) |- (rs.east);
@@ -375,26 +397,26 @@ multi-hot & a 0/1 vector with a 1 for every instrument present & level & a bin o
 \textbf{Why a cascade.} One position predicts all five values of the next note. Head $i$ reads the running state\\[2pt]\hspace*{0.5cm}$z_0 = h_t,\quad z_i = z_{i-1} + E_i(a_i)$,\\[2pt]the trunk state $h_t$ plus the embeddings $E$ of the values already chosen. So the note's probability follows the chain rule,
 $p(\Delta t)\,p(\text{instr.}\mid\Delta t)\,p(\text{pitch}\mid\Delta t,\text{instr.})\cdots$ (compound tokens as in \rcite{6}).\\[3pt]
 $a_i$ is the true value in training (teacher forcing) and the sampled value in generation.\\[3pt]
-\textbf{In parallel.} In training the true values are known, so all $T$ positions pass the five heads at once,
+\textbf{In parallel.} In training the true values are known, so all $T$ notes pass the five heads at once,
 in one pass. Generation runs the heads one after another, for the newest note only (6). Shapes: the table on the
 left.\\[3pt]
-Loss: the sum of the five cross-entropies. Without the chain: $+0.34$ nats / note at 42M (\textit{What was found and tested}).};
+Loss: the sum of the five cross-entropies. In a 42M test, the same heads without the chain were $+0.34$ nats / note worse.};
 
 % shapes of one head in training (all notes at once) and in generation (one note, guided: caption / null row)
 \node[anchor=north west, font=\scriptsize, inner sep=0pt, align=left] (shp) at (5.45, 11.85) {%
   \textbf{Shapes of head $i$: training vs generation}\\
-  {\color{black!75}generation: one piece, 2 rows (caption / null)}\\[3pt]
+  {\color{black!75}generation: $R = 2$ rows with guidance (6), then 1}\\[3pt]
   \setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.2}%
   \begin{tabular}{@{}lll@{}}
     & \textbf{training} & \textbf{generation}\\ \hline
-    in: $z_{i-1}$ & $T\times1152$ & $2\times1152$\\
-    logits & $T\times V$ & $2\times V \to$ guided $1\times V$\\
+    in: $z_{i-1}$ & $T\times\dM$ & $R\times\dM$\\
+    logits & $T\times V$ & $R\times V \to 1\times V$\\
     value $a_i$ & $T$ true values & 1 sampled\\
-    $+\,E_i(a_i)$ & $T\times1152$ & $1152$, to both rows\\
+    $+\,E_i(a_i)$ & $T\times\dM$ & $\dM$, to all $R$ rows\\
     5 heads & at once & one after another\\ \hline
   \end{tabular}\\[3pt]
   generation, after the 5th head: the note is appended,\\
-  one trunk step on $2\times1\times1152$ with the KV cache};
+  one trunk step on $R\times1\times\dM$ with the KV cache};
 
 %% ================= 1: caption path (left column, flows down) =================
 \begin{scope}[on background layer]
@@ -418,8 +440,8 @@ Loss: the sum of the five cross-entropies. Without the chain: $+0.34$ nats / not
 \draw[sub] (-11.2, 3.9) rectangle (-6.8, 11.6);
 \node[box] (lnx) at (-10.0, 10.88) {LayerNorm};
 \node[box] (P) at (-7.95, 10.88) {Learned queries\\[-2pt] {\scriptsize $K\times768$}};
-\draw[arr] (lnx.north |- tl.south) -- node[right, note, pos=0.4] {token states $L\times768$} (lnx.north);
-\node[box, minimum width=36mm, minimum height=7mm] (xa) at (-9.15, 9.72) {Cross-attention {\scriptsize (16 heads)}\\[-3pt] {\scriptsize out $K\times768$}};
+\draw[arr] (lnx.north |- tl.south) -- node[right, note, pos=0.4] {token states $N\times768$} (lnx.north);
+\node[box, minimum width=36mm, minimum height=7mm] (xa) at (-9.15, 9.72) {Cross-attention {\scriptsize (\nX{} heads)}\\[-3pt] {\scriptsize out $K\times768$}};
 \draw[arr] (lnx.south) -- node[left, font=\scriptsize] {K, V} (lnx.south |- xa.north);
 \draw[arr] (P.south) -- node[left, font=\scriptsize] {Q} (P.south |- xa.north);
 \node[sum] (b1) at (-9.15, 8.79) {$+$};
@@ -427,45 +449,45 @@ Loss: the sum of the five cross-entropies. Without the chain: $+0.34$ nats / not
 \draw[arr] (xa) -- (b1);
 \fill (-7.95, 10.3) circle (1.4pt);
 \draw[arr, rounded corners=4pt] (-7.95, 10.3) -- (-7.0, 10.3) |- (b1.east);
-\node[gbox, minimum width=34mm, minimum height=8mm] (mlp) at (-9.15, 7.86) {LayerNorm, GELU MLP\\[-2pt] {\scriptsize $768\to2048\to1152$}};
+\node[gbox, minimum width=34mm, minimum height=8mm] (mlp) at (-9.15, 7.86) {LayerNorm, GELU MLP\\[-2pt] {\scriptsize $768\to2048\to\dM$}};
 \draw[arr] (b1) -- (mlp);
 \node[sum] (g) at (-9.15, 6.93) {$\times$};
 \draw[arr] (mlp) -- (g);
-\node[box, font=\scriptsize] (gate) at (-10.55, 6.93) {gate $g$\\[-2pt] (1152)};
+\node[box, font=\scriptsize] (gate) at (-10.55, 6.93) {gate $g$\\[-2pt] (\dM)};
 \draw[arr] (gate) -- (g);
 \node[note, anchor=west, text width=1.9cm] at (-8.8, 6.93)
   {$g$ per channel, starts at 0.01: captions start weak};
 % output: caption vectors (or the null vectors when there is no caption)
 \foreach \i in {0,...,3} { \node[ptok] (cv\i) at (-9.15+0.32*\i, 5.63) {}; }
 \draw[parr] (g.south) -- (cv0.north);
-\node[note, anchor=north west] at (-9.0, 5.43) {$K\times1152$;\\$K{=}16$ file,\\$K{=}4$ section};
-\node[box, font=\scriptsize, inner xsep=4pt] (null) at (-10.35, 4.55) {no caption:\\[-2pt] $K$ learned\\[-2pt] null vectors\\[-2pt] $K\times1152$};
+\node[note, anchor=north west] at (-9.0, 5.43) {$K\times\dM$;\\$K{=}16$ file,\\$K{=}4$ section};
+\node[box, font=\scriptsize, inner xsep=4pt] (null) at (-10.35, 4.55) {no caption:\\[-2pt] $K$ learned\\[-2pt] null vectors\\[-2pt] $K\times\dM$};
 \draw[arr] (null.east) -- (-9.22, 4.55);
-\node[font=\scriptsize, anchor=south, inner sep=1.5pt] at ($(null.east)+(0.3, 0)$) {or};
+\node[font=\scriptsize, anchor=south, inner sep=3pt] at ($(null.east)+(0.25, 0)$) {or};
 \node[sublab, anchor=north east] at (-6.85, 11.57) {Caption adapter \rcite{7} {\scriptsize\mdseries ($\times$2)}};
 \draw[parr, rounded corners=5pt] (cv0.south) -- (-9.15, 2.85) -- (-4.07, 2.85);
-\node[font=\scriptsize, text=pinkL, anchor=south, inner sep=1.5pt] at (-6.65, 2.85) {inserted: $16{\times}1152$ file, $4{\times}1152$ per section};
+\node[font=\scriptsize, text=pinkL, anchor=south, inner sep=1.5pt] at (-6.65, 2.85) {inserted: $16{\times}\dM$ file, $4{\times}\dM$ per section};
 
 %% ================= 2: input embedding zoom (left, bottom) =================
 \node[anchor=north west, text width=6.2cm, ptext, fill=white] (embz) at (-11.4, 2.0) {%
 \usebox{\embBox}\\[4pt]
-\textbf{All added element-wise:} note vector + the four inputs below, each 1152 wide, so the sum is again
-$T\times1152$. Caption vectors are not added: they are inserted between the notes as extra positions (5).\\[3pt]
-\textbf{+ instrument of this note:} a table of 129 vectors ($129\times1152$; 128 General MIDI programs + drums),
+\textbf{All added element-wise:} note vector + the inputs below, each \dM{} wide, so the sum is again
+$T\times\dM$. Caption vectors are not added: they are inserted between the notes as extra positions (5).\\[3pt]
+\textbf{+ instrument of this note:} a table of 129 vectors ($129\times\dM$; 128 General MIDI programs + drums),
 added to the note vector. The output head \textit{instr.} predicts the next one.\\[3pt]
-\textbf{+ length of the piece,} two more tables per note: the \textbf{seconds left} to the end ($33\times1152$; 33
+\textbf{+ length of the piece,} two more tables per note: the \textbf{seconds left} to the end ($33\times\dM$; 33
 levels: none, under 0.5 s, then 31 log steps of $\approx$28\% up to 1,200 s) and the \textbf{share played}
-($17\times1152$; 17 levels: none + 16 equal steps). Both start at zero; in training the true length is scaled by $e^{0.1\,\varepsilon}$, $\varepsilon \sim \mathcal{N}(0,1)$ (about $\pm$10\%), so a rough request
+($17\times\dM$; 17 levels: none + 16 equal steps). Both start at zero; in training the true length is scaled by $e^{0.1\,\varepsilon}$, $\varepsilon \sim \mathcal{N}(0,1)$ (about $\pm$10\%), so a rough request
 still works, and 15\% of the windows get ``none''. In generation they come from the requested length (6).\\[3pt]
-\textbf{+ window conditions,} one 1152 vector each, added at every note position: the \textbf{instrument set} of the
-window (129-dim multi-hot $\to$ Linear $129\to1152$, no bias) and its \textbf{density} (notes per second in 15 levels +
-``none'' $\to$ a table of $16\times1152$).
+\textbf{+ window conditions,} one \dM{} vector each, added at every note position: the \textbf{instrument set} of the
+window (129-dim multi-hot $\to$ Linear $129\to\dM$, no bias) and its \textbf{density} (notes per second in 15 levels +
+``none'' $\to$ a table of $16\times\dM$).
 Both start at zero and are dropped 15\% of the time in training, so ``none'' stays usable; windows with a caption get
-``none'', so the caption is what describes them. In generation they come from the user or are measured on the prompt.\\[3pt]
-\textbf{+ attribute tables} (new in v3), one vector of 187 numbers per window $\to$ Linear $187\to1152$, no bias: \textbf{genre} (10),
-\textbf{key} (24), \textbf{tempo} (24 log steps) and the \textbf{instruments} the caption names (129). In training they come from the file's
-labels and notes, and the key moves with the transposition. In generation they come from the caption: a small network on its CLaMP 3 vector
-gives genre and key, a parser gives tempo and instruments. A block of zeros = not named.\\[3pt]
+``none'', so the caption is what describes them.\\[3pt]
+\textbf{+ attribute tables,} one vector of 187 numbers per window $\to$ Linear $187\to\dM$, no bias, starts at zero: \textbf{genre} (10),
+\textbf{key} (24), \textbf{tempo} (24 log steps, 40--240 bpm) and the \textbf{instruments} the caption names (129). In training genre, key
+and tempo come from the file's labels and notes, the instruments from the caption; the key moves with the transposition, and each table is
+zeroed in 15\% of the windows. Zeros = not named. In generation all four come from the caption (6).\\[3pt]
 \textbf{Time is absolute:} $\Delta t$ and durations in 20 ms steps, clipped at 10.22 s. There are no bars, beats or
 tempo tokens; the metre has to be read from the timing. 2,048 notes are about 1--4 minutes of music.};
 \draw[zoom] (embz.south west) rectangle (embz.north east);
@@ -479,7 +501,7 @@ tempo tokens; the metre has to be read from the timing. 2,048 notes are about 1-
 \usebox{\seqBox}\\[6pt]
 \textbf{Positions.} Every slot has one RoPE position: notes and caption vectors alike. Caption vectors have no target;
 the last one before a note predicts that note.\\[4pt]
-\textbf{From $S$ rows back to $T$.} After the last block, one row per note is kept ($S\times1152 \to T\times1152$,
+\textbf{From $S$ rows back to $T$.} After the last block, one row per note is kept ($S\times\dM \to T\times\dM$,
 a gather): for note $i$, the row of the slot just before note $i+1$, which is note $i$ itself, or the last vector of a
 section caption placed before note $i+1$. The 16 file-caption rows and the other caption rows predict nothing and are
 dropped. These $T$ rows go through the final RMSNorm and become $h_t$.\\[4pt]
@@ -487,9 +509,9 @@ dropped. These $T$ rows go through the final RMSNorm and become $h_t$.\\[4pt]
 \textbf{Section captions every 256 notes.} A section's 4 vectors arrive just before its first note and again every
 64 notes, so the caption in force is never far back. Each one describes its own section and names what changed
 since the one before (\capt{drums enter, louder}).\\[4pt]
-\textbf{A training window:} 2,048 notes + 16 + 4 per caption arrival = 2,212 positions; the trunk's input is
-$2{,}212\times1152$ (room for 37 section-caption
-arrivals = 148 vectors, fixed shape; unused ones sit after the notes and are never read). The caption phase f1\_cap trains at 512 notes; generation keeps 2,048 in view.\\[4pt]
+\textbf{Positions per window:} $S = T + 16 + 4$ per possible section-caption arrival (fixed shape; unused slots sit after the notes and
+are never read). Caption training: 512 notes, $S = 580$. Last 300 steps: 8,192 notes, $S = 8{,}740$. Generation keeps up to 2,048 notes in
+view, at most 2,212 positions.\\[4pt]
 \textbf{Length levels} (2) are added to the note vectors only: seconds left from $L$ down to 0 and the share played
 from 0 to 1, both read from each note's onset.};
 \draw[zoom] (seq.south west) rectangle (seq.north east);
@@ -504,7 +526,7 @@ from 0 to 1, both read from each note's onset.};
 \begin{scope}[on background layer]
   \draw[panel] (gend.north west) rectangle (Gs);
 \end{scope}
-\node[ptitle] at (gend.north west) {\sect{6}{Generation (defaults: config/generate/f1.toml)}};
+\node[ptitle] at (gend.north west) {\sect{6}{Generation from a caption (preset \texttt{caption\_v3})}};
 
 %% ================= 7: glossary, 8: references (same height) =================
 \path let \p1 = (embz.south), \p2 = (Gs), \n1 = {min(\y1, \y2)} in coordinate (C) at (-11.4, \n1 - 1.0cm);

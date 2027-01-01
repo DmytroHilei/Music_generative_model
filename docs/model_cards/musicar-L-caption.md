@@ -73,6 +73,13 @@ have another version in the training data, so expect a higher loss on new music.
 
 One piece at a time. Band music plays at about 24 notes per second, solo piano at about 8.
 
+## Architecture
+
+musicar-L with two caption adapters, length inputs and attribute tables: 28 blocks of width 1152, 18 heads. Section 6 of the diagram shows the
+`caption_v3` preset. The CLaMP 3 text encoder (278M) is not in the 477M.
+
+[![Architecture of musicar-L-caption](https://huggingface.co/Dimitri-206265/musicar-L-caption/resolve/main/diagram.png)](https://huggingface.co/Dimitri-206265/musicar-L-caption/resolve/main/diagram.png)
+
 ## Training
 
 1. **Base:** [musicar-L](https://huggingface.co/Dimitri-206265/musicar-L), pretrained on GigaMIDI, Aria-MIDI and Discover MIDI.

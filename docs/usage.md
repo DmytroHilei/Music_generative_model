@@ -21,9 +21,9 @@ validation numbers are on different sets and cannot be compared across rows:
 | Model | Parameters | Context | Validation (nats / note) | Diagram |
 |---|---|---|---|---|
 | [musicar-L-caption](https://huggingface.co/Dimitri-206265/musicar-L-caption) | 477M (+ the CLaMP 3 text encoder, 278M) | 2,048 notes, caption (EN / UK), length | captioned GigaMIDI held-out 1.935 (version 2: 1.914, version 1: 1.898) | [png](figures/architecture.png) |
-| [musicar-S-caption](https://huggingface.co/Dimitri-206265/musicar-S-caption) | 119M (+ the CLaMP 3 text encoder, 278M) | 2,048 notes, caption (EN / UK), length | captioned GigaMIDI held-out 2.151 | musicar-L-caption's, with 14 layers of width 768 |
+| [musicar-S-caption](https://huggingface.co/Dimitri-206265/musicar-S-caption) | 119M (+ the CLaMP 3 text encoder, 278M) | 2,048 notes, caption (EN / UK), length | captioned GigaMIDI held-out 2.151 | [png](figures/architecture_s.png) |
 | [musicar-L](https://huggingface.co/Dimitri-206265/musicar-L) | 464M | 2,048 notes, 129 instruments | clean GigaMIDI 1.679 | [png](figures/base_450m.png) |
-| [musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) | 108M | 2,048 notes, 129 instruments | clean GigaMIDI 1.830 | musicar-L's, with 14 layers of width 768 |
+| [musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) | 108M | 2,048 notes, 129 instruments | clean GigaMIDI 1.830 | [png](figures/base_108m.png) |
 
 - **musicar-L-caption:** musicar-L after the caption fine-tune: follows a caption in English or Ukrainian and a
   length in seconds. Version 3 (2026-12-27) is the default; version 2 loads with `revision="v2-clamp3"`, version 1
@@ -46,8 +46,8 @@ hf download Dimitri-206265/musicar-L --local-dir checkpoints/musicar-L
     --max-new-tokens 1000 --output samples/out.mid
 ```
 
-The diagrams are [`docs/figures/base_*.tex`](figures) (`figstyle.tex` is the shared style), the cards are in
-[`docs/model_cards/`](model_cards).
+The diagrams are `architecture.tex`, `architecture_s.tex`, `base_450m.tex` and `base_108m.tex` in [`docs/figures/`](figures) (each pair
+shares one source), the cards are in [`docs/model_cards/`](model_cards). Each PNG is the `diagram.png` of its Hugging Face repository.
 
 ## Hardware and speed
 

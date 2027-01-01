@@ -66,6 +66,13 @@ have another version in the training data, so expect a higher loss on new music.
 
 One piece at a time. Band music plays at about 24 notes per second, solo piano at about 8.
 
+## Architecture
+
+musicar-L-caption's architecture at 14 blocks of width 768, 12 heads. Section 6 of the diagram shows the `caption_v3` preset. The CLaMP 3 text
+encoder (278M) is not in the 119M.
+
+[![Architecture of musicar-S-caption](https://huggingface.co/Dimitri-206265/musicar-S-caption/resolve/main/diagram.png)](https://huggingface.co/Dimitri-206265/musicar-S-caption/resolve/main/diagram.png)
+
 ## Training
 
 1. **Base:** [musicar-S](https://huggingface.co/Dimitri-206265/musicar-S) version 2, taken before its final learning-rate cooldown.
